@@ -134,6 +134,7 @@ const BackupExtensionStore$json = {
     {'1': 'contactDiscord', '3': 6, '4': 1, '5': 9, '10': 'contactDiscord'},
     {'1': 'isLegacy', '3': 7, '4': 1, '5': 8, '10': 'isLegacy'},
     {'1': 'extensionListUrl', '3': 8, '4': 1, '5': 9, '10': 'extensionListUrl'},
+    {'1': 'iconUrl', '3': 9, '4': 1, '5': 9, '10': 'iconUrl'},
   ],
 };
 
@@ -144,7 +145,7 @@ final $typed_data.Uint8List backupExtensionStoreDescriptor =
         'bmdLZXkYBSACKAlSCnNpZ25pbmdLZXkSJgoOY29udGFjdFdlYnNpdGUYBCACKAlSDmNvbnRhY3'
         'RXZWJzaXRlEiYKDmNvbnRhY3REaXNjb3JkGAYgASgJUg5jb250YWN0RGlzY29yZBIaCghpc0xl'
         'Z2FjeRgHIAEoCFIIaXNMZWdhY3kSKgoQZXh0ZW5zaW9uTGlzdFVybBgIIAEoCVIQZXh0ZW5zaW'
-        '9uTGlzdFVybA==');
+        '9uTGlzdFVybBIYCgdpY29uVXJsGAkgASgJUgdpY29uVXJs');
 
 @$core.Deprecated('Use backupHistoryDescriptor instead')
 const BackupHistory$json = {
