@@ -105,12 +105,13 @@ MangaConversionPlan planConversion(
     final List<SourceHistoryEntry>? entries = c.chapterKey == null ? null : byKey[c.chapterKey];
     if (entries == null || entries.isEmpty) return c;
     bool isRead = c.isRead;
-    int lastPage = c.lastPageRead;
+    int? pageIndex = c.lastPageIndex;
     int? total = c.totalPages;
     DateTime? dateRead = c.dateRead;
     for (final SourceHistoryEntry h in entries) {
       isRead = isRead || h.completed;
-      if ((h.progress ?? 0) > lastPage) lastPage = h.progress!;
+      final int? hIndex = h.pageIndex;
+      if (hIndex != null && (pageIndex == null || hIndex > pageIndex)) pageIndex = hIndex;
       total ??= h.total;
       final DateTime? d = h.dateRead;
       if (d != null && (dateRead == null || d.isAfter(dateRead))) dateRead = d;
@@ -125,7 +126,7 @@ MangaConversionPlan planConversion(
       language: c.language,
       isRead: isRead,
       isBookmarked: c.isBookmarked,
-      lastPageRead: lastPage,
+      lastPageIndex: pageIndex,
       totalPages: total,
       dateRead: dateRead,
       dateUploaded: c.dateUploaded,

@@ -74,6 +74,10 @@ class PaperbackBackupLibraryMangaMapper
     List<PaperbackBackupItemReference>
   >
   _f$secondarySources = Field('secondarySources', _$secondarySources);
+  static DateTime? _$lastUpdated(PaperbackBackupLibraryManga v) =>
+      v.lastUpdated;
+  static const Field<PaperbackBackupLibraryManga, DateTime> _f$lastUpdated =
+      Field('lastUpdated', _$lastUpdated, opt: true, hook: PaperbackDateHook());
 
   @override
   final MappableFields<PaperbackBackupLibraryManga> fields = const {
@@ -84,6 +88,7 @@ class PaperbackBackupLibraryMangaMapper
     #trackedSources: _f$trackedSources,
     #id: _f$id,
     #secondarySources: _f$secondarySources,
+    #lastUpdated: _f$lastUpdated,
   };
 
   static PaperbackBackupLibraryManga _instantiate(DecodingData data) {
@@ -95,6 +100,7 @@ class PaperbackBackupLibraryMangaMapper
       trackedSources: data.dec(_f$trackedSources),
       id: data.dec(_f$id),
       secondarySources: data.dec(_f$secondarySources),
+      lastUpdated: data.dec(_f$lastUpdated),
     );
   }
 
@@ -216,6 +222,7 @@ abstract class PaperbackBackupLibraryMangaCopyWith<
     List<PaperbackBackupItemReference>? trackedSources,
     String? id,
     List<PaperbackBackupItemReference>? secondarySources,
+    DateTime? lastUpdated,
   });
   PaperbackBackupLibraryMangaCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -301,6 +308,7 @@ class _PaperbackBackupLibraryMangaCopyWithImpl<$R, $Out>
     List<PaperbackBackupItemReference>? trackedSources,
     String? id,
     List<PaperbackBackupItemReference>? secondarySources,
+    Object? lastUpdated = $none,
   }) => $apply(
     FieldCopyWithData({
       if (libraryTabs != null) #libraryTabs: libraryTabs,
@@ -310,6 +318,7 @@ class _PaperbackBackupLibraryMangaCopyWithImpl<$R, $Out>
       if (trackedSources != null) #trackedSources: trackedSources,
       if (id != null) #id: id,
       if (secondarySources != null) #secondarySources: secondarySources,
+      if (lastUpdated != $none) #lastUpdated: lastUpdated,
     }),
   );
   @override
@@ -325,6 +334,7 @@ class _PaperbackBackupLibraryMangaCopyWithImpl<$R, $Out>
           #secondarySources,
           or: $value.secondarySources,
         ),
+        lastUpdated: data.get(#lastUpdated, or: $value.lastUpdated),
       );
 
   @override

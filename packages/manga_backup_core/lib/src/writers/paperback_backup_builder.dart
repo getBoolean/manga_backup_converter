@@ -90,6 +90,8 @@ class PaperbackBackupBuilder extends TargetBackupBuilder {
   WrittenBackup project(Uint8List bytes) {
     final backup = PaperbackBackup.fromData(bytes);
     final problems = <String>[
+      // What Paperback 0.8.11 refuses that the decoded model cannot show.
+      ...paperbackArchiveShapeProblems(bytes),
       // The V4 envelope always carries all five entries.
       if (backup.mangaInfo == null) 'the archive has no __MANGA_INFO_V4 entry',
       if (backup.sourceManga == null) 'the archive has no __SOURCE_MANGA_V4 entry',
@@ -172,6 +174,8 @@ final class _PaperbackAssembly implements BackupAssembly {
   final markers = <PaperbackBackupChapterProgressMarker>[];
   final library = <PaperbackBackupLibraryManga>[];
   int unknownNumbers = 0;
+  int lastReadFallbacks = 0;
+  int lastUpdatedFallbacks = 0;
 
   @override
   void writeManga(MangaConversionPlan plan, PluginSearchResult match) {
@@ -203,7 +207,8 @@ final class _PaperbackAssembly implements BackupAssembly {
               ],
             ),
         ],
-        additionalInfo: PaperbackBackupMangaAdditionalInfo(),
+        // Paperback 0.8.11 requires every value as a string.
+        additionalInfo: PaperbackBackupMangaAdditionalInfo.empty(),
       ),
     );
     sources.add(
@@ -240,7 +245,7 @@ final class _PaperbackAssembly implements BackupAssembly {
 
     for (final ChapterMatch m in plan.reconciliation.matches) {
       final SourceChapter s = m.source;
-      if (!s.isRead && s.lastPageRead <= 0 && s.dateRead == null) continue;
+      if (!s.isRead && s.lastPageIndex == null && s.dateRead == null) continue;
       markers.add(
         PaperbackBackupChapterProgressMarker(
           chapter: PaperbackBackupItemReference(
@@ -248,12 +253,35 @@ final class _PaperbackAssembly implements BackupAssembly {
             id: chapterIds[m.destination.chapterId]!,
           ),
           completed: s.isRead,
-          lastPage: s.lastPageRead,
+          // Both 0-based page indexes.
+          lastPage: s.lastPageIndex ?? 0,
           totalPages: s.totalPages ?? 0,
           time: (s.dateRead ?? sourceManga.lastRead)?.toUtc() ?? paperbackUnknownDate,
           hidden: false,
         ),
       );
+    }
+
+    // Paperback 0.8.11 requires both dates (a null or missing one fails the
+    // restore). The source's own value when it has one; otherwise the
+    // fallback rule below, counted for the report.
+    final DateTime? latestChapterRead = plan.reconciliation.matches
+        .map((ChapterMatch m) => m.source.dateRead)
+        .nonNulls
+        .fold<DateTime?>(null, (DateTime? a, DateTime b) => a == null || b.isAfter(a) ? b : a);
+    final DateTime lastRead;
+    if (sourceManga.lastRead case final DateTime d) {
+      lastRead = d;
+    } else {
+      lastReadFallbacks++;
+      lastRead = latestChapterRead ?? sourceManga.dateAdded ?? now;
+    }
+    final DateTime lastUpdated;
+    if (sourceManga.lastUpdated case final DateTime d) {
+      lastUpdated = d;
+    } else {
+      lastUpdatedFallbacks++;
+      lastUpdated = sourceManga.dateAdded ?? now;
     }
 
     library.add(
@@ -266,7 +294,8 @@ final class _PaperbackAssembly implements BackupAssembly {
           for (final (int i, String name) in sourceManga.categories.indexed)
             PaperbackBackupLibraryTab(id: paperbackLocalId('library-tab', <String>[name]), name: name, sortOrder: i),
         ],
-        lastRead: sourceManga.lastRead?.toUtc(),
+        lastRead: lastRead.toUtc(),
+        lastUpdated: lastUpdated.toUtc(),
         dateBookmarked: (sourceManga.dateAdded ?? now).toUtc(),
       ),
     );
@@ -277,6 +306,18 @@ final class _PaperbackAssembly implements BackupAssembly {
     if (unknownNumbers > 0) {
       report.notes.add(
         '$unknownNumbers destination chapter(s) have no chapter number; Paperback requires one, so 0 is written',
+      );
+    }
+    if (lastReadFallbacks > 0) {
+      report.notes.add(
+        '$lastReadFallbacks manga have no last-read date in the source; Paperback requires one, so the latest '
+        'chapter read date, else the date added, else the conversion time is written',
+      );
+    }
+    if (lastUpdatedFallbacks > 0) {
+      report.notes.add(
+        '$lastUpdatedFallbacks manga have no last-updated date in the source; Paperback requires one, so the date '
+        'added, else the conversion time is written',
       );
     }
     return PaperbackBackup(

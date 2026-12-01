@@ -110,7 +110,12 @@ class MangayomiBackup with MangayomiBackupMappable implements ConvertableBackup 
             chapterKey: c.id?.toString(),
             isRead: c.isRead ?? false,
             isBookmarked: c.isBookmarked ?? false,
-            lastPageRead: int.tryParse(c.lastPageRead ?? '') ?? 0,
+            // Mangayomi's page base has not been verified against the app;
+            // the value passes through as the core's 0-based index.
+            lastPageIndex: switch (int.tryParse(c.lastPageRead ?? '')) {
+              final int p when p > 0 => p,
+              _ => null,
+            },
             scanlator: (c.scanlator?.isEmpty ?? true) ? null : c.scanlator,
             dateUploaded: _tryParseDate(c.dateUpload),
           );

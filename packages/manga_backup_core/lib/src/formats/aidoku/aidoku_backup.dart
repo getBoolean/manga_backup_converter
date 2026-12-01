@@ -250,7 +250,7 @@ class AidokuBackup with AidokuBackupMappable implements ConvertableBackup {
             chapterNumber: ch?.chapter,
             dateRead: h.dateRead,
             completed: h.completed,
-            progress: h.progress,
+            pageIndex: aidokuProgressToPageIndex(h.progress),
             total: h.total,
           );
         }).toList(),

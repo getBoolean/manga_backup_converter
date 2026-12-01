@@ -318,7 +318,7 @@ void main() {
         check(entry.chapters.length).equals(1);
         check(entry.chapters.first.title).equals('Chapter 1');
         check(entry.chapters.first.isRead).isTrue();
-        check(entry.chapters.first.lastPageRead).equals(19);
+        check(entry.chapters.first.lastPageIndex).equals(19);
         check(entry.dateAdded).isNotNull();
         check(entry.lastRead).isNotNull();
       });
@@ -515,7 +515,7 @@ void main() {
 
       final SourceChapter ch2 = entry.chapters.firstWhere((SourceChapter c) => c.chapterKey == 'remote-ch-A2');
       check(ch2.isRead).isFalse();
-      check(ch2.lastPageRead).equals(7);
+      check(ch2.lastPageIndex).equals(7);
       check(ch2.totalPages).equals(20);
       check(ch2.hasReadingState).isTrue();
     });

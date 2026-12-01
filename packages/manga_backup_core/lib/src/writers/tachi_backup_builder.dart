@@ -180,7 +180,8 @@ final class _TachiAssembly implements BackupAssembly {
           scanlator: TachiBackupBuilder._rawScanlator(c),
           read: s?.isRead ?? false,
           bookmark: s?.isBookmarked ?? false,
-          lastPageRead: s?.lastPageRead ?? 0,
+          // Both 0-based page indexes.
+          lastPageRead: s?.lastPageIndex ?? 0,
           dateFetch: nowMs,
           dateUpload: c.dateUploaded?.millisecondsSinceEpoch ?? 0,
           chapterNumber: TachiBackupBuilder._rawChapterNumber(c),

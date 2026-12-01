@@ -188,7 +188,9 @@ class TachimangaBackup with TachimangaBackupMappable implements ConvertableBacku
             scanlator: c.scanlator,
             isRead: c.read,
             isBookmarked: c.bookmark,
-            lastPageRead: c.lastPageRead,
+            // A Tachi fork: lastPageRead is a 0-based page index; 0 is also
+            // the "never opened" default.
+            lastPageIndex: c.lastPageRead > 0 ? c.lastPageRead : null,
             totalPages: c.pageCount > 0 ? c.pageCount : null,
             dateUploaded: c.dateUpload > 0 ? DateTime.fromMillisecondsSinceEpoch(c.dateUpload) : null,
             sourceOrder: c.sourceOrder,

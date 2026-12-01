@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:checks/checks.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:test/scaffolding.dart';
@@ -93,7 +95,7 @@ void main() {
     check(one.dateRead).equals(DateTime.utc(2024, 3));
     // Partial progress stays partial, never completed (AE2).
     check(two.isRead).isFalse();
-    check(two.lastPageRead).equals(5);
+    check(two.lastPageIndex).equals(5);
     check(two.totalPages).equals(20);
     check(state.length).equals(2);
     final PaperbackBackupLibraryManga lib = reread.libraryManga!.single;
@@ -147,5 +149,142 @@ void main() {
     check(builder.validate(Uint8List.fromList(<int>[1, 2, 3]), built.plans)).any(
       (Subject<String> it) => it.contains('no __MANGA_INFO_V4 entry'),
     );
+  });
+
+  group('Paperback 0.8.11 restore shape', () {
+    Map<String, Map<String, dynamic>> entries(Uint8List bytes) => <String, Map<String, dynamic>>{
+      for (final ArchiveFile f in ZipDecoder().decodeBytes(bytes).files)
+        f.name: jsonDecode(utf8.decode(f.content)) as Map<String, dynamic>,
+    };
+
+    Uint8List zip(Map<String, Map<String, dynamic>> json) {
+      final archive = Archive();
+      for (final MapEntry<String, Map<String, dynamic>> e in json.entries) {
+        archive.addFile(ArchiveFile.string(e.key, jsonEncode(e.value)));
+      }
+      return ZipEncoder().encodeBytes(archive);
+    }
+
+    PaperbackBackupLibraryManga libraryOf(Map<String, Map<String, dynamic>> json) =>
+        PaperbackBackupLibraryManga.fromMap(json['__LIBRARY_MANGA_V4']!.values.single as Map<String, dynamic>);
+
+    SourceMangaData undated({DateTime? dateAdded, bool read = true}) => SourceMangaData(
+      details: MangaSearchDetails(title: 'Onimai'),
+      dateAdded: dateAdded,
+      chapters: <SourceChapter>[
+        SourceChapter(
+          title: 'One',
+          chapterKey: 's1',
+          chapterNumber: 1,
+          isRead: read,
+          dateRead: read ? DateTime.utc(2024, 3) : null,
+        ),
+        SourceChapter(
+          title: 'Two',
+          chapterKey: 's2',
+          chapterNumber: 2,
+          isRead: read,
+          dateRead: read ? DateTime.utc(2024, 5) : null,
+        ),
+      ],
+    );
+
+    Future<(Map<String, Map<String, dynamic>>, ConversionReport, Uint8List)> written(
+      SourceMangaData manga, {
+      PaperbackBackupBuilder writer = builder,
+    }) async {
+      final MangaMatchConfirmation c = fetchedConfirmation(
+        manga,
+        runtimeIdentity('paperback', 'WeebCentral'),
+        mangaId: 'm1',
+        chapters: destinationChapters(prefix: 'ch-'),
+      );
+      final plans = <MangaConversionPlan>[planConversion(c)];
+      final report = ConversionReport();
+      final Uint8List bytes = await writer.build(plans, report: report).toData();
+      check(writer.validate(bytes, plans)).isEmpty();
+      return (entries(bytes), report, bytes);
+    }
+
+    test('library dates are always written; additionalInfo values are strings; no "null" string', () async {
+      final (Map<String, Map<String, dynamic>> json, ConversionReport report, Uint8List bytes) = await written(
+        statefulManga(),
+      );
+      final lib = json['__LIBRARY_MANGA_V4']!.values.single as Map<String, dynamic>;
+      check(lib['lastRead']).isA<num>().equals(PaperbackDateCodec.encode(DateTime.utc(2024, 3, 4)));
+      check(lib['dateBookmarked']).isA<num>();
+      check(lib['lastUpdated']).isA<num>();
+      final info =
+          (json['__MANGA_INFO_V4']!.values.single as Map<String, dynamic>)['additionalInfo'] as Map<String, dynamic>;
+      check(info.keys.toSet()).deepEquals(PaperbackBackupMangaAdditionalInfo.requiredKeys.toSet());
+      check(info.values).every((Subject<Object?> it) => it.isA<String>());
+      check(jsonEncode(json)).not((Subject<String> it) => it.contains('"null"'));
+      check(paperbackArchiveShapeProblems(bytes)).isEmpty();
+      // statefulManga has its own last-read date but no last-updated date.
+      check(report.notes).any((Subject<String> it) => it.contains('no last-updated date'));
+      check(report.notes).not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('last-read')));
+    });
+
+    test('missing dates fall back: last read to the latest chapter read, else the date added', () async {
+      final (Map<String, Map<String, dynamic>> json, ConversionReport report, _) = await written(
+        undated(dateAdded: DateTime.utc(2023, 6)),
+      );
+      check(libraryOf(json).lastRead).equals(DateTime.utc(2024, 5));
+      check(libraryOf(json).lastUpdated).equals(DateTime.utc(2023, 6));
+      check(report.notes).any((Subject<String> it) => it.contains('1 manga have no last-read date'));
+      check(report.notes).any((Subject<String> it) => it.contains('1 manga have no last-updated date'));
+
+      final (Map<String, Map<String, dynamic>> unread, _, _) = await written(
+        undated(dateAdded: DateTime.utc(2023, 6), read: false),
+      );
+      check(libraryOf(unread).lastRead).equals(DateTime.utc(2023, 6));
+    });
+
+    test('with no source date at all, the build clock is written', () async {
+      final clock = DateTime.utc(2026, 12);
+      final (Map<String, Map<String, dynamic>> json, _, _) = await written(
+        undated(read: false),
+        writer: PaperbackBackupBuilder(clock: () => clock),
+      );
+      check(libraryOf(json).lastRead).equals(clock);
+      check(libraryOf(json).lastUpdated).equals(clock);
+      check(libraryOf(json).dateBookmarked).equals(clock);
+    });
+
+    test("the source's own dates are written without a note", () async {
+      final manga = SourceMangaData(
+        details: MangaSearchDetails(title: 'Onimai'),
+        lastRead: DateTime.utc(2024, 2),
+        lastUpdated: DateTime.utc(2024, 4),
+        chapters: <SourceChapter>[SourceChapter(title: 'One', chapterKey: 's1', chapterNumber: 1, isRead: true)],
+      );
+      final (Map<String, Map<String, dynamic>> json, ConversionReport report, _) = await written(manga);
+      check(libraryOf(json).lastRead).equals(DateTime.utc(2024, 2));
+      check(libraryOf(json).lastUpdated).equals(DateTime.utc(2024, 4));
+      check(report.notes).not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('last-')));
+    });
+
+    test('validation rejects what Paperback 0.8.11 refused: null/missing dates, null additionalInfo, "null"', () async {
+      final MangaMatchConfirmation c = fetchedConfirmation(
+        statefulManga(),
+        runtimeIdentity('paperback', 'WeebCentral'),
+        mangaId: 'm1',
+        chapters: destinationChapters(prefix: 'ch-'),
+      );
+      final plans = <MangaConversionPlan>[planConversion(c)];
+      final Map<String, Map<String, dynamic>> json = entries(await builder.build(plans).toData());
+      final lib = json['__LIBRARY_MANGA_V4']!.values.single as Map<String, dynamic>;
+      lib['lastRead'] = null;
+      lib.remove('lastUpdated');
+      final info = json['__MANGA_INFO_V4']!.values.single as Map<String, dynamic>;
+      (info['additionalInfo'] as Map<String, dynamic>)['users'] = null;
+      info['desc'] = 'null';
+
+      final List<String> problems = builder.validate(zip(json), plans);
+      check(problems).any((Subject<String> it) => it.contains('lastRead is null, not a date'));
+      check(problems).any((Subject<String> it) => it.contains('lastUpdated is missing, not a date'));
+      check(problems).any((Subject<String> it) => it.contains('additionalInfo.users is null, not a string'));
+      check(problems).any((Subject<String> it) => it.contains('.desc is the string "null"'));
+    });
   });
 }

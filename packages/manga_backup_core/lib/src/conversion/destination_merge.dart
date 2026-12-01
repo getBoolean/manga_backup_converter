@@ -71,7 +71,13 @@ SourceChapter _mergeState(List<SourceChapter> chapters) {
     language: c.language,
     isRead: chapters.any((SourceChapter s) => s.isRead),
     isBookmarked: chapters.any((SourceChapter s) => s.isBookmarked),
-    lastPageRead: chapters.map((SourceChapter s) => s.lastPageRead).reduce((int a, int b) => a > b ? a : b),
+    lastPageIndex: chapters
+        .map((SourceChapter s) => s.lastPageIndex)
+        .nonNulls
+        .fold<int?>(
+          null,
+          (int? a, int b) => a == null || b > a ? b : a,
+        ),
     totalPages: chapters.map((SourceChapter s) => s.totalPages).nonNulls.firstOrNull,
     dateRead: dateRead,
     dateUploaded: c.dateUploaded,

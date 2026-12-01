@@ -96,7 +96,7 @@ Future<Uint8List> _paperbackInput() async {
     categories: const <String>['Reading'],
     chapters: <SourceChapter>[
       SourceChapter(title: 'Step 1', chapterKey: 'o1', chapterNumber: 1, isRead: true, dateRead: DateTime.utc(2024)),
-      SourceChapter(title: 'Step 2', chapterKey: 'o2', chapterNumber: 2, lastPageRead: 4, totalPages: 18),
+      SourceChapter(title: 'Step 2', chapterKey: 'o2', chapterNumber: 2, lastPageIndex: 4, totalPages: 18),
     ],
   );
   final MangaMatchConfirmation c =

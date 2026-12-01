@@ -9,8 +9,16 @@ part 'paperback_backup_library_manga.mapper.dart';
 @MappableClass(includeCustomMappers: <MapperBase<Object>>[SecondsEpochDateTimeMapper()])
 class PaperbackBackupLibraryManga with PaperbackBackupLibraryMangaMappable {
   final List<PaperbackBackupLibraryTab> libraryTabs;
+
+  /// Required by Paperback 0.8.11's decoder (a JSON `null` fails the
+  /// restore); nullable here only so older archives still decode.
   @MappableField(hook: PaperbackDateHook())
   final DateTime? lastRead;
+
+  /// Required by Paperback 0.8.11's decoder (a missing key fails the
+  /// restore); nullable here only so older archives still decode.
+  @MappableField(hook: PaperbackDateHook())
+  final DateTime? lastUpdated;
   final PaperbackBackupItemReference primarySource;
   @MappableField(hook: PaperbackDateHook())
   final DateTime? dateBookmarked;
@@ -26,6 +34,7 @@ class PaperbackBackupLibraryManga with PaperbackBackupLibraryMangaMappable {
     required this.trackedSources,
     required this.id,
     required this.secondarySources,
+    this.lastUpdated,
   });
 
   static const PaperbackBackupLibraryManga Function(Map<String, dynamic> map) fromMap =

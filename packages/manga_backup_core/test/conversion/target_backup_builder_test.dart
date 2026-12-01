@@ -311,7 +311,7 @@ void main() {
       final AidokuBackup backup = buildOne(
         <SourceChapter>[
           SourceChapter(title: 'Vol.1 Ch.1', chapterNumber: 1, volumeNumber: 1, isRead: true),
-          SourceChapter(title: 'Vol.2 Ch.1', chapterNumber: 1, volumeNumber: 2, lastPageRead: 5, sourceOrder: 1),
+          SourceChapter(title: 'Vol.2 Ch.1', chapterNumber: 1, volumeNumber: 2, lastPageIndex: 5, sourceOrder: 1),
         ],
         <PluginChapter>[
           PluginChapter(chapterId: 'd-v1c1', chapterNumber: 1, volumeNumber: 1),
@@ -323,7 +323,7 @@ void main() {
       check(history.keys.toSet()).deepEquals(<String>{'d-v1c1', 'd-v2c1'});
       check(history['d-v1c1']!.completed).isTrue();
       check(history['d-v2c1']!.completed).isFalse();
-      check(history['d-v2c1']!.progress).equals(5);
+      check(history['d-v2c1']!.progress).equals(6); // index 5 → Aidoku page 6
       checkHistoryReferencesEmittedChapters(backup);
     });
 
@@ -376,7 +376,7 @@ void main() {
       final AidokuBackup backup = buildOne(
         <SourceChapter>[
           SourceChapter(title: 'Chapter 7', chapterNumber: 7, scanlator: 'Group A', isRead: true),
-          SourceChapter(title: 'Chapter 7', chapterNumber: 7, scanlator: 'Group B', lastPageRead: 3, sourceOrder: 1),
+          SourceChapter(title: 'Chapter 7', chapterNumber: 7, scanlator: 'Group B', lastPageIndex: 3, sourceOrder: 1),
         ],
         <PluginChapter>[PluginChapter(chapterId: 'd-7', chapterNumber: 7)],
       );
@@ -386,13 +386,13 @@ void main() {
 
     test('partial progress on a uniquely matched chapter is preserved', () {
       final AidokuBackup backup = buildOne(
-        <SourceChapter>[SourceChapter(title: 'Chapter 2', chapterNumber: 2, lastPageRead: 12)],
+        <SourceChapter>[SourceChapter(title: 'Chapter 2', chapterNumber: 2, lastPageIndex: 12)],
         <PluginChapter>[PluginChapter(chapterId: 'd-2', chapterNumber: 2)],
       );
 
       final AidokuBackupHistory h = historyById(backup)['d-2']!;
       check(h.completed).isFalse();
-      check(h.progress).equals(12);
+      check(h.progress).equals(13); // index 12 → Aidoku page 13
     });
 
     test('every emitted history record references a fetched destination chapter', () {
@@ -450,7 +450,7 @@ void main() {
               SourceHistoryEntry(
                 chapterTitle: 'Old Title 3',
                 chapterKey: 'src-3',
-                progress: 4,
+                pageIndex: 3, // Aidoku progress 4 (1-based)
                 total: 18,
                 dateRead: DateTime.utc(2024, 5, 6),
               ),
@@ -564,7 +564,7 @@ void main() {
       check(history['d1']!.completed).isTrue();
       check(history['d1']!.dateRead).equals(fx.fixtureReadInstant);
       check(history['d2']!.completed).isFalse();
-      check(history['d2']!.progress).equals(7);
+      check(history['d2']!.progress).equals(8); // Paperback index 7 → Aidoku page 8
       check(history['d2']!.total).equals(20);
       check(backup.library!.single.categories).deepEquals(<String>['読書中', 'Zweite Ä']);
     });

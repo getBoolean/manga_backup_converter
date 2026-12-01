@@ -185,7 +185,7 @@ void main() {
       final ChapterReconciliation r = reconcileChapters(
         sourceChapters: <SourceChapter>[
           SourceChapter(title: 'c7 alpha', chapterNumber: 7, scanlator: 'Alpha', isRead: true),
-          SourceChapter(title: 'c7 beta', chapterNumber: 7, scanlator: 'Beta', lastPageRead: 2),
+          SourceChapter(title: 'c7 beta', chapterNumber: 7, scanlator: 'Beta', lastPageIndex: 2),
           SourceChapter(title: 'c8', chapterNumber: 8, isRead: true),
         ],
         destinationChapters: <PluginChapter>[

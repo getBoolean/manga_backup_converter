@@ -65,6 +65,9 @@ class PaperbackBackupMangaInfo with PaperbackBackupMangaInfoMappable, MangaSearc
   static const PaperbackBackupMangaInfo Function(String json) fromJson = PaperbackBackupMangaInfoMapper.fromJson;
 }
 
+/// Paperback 0.8.11 decodes every value here as a `String`: a JSON `null`
+/// fails the restore (`additionalInfo.users`), so writers fill absent values
+/// with [PaperbackBackupMangaAdditionalInfo.empty].
 @MappableClass()
 class PaperbackBackupMangaAdditionalInfo with PaperbackBackupMangaAdditionalInfoMappable {
   final String? langFlag;
@@ -82,6 +85,21 @@ class PaperbackBackupMangaAdditionalInfo with PaperbackBackupMangaAdditionalInfo
     this.users,
     this.langName,
   });
+
+  /// All six keys as empty strings: the shape a Paperback 0.8.11 restore was
+  /// verified to accept (`docs/validation/source-runners/ios/`), not values
+  /// Paperback itself is known to write.
+  factory PaperbackBackupMangaAdditionalInfo.empty() => PaperbackBackupMangaAdditionalInfo(
+    langFlag: '',
+    avgRating: '',
+    views: '',
+    follows: '',
+    users: '',
+    langName: '',
+  );
+
+  /// The keys Paperback 0.8.11 requires, each a string.
+  static const List<String> requiredKeys = <String>['langFlag', 'avgRating', 'views', 'follows', 'users', 'langName'];
 
   static const PaperbackBackupMangaAdditionalInfo Function(Map<String, dynamic> map) fromMap =
       PaperbackBackupMangaAdditionalInfoMapper.fromMap;

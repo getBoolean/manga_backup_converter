@@ -3,6 +3,13 @@
 // Tachi (the shared JVM worker) — replaying the committed WeebCentral
 // captures. Only the opt-in live smoke uses site HTTP. Each run goes through the core
 // ConversionJob, which validates the exact published bytes (KTD8).
+//
+// Restore inputs: with MBC_EXPORT_RESTORE_INPUTS=<dir>, each direction also
+// writes its validated output to <dir> (`Mihon-to-Aidoku.aib`, …) and the run
+// ends with `<dir>/SHA256SUMS`. Replay only, like every other case here:
+//   MBC_EXPORT_RESTORE_INPUTS=/tmp/restore flutter test \
+//     packages/mangabackupconverter_cli/test/pipeline/six_directions_replay_test.dart
+// The Mihon outputs need the Tachi worker (`./gradlew installDist`).
 @TestOn('vm')
 @Timeout(Duration(minutes: 20))
 library;
@@ -12,6 +19,7 @@ import 'dart:typed_data';
 
 import 'package:aidoku_plugin_loader/source_adapter.dart' show AidokuSourceProvider;
 import 'package:checks/checks.dart';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
@@ -86,7 +94,7 @@ http.Client _catalogClient(Directory fixtures) => MockClient((http.Request r) as
   return http.Response('not found', 404);
 });
 
-/// An input backup of [format] with chapter 1 read, chapter 2 partly read and
+/// An input backup of [format] with chapter 1 read, chapter 2 left on its fifth page (index 4) and
 /// chapter 3 bookmarked, written by the format's own writer.
 Future<Uint8List> _input(BackupFormat format) async {
   final String ecosystem = switch (format) {
@@ -106,7 +114,7 @@ Future<Uint8List> _input(BackupFormat format) async {
     categories: const <String>['Reading'],
     chapters: <SourceChapter>[
       SourceChapter(title: 'Step 1', chapterKey: 'o1', chapterNumber: 1, isRead: true, dateRead: DateTime.utc(2024)),
-      SourceChapter(title: 'Step 2', chapterKey: 'o2', chapterNumber: 2, lastPageRead: 4, totalPages: 18),
+      SourceChapter(title: 'Step 2', chapterKey: 'o2', chapterNumber: 2, lastPageIndex: 4, totalPages: 18),
       SourceChapter(title: 'Step 3', chapterKey: 'o3', chapterNumber: 3, isBookmarked: true),
     ],
   );
@@ -160,7 +168,38 @@ final class _FileOutput implements ConversionOutput {
   Future<void> publish(Uint8List bytes) => FileConversionOutput(file.path).publish(bytes);
 }
 
+/// Where restore inputs are exported, when asked for.
+final String? _exportDir = Platform.environment['MBC_EXPORT_RESTORE_INPUTS'];
+
+/// The restore-input file name for a [source] → [target] output.
+String _exportName(BackupFormat source, BackupFormat target) {
+  String name(BackupFormat f) => switch (f) {
+    Aidoku() => 'Aidoku',
+    Paperback() => 'Paperback',
+    _ => 'Mihon',
+  };
+  final String ext = switch (target) {
+    Aidoku() => '.aib',
+    Paperback() => '.pas4',
+    _ => '.tachibk',
+  };
+  return '${name(source)}-to-${name(target)}$ext';
+}
+
 void main() {
+  if (_exportDir case final String dir) {
+    tearDownAll(() {
+      final List<File> files =
+          Directory(dir).listSync().whereType<File>().where((File f) => !f.path.endsWith('SHA256SUMS')).toList()
+            ..sort((File a, File b) => a.path.compareTo(b.path));
+      File('$dir/SHA256SUMS').writeAsStringSync(
+        <String>[
+          for (final File f in files) '${sha256.convert(f.readAsBytesSync())}  ${f.uri.pathSegments.last}\n',
+        ].join(),
+      );
+    });
+  }
+
   final Directory paperbackFixtures = _repoDir('fixtures/source_captures/paperback');
   late Directory temp;
   late WorkerSupervisor paperbackSupervisor;
@@ -292,6 +331,11 @@ void main() {
     if (liveSite == null) {
       check(result.report.count(RecordKind.chapterState, RecordDisposition.transferred)).equals(stateful);
     }
+    if (_exportDir case final String dir when liveSite == null) {
+      File('$dir/${_exportName(source, target)}')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(published);
+    }
     return (result, published);
   }
 
@@ -300,6 +344,8 @@ void main() {
     check(b.manga!.single.sourceId).equals('en.weebcentral');
     check(b.chapters!.length).isGreaterThan(0);
     check(b.history).isNotNull().isNotEmpty();
+    // Step 2 was left on its fifth page: Aidoku stores the 1-based page number.
+    check(b.history!.map((AidokuBackupHistory h) => h.progress).nonNulls).deepEquals(<int>[5]);
   }
 
   void checkPaperback(Uint8List bytes) {
@@ -307,6 +353,14 @@ void main() {
     check(b.sourceManga!.single.sourceId).equals('WeebCentral');
     check(b.chapters!.length).isGreaterThan(0);
     check(b.chapterProgressMarker).isNotNull().isNotEmpty();
+    // Step 2 was left on its fifth page: Paperback stores the 0-based index.
+    final PaperbackBackupChapterProgressMarker partial = b.chapterProgressMarker!.singleWhere(
+      (PaperbackBackupChapterProgressMarker m) => !m.completed,
+    );
+    check(partial.lastPage).equals(4);
+    final Map<String, dynamic> library = PaperbackBackup.fromData(bytes).libraryManga!.single.toMap();
+    check(library['lastRead']).isA<num>();
+    check(library['lastUpdated']).isA<num>();
   }
 
   void checkTachi((ConversionResult, Uint8List) conversion) {
@@ -319,7 +373,8 @@ void main() {
     check(m.chapters.length).isGreaterThan(0);
 
     check(m.chapters.where((TachiBackupChapter c) => c.read)).isNotEmpty();
-    // Partial progress stays partial (AE2); Aidoku/Paperback inputs carry no bookmarks.
+    // Partial progress stays partial (AE2): Step 2's fifth page is index 4.
+    // Aidoku/Paperback inputs carry no bookmarks.
     final TachiBackupChapter partial = m.chapters.singleWhere((TachiBackupChapter c) => c.lastPageRead > 0);
     check(partial.lastPageRead).equals(4);
     check(partial.read).isFalse();

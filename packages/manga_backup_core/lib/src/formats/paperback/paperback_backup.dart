@@ -28,6 +28,63 @@ Map<String, dynamic> _decodeArchiveJson(Uint8List bytes) {
   return jsonDecode(text) as Map<String, dynamic>;
 }
 
+/// Problems in a `.pas4` archive's raw JSON that Paperback 0.8.11 refuses to
+/// restore but the decoded model cannot show (a missing key and a JSON `null`
+/// decode alike): a library entry without a numeric `lastRead`,
+/// `lastUpdated` or `dateBookmarked`, a manga info whose `additionalInfo`
+/// lacks one of [PaperbackBackupMangaAdditionalInfo.requiredKeys] as a
+/// string, and the literal string `"null"` anywhere.
+List<String> paperbackArchiveShapeProblems(Uint8List bytes) {
+  final Archive archive = ZipDecoder().decodeBytes(bytes);
+  final problems = <String>[];
+  Map<String, dynamic> entry(String name) {
+    final Uint8List? content = archive.findFile(name)?.content;
+    return content == null ? const <String, dynamic>{} : _decodeArchiveJson(content);
+  }
+
+  for (final ArchiveFile file in archive.files) {
+    if (!file.isFile) continue;
+    void visit(Object? value, String path) {
+      switch (value) {
+        case 'null':
+          problems.add('${file.name} $path is the string "null"');
+        case final Map<String, dynamic> map:
+          for (final MapEntry<String, dynamic> e in map.entries) {
+            visit(e.value, '$path.${e.key}');
+          }
+        case final List<dynamic> list:
+          for (final (int i, Object? v) in list.indexed) {
+            visit(v, '$path[$i]');
+          }
+      }
+    }
+
+    visit(_decodeArchiveJson(file.content), r'$');
+  }
+  for (final MapEntry<String, dynamic> e in entry('__LIBRARY_MANGA_V4').entries) {
+    final record = e.value as Map<String, dynamic>;
+    for (final key in const <String>['lastRead', 'lastUpdated', 'dateBookmarked']) {
+      if (record[key] is! num) problems.add('library manga ${e.key}: $key is ${_describe(record, key)}, not a date');
+    }
+  }
+  for (final MapEntry<String, dynamic> e in entry('__MANGA_INFO_V4').entries) {
+    final Object? info = (e.value as Map<String, dynamic>)['additionalInfo'];
+    if (info is! Map<String, dynamic>) {
+      problems.add('manga info ${e.key}: additionalInfo is not an object');
+      continue;
+    }
+    for (final String key in PaperbackBackupMangaAdditionalInfo.requiredKeys) {
+      if (info[key] is! String) {
+        problems.add('manga info ${e.key}: additionalInfo.$key is ${_describe(info, key)}, not a string');
+      }
+    }
+  }
+  return problems;
+}
+
+String _describe(Map<String, dynamic> map, String key) =>
+    !map.containsKey(key) ? 'missing' : (map[key] == null ? 'null' : map[key].runtimeType.toString());
+
 Map<String, dynamic> _toIdMap<T>(List<T>? items, String Function(T) idOf) {
   if (items == null) return const <String, dynamic>{};
   return <String, dynamic>{
@@ -131,6 +188,7 @@ class PaperbackBackup with PaperbackBackupMappable implements ConvertableBackup 
           categories: tabs.map((PaperbackBackupLibraryTab t) => t.name).toList(),
           dateAdded: PaperbackDateCodec.meaningful(lib.dateBookmarked),
           lastRead: PaperbackDateCodec.meaningful(lib.lastRead),
+          lastUpdated: PaperbackDateCodec.meaningful(lib.lastUpdated),
         ),
       );
     }
@@ -290,6 +348,7 @@ class _PaperbackIndex {
     List<String> categories = const <String>[],
     DateTime? dateAdded,
     DateTime? lastRead,
+    DateTime? lastUpdated,
   }) {
     return SourceMangaData(
       details: info.toMangaSearchDetails(),
@@ -302,6 +361,7 @@ class _PaperbackIndex {
       ],
       dateAdded: dateAdded,
       lastRead: lastRead,
+      lastUpdated: lastUpdated,
     );
   }
 
@@ -326,7 +386,8 @@ class _PaperbackIndex {
       scanlator: c.group.isEmpty ? null : c.group,
       language: c.langCode.isEmpty ? null : c.langCode,
       isRead: marker?.completed ?? false,
-      lastPageRead: marker?.lastPage ?? 0,
+      // Paperback's lastPage is a 0-based page index, like the core's.
+      lastPageIndex: marker == null || marker.lastPage < 0 ? null : marker.lastPage,
       totalPages: marker == null || marker.totalPages <= 0 ? null : marker.totalPages,
       dateRead: marker == null ? null : PaperbackDateCodec.meaningful(marker.time),
       dateUploaded: PaperbackDateCodec.meaningful(c.time),

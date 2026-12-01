@@ -52,7 +52,8 @@ void main() {
     };
     check(history['x1']!.completed).isTrue();
     check(history['x2']!.completed).isFalse();
-    check(history['x2']!.progress).equals(7);
+    // Paperback lastPage 7 (0-based) is Aidoku page 8 (1-based).
+    check(history['x2']!.progress).equals(8);
     check(draft.report.isPartial).isFalse();
     // The output adapter decides when to drop the journal (after publishing).
     check(journal.json).isNotNull();

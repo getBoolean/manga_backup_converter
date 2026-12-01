@@ -74,7 +74,7 @@ SourceMangaData statefulManga({String title = 'Onimai', String? sourceId = 'orig
           chapterKey: 's2',
           chapterNumber: 2,
           language: language,
-          lastPageRead: 5,
+          lastPageIndex: 5,
           totalPages: 20,
           dateRead: DateTime.utc(2024, 3, 4),
         ),

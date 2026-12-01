@@ -157,7 +157,9 @@ class TachiBackup with TachiBackupMappable implements ConvertableBackup {
             scanlator: c.scanlator.isEmpty ? null : c.scanlator,
             isRead: c.read,
             isBookmarked: c.bookmark,
-            lastPageRead: c.lastPageRead,
+            // Mihon's lastPageRead is a 0-based page index; 0 is also its
+            // "never opened" default, so it carries no position.
+            lastPageIndex: c.lastPageRead > 0 ? c.lastPageRead : null,
             dateUploaded: c.dateUpload > 0 ? DateTime.fromMillisecondsSinceEpoch(c.dateUpload) : null,
             sourceOrder: c.sourceOrder,
           );

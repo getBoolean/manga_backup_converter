@@ -297,7 +297,7 @@ void main() {
       check(entry.sourceId).equals('en.source');
       check(entry.chapters).length.equals(1);
       check(entry.chapters[0].isRead).isTrue();
-      check(entry.chapters[0].lastPageRead).equals(19);
+      check(entry.chapters[0].lastPageIndex).equals(19);
       check(entry.categories).deepEquals(<String>['Favorites']);
     });
 

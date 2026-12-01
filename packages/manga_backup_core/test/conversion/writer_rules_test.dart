@@ -131,8 +131,8 @@ void main() {
               artist: 'Artist Two',
               categories: const <String>['Reading', 'Favourites'],
               chapters: <SourceChapter>[
-                SourceChapter(title: 'One', chapterNumber: 1, lastPageRead: 3),
-                SourceChapter(title: 'Two', chapterNumber: 2, lastPageRead: 5, totalPages: 20),
+                SourceChapter(title: 'One', chapterNumber: 1, lastPageIndex: 3),
+                SourceChapter(title: 'Two', chapterNumber: 2, lastPageIndex: 5, totalPages: 20),
               ],
             ),
           ),

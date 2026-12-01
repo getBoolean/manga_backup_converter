@@ -159,14 +159,16 @@ final class _AidokuAssembly implements BackupAssembly {
     // references a fetched destination chapter.
     for (final ChapterMatch m in plan.reconciliation.matches) {
       final SourceChapter s = m.source;
-      if (!s.isRead && s.lastPageRead <= 0 && s.dateRead == null) continue;
+      if (!s.isRead && s.lastPageIndex == null && s.dateRead == null) continue;
       history.add(
         AidokuBackupHistory(
           dateRead: s.dateRead ?? sourceManga.lastRead ?? DateTime.now(),
           sourceId: match.pluginSourceId,
           chapterId: m.destination.chapterId,
           mangaId: match.mangaKey,
-          progress: s.lastPageRead > 0 ? s.lastPageRead : null,
+          // A completed chapter keeps no page: Aidoku itself stores -1 there,
+          // and an absent progress restores as completed too (iOS receipts).
+          progress: s.isRead ? null : aidokuProgressFromPageIndex(s.lastPageIndex),
           total: s.totalPages,
           completed: s.isRead,
         ),

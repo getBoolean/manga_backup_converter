@@ -56,7 +56,7 @@ class SourceChapter {
     this.language,
     this.isRead = false,
     this.isBookmarked = false,
-    this.lastPageRead = 0,
+    this.lastPageIndex,
     this.totalPages,
     this.dateRead,
     this.dateUploaded,
@@ -82,7 +82,13 @@ class SourceChapter {
   final String? language;
   final bool isRead;
   final bool isBookmarked;
-  final int lastPageRead;
+
+  /// The saved reading position as a **0-based page index** (the first page
+  /// is 0), or `null` when the source records no position. Independent of
+  /// [isRead]. Each codec converts at its boundary: Mihon `lastPageRead` and
+  /// Paperback `lastPage` are 0-based indexes already, Aidoku `progress` is a
+  /// 1-based page number (`docs/validation/source-runners/page-numbering.md`).
+  final int? lastPageIndex;
   final int? totalPages;
 
   /// When this chapter was last read, when the source records it per chapter.
@@ -92,7 +98,7 @@ class SourceChapter {
 
   /// Whether this chapter carries reading state that a destination could
   /// receive.
-  bool get hasReadingState => isRead || isBookmarked || lastPageRead > 0 || dateRead != null;
+  bool get hasReadingState => isRead || isBookmarked || lastPageIndex != null || dateRead != null;
 }
 
 class SourceHistoryEntry {
@@ -102,7 +108,7 @@ class SourceHistoryEntry {
     double? chapterNumber,
     this.dateRead,
     this.completed = false,
-    this.progress,
+    this.pageIndex,
     this.total,
   }) : chapterNumber = chapterNumber == null ? null : normalizeChapterNumber(chapterNumber);
 
@@ -114,7 +120,10 @@ class SourceHistoryEntry {
   final double? chapterNumber;
   final DateTime? dateRead;
   final bool completed;
-  final int? progress;
+
+  /// The saved page as a 0-based index, or `null` for no position (see
+  /// [SourceChapter.lastPageIndex]).
+  final int? pageIndex;
   final int? total;
 }
 
