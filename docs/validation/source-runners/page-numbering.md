@@ -21,16 +21,32 @@ digests are listed so they can be matched later.
 Before commit 951a7784 the converter copied the number unchanged in every
 direction. It now holds a 0-based page index and converts only at the Aidoku
 boundary (`aidokuProgressToPageIndex` / `aidokuProgressFromPageIndex`).
-Restore receipts `ios/mihon-to-aidoku-restore-simulator.json` and
-`ios/paperback-to-aidoku-restore-simulator.json` show the effect: a 0-based
-index 4 (the fifth page) reopens on page 4 of 14.
+Inputs written before that commit stored index 4 (the fifth page) as Aidoku
+`progress: 4`, which reopened on page 4 of 14. With the inputs regenerated at
+875bb9dc, both `.aib` files store `progress: 5` and reopen on page 5 of 14
+(`ios/mihon-to-aidoku-restore-simulator.json`,
+`ios/paperback-to-aidoku-restore-simulator.json`).
+
+## Confirmation on a real chapter (875bb9dc inputs)
+
+Paperback 0.8.11 with WeebCentral 2.0.12 (numby 0.8) restoring the unmodified
+`.pas4` files: Step 2's `lastPage: 4` is listed as "Page: 5" and opening the
+chapter resumes on page 5 of 14, both with `totalPages: 18` (Aidoku origin) and
+`totalPages: 0` (Mihon origin). `totalPages: 0` is accepted.
+
+Paperback's **Read Now** button picks the chapter by progress-marker `time`, not
+by page. The Mihon-origin file writes Step 2's marker `time` as 1970-01-01 (the
+writer's unknown date) and Step 1's as 2024-01-01, so Read Now treats Step 1 as
+the last read chapter and opens Step 2 from page 1. With only that `time` set to
+a real date (scratch copy), Read Now resumes on page 5; with only `totalPages`
+set to 14 it still starts on page 1. A partially read chapter's marker needs a
+real `time` for Read Now to resume it (`ios/mihon-to-paperback-restore-simulator.json`).
 
 ## Limits
 
-- Paperback was measured on its 2-page built-in demo chapter. WeebCentral Step 2
-  cannot be opened in Paperback 0.8 without a WeebCentral extension, which this
-  check did not install. Values 0 and 1 cover both directions, but larger
-  values were not exercised.
+- The Paperback write side (what Paperback stores when you stop on a page) was
+  measured only on its 2-page built-in demo chapter (values 0 and 1). The read
+  side is also confirmed with `lastPage: 4` on WeebCentral Step 2.
 - Paperback 0.9 was not checked.
 - Aidoku keeps the restored `total` (18) after the reader reports a different page
   count (14). Only `progress` decides where the reader opens.
