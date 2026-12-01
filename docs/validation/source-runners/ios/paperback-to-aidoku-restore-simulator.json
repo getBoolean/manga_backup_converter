@@ -1,0 +1,59 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-01",
+  "inputFormat": "Paperback",
+  "outputFormat": "Aidoku",
+  "converter": "Converted on the Windows host from committed WeebCentral captures; delivered on branch t3/tmp-restore-inputs (not committed here)",
+  "backup": {
+    "name": "Paperback-to-Aidoku.aib",
+    "bytes": 12667,
+    "sha256": "9e2fcf794fe3546add2a3b32060d0054e7b9d9f28d98db5d39d4f55096c272e4"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for this check (Xcode 27.2, Apple Silicon Mac)",
+    "application": "Aidoku 0.9.1 (build 2), clean installation (uninstalled and reinstalled after the Mihon-to-Aidoku check, so no data carried over)",
+    "provenance": "Built for the simulator from the official source, github.com/Aidoku/Aidoku tag v0.9.1 (commit 40e3311a597e2debfb1b530da63b883248a68a04), Debug, unsigned; the official release IPA is a device build",
+    "extension": "Weeb Central v8 from the user-supplied Aidoku-Community source list (raw.githubusercontent.com/Aidoku-Community/sources/refs/heads/gh-pages/index.json), added after the restore because refresh needs it",
+    "steps": [
+      "Open the .aib with Aidoku (file URL); Aidoku reports Backup Imported",
+      "Settings > Backups > the imported backup: 1 library entry, 2 history, 114 chapters, 0 tracking, 1 category; Restore",
+      "Decline Restore Missing Sources; add the source list; install Weeb Central",
+      "Settings > Library > Skip Titles: clear 'With unread chapters' (Aidoku's default skips titles with unread chapters during a library refresh)",
+      "Library pull-to-refresh",
+      "Open the series; Continue Reading Ch.2"
+    ],
+    "appResult": "Restore completed without an error alert",
+    "verification": "Read-only queries of copies of Aidoku's Core Data store (Aidoku.sqlite with WAL) after restore and after refresh, plus the reader's page indicator",
+    "afterRestore": {
+      "libraryManga": 1,
+      "sourceId": "en.weebcentral",
+      "category": "Reading",
+      "categoryMembership": 1,
+      "chapterRows": 114,
+      "distinctChapterIds": 114,
+      "completedChapter": "Step 1",
+      "partialChapter": "Step 2",
+      "partialChapterProgress": 4,
+      "partialChapterTotal": 18
+    },
+    "afterRefresh": {
+      "libraryManga": 1,
+      "categoryMembership": 1,
+      "libraryLastUpdatedChanged": true,
+      "chapterRows": 124,
+      "distinctChapterIds": 124,
+      "distinctChapterNumbers": 124,
+      "newChaptersReported": 10,
+      "duplicateChapters": 0,
+      "completedChapter": "Step 1",
+      "partialChapterProgress": 4,
+      "readerOpenedAt": "page 4 of 14 (Continue Reading Ch.2)"
+    }
+  },
+  "findings": [
+    "The 10 added rows are chapters the site published after the captures; every restored chapter kept its identity.",
+    "The stored page total (18) differs from the 14 pages the site serves for this chapter today; Aidoku uses the live count in the reader.",
+    "Aidoku's history progress is a 1-based page number. The converter writes the Paperback marker's lastPage unchanged; whether page 4 is the page Paperback saved depends on Paperback's lastPage base, which this check does not establish."
+  ],
+  "scope": "Simulator only. The destination app's own network traffic during refresh and reader open was allowed for this manual check (one library refresh, one chapter open)."
+}
