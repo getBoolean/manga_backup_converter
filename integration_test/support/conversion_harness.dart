@@ -25,20 +25,22 @@ import 'package:tachi_plugin_loader/testing.dart';
 
 /// The synthesized Aidoku source list (test only; never shipped).
 const String aidokuRepository = 'https://aidoku.invalid/index.json';
-const String inkdexRepository = 'https://inkdex.github.io/extensions/0.9/stable/';
+const String inkdexRepository =
+    'https://inkdex.github.io/extensions/0.9/stable/';
 
 const String tachiWeebCentralId = '2131019126180322627';
 const String onimaiTitle = "ONIMAI - I'm Now Your Sister!";
 
 /// The six R5 directions.
-const List<(BackupFormat, BackupFormat)> r5Directions = <(BackupFormat, BackupFormat)>[
-  (Paperback(), Aidoku()),
-  (Mihon(), Aidoku()),
-  (Aidoku(), Paperback()),
-  (Mihon(), Paperback()),
-  (Aidoku(), Mihon()),
-  (Paperback(), Mihon()),
-];
+const List<(BackupFormat, BackupFormat)> r5Directions =
+    <(BackupFormat, BackupFormat)>[
+      (Paperback(), Aidoku()),
+      (Mihon(), Aidoku()),
+      (Aidoku(), Paperback()),
+      (Mihon(), Paperback()),
+      (Aidoku(), Mihon()),
+      (Paperback(), Mihon()),
+    ];
 
 /// Holds every response of the wrapped client while [holding], so a call is
 /// certainly in flight when a test backgrounds the app or cancels it.
@@ -148,7 +150,8 @@ final class ScriptedSelection {
     onSelectExtensions: (List<ExtensionEntry> e) async {
       final List<ExtensionEntry> picked = e
           .where(
-            (ExtensionEntry x) => picks.any((String p) => x.id.toLowerCase().contains(p)),
+            (ExtensionEntry x) =>
+                picks.any((String p) => x.id.toLowerCase().contains(p)),
           )
           .toList();
       pickedExtensions.addAll(picked.map((ExtensionEntry x) => x.id));
@@ -212,7 +215,9 @@ Future<PluginSearchResult?> searchOnce(
       );
     }
   }
-  return hits.where((PluginSearchResult r) => r.title.toLowerCase().contains('onimai')).firstOrNull;
+  return hits
+      .where((PluginSearchResult r) => r.title.toLowerCase().contains('onimai'))
+      .firstOrNull;
 }
 
 /// Polls [condition] every 10 ms until it holds or [timeout] passes.
@@ -417,10 +422,14 @@ abstract base class ConversionHarness {
     void Function(int decisions)? onResume,
   }) async {
     outDir.createSync(recursive: true);
-    final String path = outputPath ?? '${outDir.path}/${source.alias}-to-${target.alias}${target.extensions.first}';
+    final String path =
+        outputPath ??
+        '${outDir.path}/${source.alias}-to-${target.alias}${target.extensions.first}';
     // Aidoku and Paperback cannot hold a Mihon bookmark, so those runs are
     // partial by design and accepted (as in the desktop six-direction test).
-    final ScriptedSelection s = selection ?? ScriptedSelection(pick: 'weebcentral', acceptPartial: true);
+    final ScriptedSelection s =
+        selection ??
+        ScriptedSelection(pick: 'weebcentral', acceptPartial: true);
     var last = DateTime.now();
     Duration maxGap = Duration.zero;
     final ticker = Timer.periodic(const Duration(milliseconds: 16), (_) {
@@ -442,7 +451,8 @@ abstract base class ConversionHarness {
         output: output ?? AppFileConversionOutput(path),
         journal: journal,
         onResume: onResume,
-        onProgress: (int c, int t, String m) => print('${logPrefix}_PROGRESS $c/$t $m'),
+        onProgress: (int c, int t, String m) =>
+            print('${logPrefix}_PROGRESS $c/$t $m'),
       );
       final out = File(path);
       return HarnessRun(
@@ -466,7 +476,9 @@ abstract base class ConversionHarness {
     final ConversionResult result = run.result;
     expect(run.published, result.draft.bytes, reason: 'published bytes');
     expect(
-      formats.writerFor(run.target)!.validate(run.published, result.draft.plans),
+      formats
+          .writerFor(run.target)!
+          .validate(run.published, result.draft.plans),
       isEmpty,
     );
     final int stateful = mergeHistoryIntoChapters(
@@ -485,7 +497,8 @@ abstract base class ConversionHarness {
       ),
       stateful,
     );
-    final SourceIdentity runtimeIdentity = result.draft.plans.single.confirmation.confirmedMatch!.ref.source;
+    final SourceIdentity runtimeIdentity =
+        result.draft.plans.single.confirmation.confirmedMatch!.ref.source;
     expect(runtimeIdentity.ecosystem, ecosystemOf(run.target));
     final String emitted;
     final int chapters;
@@ -510,7 +523,10 @@ abstract base class ConversionHarness {
         chapters = m.chapters.length;
         // AE1: the loaded source's exact int64 ID and its own URLs.
         expect(emitted, tachiWeebCentralId);
-        expect(m.url, result.draft.plans.single.confirmation.confirmedMatch!.ref.mangaId);
+        expect(
+          m.url,
+          result.draft.plans.single.confirmation.confirmedMatch!.ref.mangaId,
+        );
         expect(m.chapters.every((c) => !c.url.startsWith('http')), isTrue);
         final TachiBackupChapter partial = m.chapters.singleWhere(
           (c) => c.lastPageRead > 0,
