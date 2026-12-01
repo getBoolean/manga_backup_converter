@@ -18,7 +18,9 @@ digests are listed so they can be matched later.
 - Mihon or Paperback → Aidoku: write `progress = index + 1`.
 - Aidoku → Mihon or Paperback: read `index = progress - 1`, for `progress >= 1` only. Treat `progress <= 0` (completed is written as `-1`) as no page position.
 
-Today the converter copies the number unchanged in every direction.
+Before commit 951a7784 the converter copied the number unchanged in every
+direction. It now holds a 0-based page index and converts only at the Aidoku
+boundary (`aidokuProgressToPageIndex` / `aidokuProgressFromPageIndex`).
 Restore receipts `ios/mihon-to-aidoku-restore-simulator.json` and
 `ios/paperback-to-aidoku-restore-simulator.json` show the effect: a 0-based
 index 4 (the fifth page) reopens on page 4 of 14.

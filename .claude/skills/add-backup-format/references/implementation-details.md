@@ -90,7 +90,7 @@ class SourceChapter {
     this.language,
     this.isRead = false,      // key field for read-state transfer
     this.isBookmarked = false,
-    this.lastPageRead = 0,    // int — page progress
+    this.lastPageIndex,        // int? — saved page, 0-based index (null = none)
     this.dateUploaded,
     this.sourceOrder = 0,
   });
@@ -106,7 +106,7 @@ class SourceHistoryEntry {
     this.chapterNumber,
     this.dateRead,
     this.completed = false,
-    this.progress,            // int? — page number
+    this.pageIndex,           // int? — saved page, 0-based index (null = none)
     this.total,               // int? — total pages
   });
 }
