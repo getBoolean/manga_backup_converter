@@ -42,6 +42,12 @@ a real date (scratch copy), Read Now resumes on page 5; with only `totalPages`
 set to 14 it still starts on page 1. A partially read chapter's marker needs a
 real `time` for Read Now to resume it (`ios/mihon-to-paperback-restore-simulator.json`).
 
+Since ccc7d263, opened chapters share one read time. In the regenerated inputs
+Step 1 and Step 2 both carry 2024-01-01 (a tie, because the inputs record no manga
+last-read date or date added). With that tie, Read Now resumed Step 2 on page 5
+in two separate clean installs, for both the Mihon- and the Aidoku-origin file.
+How Paperback breaks a tie was not probed further.
+
 ## Limits
 
 - The Paperback write side (what Paperback stores when you stop on a page) was
