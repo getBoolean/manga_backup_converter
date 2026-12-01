@@ -43,9 +43,16 @@ class SourceRuntimeService : Service() {
         super.onCreate()
         // Must run before anything in this process touches WebView or
         // CookieManager (KTD19). minSdk is 28, so the suffix call always exists.
-        startupWipe = ServiceWebViews.wipeDataDirectories(applicationContext)
-        WebView.setDataDirectorySuffix(WEBVIEW_DATA_SUFFIX)
-        dataDirectorySuffixApplied = true
+        // Android can destroy and re-create the service while the process
+        // lives on (no worker was running at unbind); WebView may then already
+        // be initialized, so the suffix (process-wide, settable once) and the
+        // start-up wipe (whose directories would now be in use) run only on
+        // the first creation in a process. Session close still wipes.
+        if (!dataDirectorySuffixApplied) {
+            startupWipe = ServiceWebViews.wipeDataDirectories(applicationContext)
+            WebView.setDataDirectorySuffix(WEBVIEW_DATA_SUFFIX)
+            dataDirectorySuffixApplied = true
+        }
         worker = WorkerHost(applicationContext)
         worker.runtime.staging.clear()
         executor = Executors.newCachedThreadPool { runnable ->
