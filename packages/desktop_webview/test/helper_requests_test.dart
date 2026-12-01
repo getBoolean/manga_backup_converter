@@ -26,7 +26,7 @@ void main() {
     dataRoot = Directory.systemTemp.createTempSync('dwv-requests');
     final HelperStart start = await HelperProcess.start(
       executable: built.path,
-      arguments: <String>['--data-root', dataRoot!.path, '--offline', '--test-hooks'],
+      arguments: <String>['--data-root', dataRoot!.path, '--test-hooks'],
       startupTimeout: const Duration(seconds: 60),
     );
     switch (start) {

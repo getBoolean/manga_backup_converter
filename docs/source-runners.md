@@ -3,6 +3,20 @@
 What each source runner hosts, how, and where it stops. This file is updated by the unit that changes a
 runner.
 
+## Testing source runners
+
+Use synthetic inputs to check the HTTP, browser, worker and backup-writer contracts. Ordinary browser checks use local HTML or a loopback server. A replay that depends on serving captured requests must keep network blocking enabled.
+
+The six-direction conversion suite runs against recorded traffic by default. To exercise the Paperback-to-Aidoku path against live WeebCentral, run the following from `packages/mangabackupconverter_cli` on Linux:
+
+```sh
+MBC_LIVE_SOURCES=1 dart test test/pipeline/six_directions_replay_test.dart --name 'live WeebCentral'
+```
+
+This policy applies to every suite, including device, native worker and CLI tests. Exercise exact values at seams with authored fixtures. Use replay or loopback for routine integration runs. Every external-source test must opt in and enforce the shared budget at the outbound transport, including requests initiated inside an extension or browser. Use replay for a backend until its outbound traffic can be governed. The shared Dart transport is in `package:source_runtime_testing/live_site_client.dart`.
+
+The smoke test selects a current search result, fetches it and compares the IDs in the decoded backup with the IDs returned during that run. Site titles, rankings and chapter counts may change. The HTTP client allows one request at a time, waits 15 seconds after each completed response, and allows at most eight requests to the selected origin. Redirects, refusals, errors and Retry-After headers stop the run. A timestamp in the local user's cache reserves one run per hour across processes. Independent machines have separate budgets.
+
 ## Desktop Tachi worker (`tools/tachi-source-runner`, U3)
 
 One Kotlin/JVM process per conversion hosts every selected Tachi extension package (KTD1). It speaks

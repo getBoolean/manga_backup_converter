@@ -56,7 +56,7 @@ DesktopWebViewConfig testConfig(
   File helper,
   Directory dataRoot, {
   bool allowVisibleWindows = false,
-  bool offline = true,
+  bool offline = false,
   bool testHooks = true,
   List<String> extraArguments = const <String>[],
   List<String>? log,

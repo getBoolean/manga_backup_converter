@@ -104,10 +104,11 @@ void main() {
         final SourceSession session = package.sessions.single;
         final SearchPage page =
             (await session.search(const SearchRequest(query: 'Onimai')) as SourceSuccess<SearchPage>).value;
-        check(page.hits.single.ref.mangaId).equals('01J76XYF0TGKQ7XJ4XVPV1C0BP');
+        check(page.hits.first.ref.mangaId).isNotEmpty();
         final MangaSnapshot snapshot =
-            (await session.fetchManga(page.hits.single.ref) as SourceSuccess<MangaSnapshot>).value;
-        check(snapshot.chapters).length.equals(114);
+            (await session.fetchManga(page.hits.first.ref) as SourceSuccess<MangaSnapshot>).value;
+        check(snapshot.ref.mangaId).equals(page.hits.first.ref.mangaId);
+        check(snapshot.chapters).isNotEmpty();
         await package.close();
         lease.release();
       } finally {

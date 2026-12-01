@@ -17,7 +17,7 @@ const String runtimeCheckCommand = '__runtime-check';
 /// source, repository or network access, and prints one JSON line:
 /// the JVM worker (handshake: Java version, pid), the Paperback worker (this
 /// executable re-launched; QuickJS loads), and the desktop WebView helper
-/// (offline; one session loads local HTML and evaluates a script).
+/// (one session loads local HTML and evaluates a script).
 ///
 /// Then it closes them all, as a conversion's owner does, and exits; with
 /// `--hold` it first waits until stdin closes (a smoke test can instead kill
@@ -82,13 +82,12 @@ Future<void> runRuntimeCheck(List<String> args) async {
     };
     ok = ok && pb is SourceSuccess<WorkerSupervisor>;
 
-    // Desktop WebView helper, offline.
+    // Exercise the normal browser configuration with a self-contained HTML document.
     final Directory dataRoot = await Directory.systemTemp.createTemp('mbc-runtime-check-');
     final (DesktopBrowserPort? port, String? why) = createCliBrowserPort(
       interactive: false,
       dataRoot: dataRoot,
       manifest: locateWebViewHelperManifest(developmentRoot: developmentRoot),
-      offline: true,
     );
     browser = port;
     if (port == null) {

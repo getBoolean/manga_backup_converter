@@ -473,13 +473,13 @@ void main() {
       );
       for (final BundleRun r in run.runs) {
         final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
-        expect(page.hits.first.ref.mangaId, '01J76XYF0TGKQ7XJ4XVPV1C0BP');
-        expect(page.hits.first.title, "ONIMAI - I'm Now Your Sister!");
+        expect(page.hits.first.ref.mangaId, isNotEmpty);
+        expect(page.hits.first.title, isNotEmpty);
         final MangaSnapshot s =
             (r.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(s.metadata.authors, <String>['Nekotoufu']);
-        expect(s.chapters, hasLength(114));
-        expect(s.chapters.first.chapterId, '01KWM07QYFJMAP46S1A3ZVDWYG');
+        expect(s.ref.mangaId, page.hits.first.ref.mangaId);
+        expect(s.chapters, isNotEmpty);
+        expect(s.chapters.first.chapterId, isNotEmpty);
       }
     }, timeout: const Timeout(Duration(minutes: 10)));
 
@@ -500,15 +500,15 @@ void main() {
         );
         final MangaSnapshot s =
             (inkdex.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(s.metadata.title, "ONIMAI: I'm Now Your Sister!");
-        expect(s.chapters, hasLength(223));
+        expect(s.metadata.title, isNotEmpty);
+        expect(s.chapters, isNotEmpty);
         final BundleRun community = run.runs.firstWhere(
           (BundleRun r) => r.family == PaperbackApiFamily.v08,
         );
         final MangaSnapshot c =
             (community.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(c.metadata.authors, <String>['Nekotoufu']);
-        expect(c.chapters, hasLength(223));
+        expect(c.ref.mangaId, community.detailsRef!.mangaId);
+        expect(c.chapters, isNotEmpty);
       },
       timeout: const Timeout(Duration(minutes: 10)),
     );

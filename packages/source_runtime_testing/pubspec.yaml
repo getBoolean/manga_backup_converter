@@ -11,6 +11,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  http: ^1.2.0
   checks: ^0.3.0
   meta: ^1.12.0
   source_runtime:

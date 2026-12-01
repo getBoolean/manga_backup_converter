@@ -13,7 +13,7 @@
 //    is recorded, and the runtime check shows the bundled JRE ran instead).
 // 4. `--help`; the bundled JRE's version against the security floor.
 // 5. `__runtime-check`: the JVM worker, the Paperback worker and the WebView
-//    helper start offline and close; afterwards none of their processes run.
+//    helper start, exercise local HTML and close; afterwards none of their processes run.
 // 6. `__runtime-check --hold`, then the CLI is killed (a cancelled or
 //    crashed conversion): its workers and helper must exit on their own.
 //
@@ -468,11 +468,11 @@ Future<({int code, Map<String, Object?>? report, String stderr})> _runtimeCheck(
   final Future<void> err = process.stderr
       .transform(utf8.decoder)
       .forEach(stderrText.write);
+  await process.stdin.close();
   final List<String> lines = await process.stdout
       .transform(utf8.decoder)
       .transform(const LineSplitter())
       .toList();
-  await process.stdin.close();
   final int code = await process.exitCode.timeout(const Duration(minutes: 3));
   await err;
   Map<String, Object?>? report;

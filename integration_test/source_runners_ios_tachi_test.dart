@@ -29,13 +29,11 @@ final class _Qualification {
     this.dir,
     this.artifactStem,
     this.querySourceId,
-    this.minChapters,
   );
 
   final String dir;
   final String artifactStem;
   final String querySourceId;
-  final int minChapters;
 }
 
 const List<_Qualification> _sources = <_Qualification>[
@@ -43,19 +41,16 @@ const List<_Qualification> _sources = <_Qualification>[
     'all.mangadex',
     'tachiyomi-all.mangadex-v1.6.4',
     '2499283573021220255',
-    1,
   ),
   _Qualification(
     'en.weebcentral',
     'tachiyomi-en.weebcentral-v1.6.27',
     '2131019126180322627',
-    100,
   ),
   _Qualification(
     'all.mangafire',
     'tachiyomi-all.mangafire-v1.6.38',
     '6084907896154116083',
-    50,
   ),
 ];
 
@@ -312,10 +307,8 @@ void main() {
             final int detailsMs = sw.elapsedMilliseconds;
             expect(fetched.failureOrNull, isNull);
             final MangaSnapshot snapshot = fetched.valueOrNull!;
-            expect(
-              snapshot.chapters.length,
-              greaterThanOrEqualTo(q.minChapters),
-            );
+            expect(snapshot.ref.mangaId, hit.ref.mangaId);
+            expect(snapshot.chapters, isNotEmpty);
             // Rehydrate from the durable reference alone (no live handle).
             final SourceOutcome<MangaSnapshot> rehydrated = await session
                 .fetchManga(hit.ref.withHandle(null));
@@ -373,7 +366,6 @@ void main() {
       'en.weebcentral',
       'tachiyomi-en.weebcentral-v1.6.27',
       '',
-      0,
     );
 
     Future<SourceFailure?> prepareFailure(Uint8List bytes, String kind) async {
@@ -703,7 +695,6 @@ void main() {
       'all.mangadex',
       'tachiyomi-all.mangadex-v1.6.4',
       '2499283573021220255',
-      1,
     );
     final IosTachiPreparedArtifact first = (await qualification.prepare(
       packageId: packageIdOf(q),

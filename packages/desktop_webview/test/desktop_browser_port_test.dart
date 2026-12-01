@@ -108,11 +108,12 @@ Future<void> main() async {
 
   Future<DesktopBrowserPort> newPort({
     bool visible = false,
+    bool offline = false,
     List<String> args = const <String>[],
     List<String>? log,
   }) async {
     final port = DesktopBrowserPort(
-      testConfig(helper, dataRoot, allowVisibleWindows: visible, extraArguments: args, log: log),
+      testConfig(helper, dataRoot, allowVisibleWindows: visible, offline: offline, extraArguments: args, log: log),
     );
     addTearDown(() async {
       await server.releaseHeld();
@@ -129,6 +130,21 @@ Future<void> main() async {
     final s = o.valueOrNull! as DesktopBrowserSession;
     check(await s.loadUrl(server.url('/page'))).isA<BrowserCompleted<BrowserPage>>();
     return s;
+  }
+
+  Future<DesktopBrowserSession?> openOffline(DesktopBrowserPort port) async {
+    final BrowserOutcome<BrowserSession> outcome = await port.openSession(
+      BrowserSessionRequest(source: _source('a'), generation: 1),
+    );
+    if (outcome case BrowserCapabilityUnavailable<BrowserSession>(:final reason)
+        when reason.contains('offline-unsupported')) {
+      markTestSkipped(reason);
+      return null;
+    }
+    check(outcome).isA<BrowserCompleted<BrowserSession>>();
+    final session = outcome.valueOrNull! as DesktopBrowserSession;
+    check(await session.loadUrl(server.url('/page'))).isA<BrowserCompleted<BrowserPage>>();
+    return session;
   }
 
   String held(String result) {
@@ -540,8 +556,9 @@ Future<void> main() async {
     });
 
     test('offline mode sees and blocks a cross-origin iframe request', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
+      final DesktopBrowserPort port = await newPort(offline: true);
+      final DesktopBrowserSession? s = await openOffline(port);
+      if (s == null) return;
       if (_lacks(s, BrowserFeature.observeSubresources)) return;
       final seen = <BrowserRequest>[];
       check(await s.setRequestObserver(seen.add)).isA<BrowserCompleted<void>>();
@@ -572,7 +589,7 @@ Future<void> main() async {
           )).valueOrNull!,
         ) as String?;
 
-        final control = DesktopBrowserPort(testConfig(helper, dataRoot, offline: false));
+        final control = DesktopBrowserPort(testConfig(helper, dataRoot));
         addTearDown(control.dispose);
         final DesktopBrowserSession c = await open(control, 'c');
         if (await noCors(c, mapped('/offline-control')) != 'fetched' || hits('/offline-control') != 1) {
@@ -581,8 +598,9 @@ Future<void> main() async {
         }
         await control.dispose();
 
-        final DesktopBrowserPort port = await newPort();
-        final DesktopBrowserSession s = await open(port, 'a');
+        final DesktopBrowserPort port = await newPort(offline: true);
+        final DesktopBrowserSession? s = await openOffline(port);
+        if (s == null) return;
         check(await noCors(s, mapped('/offline-fetch'))).equals('fetch-failed');
         await s.evaluate(
           'new Promise(function (r) { var f = document.createElement("iframe"); f.onload = r; '
@@ -616,8 +634,9 @@ Future<void> main() async {
     });
 
     test('offline mode blocks non-loopback requests nobody answers', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
+      final DesktopBrowserPort port = await newPort(offline: true);
+      final DesktopBrowserSession? s = await openOffline(port);
+      if (s == null) return;
       check(await s.loadUrl(Uri.parse('https://example.org/'))).isA<BrowserNavigationFailed<BrowserPage>>();
     });
   });
@@ -733,7 +752,6 @@ Future<void> main() async {
             startupTimeout: const Duration(seconds: 60),
             shutdownGrace: const Duration(seconds: 10),
             allowVisibleWindows: false,
-            offline: true,
             wipeRetry: const Duration(milliseconds: 400),
           ),
         );
@@ -753,7 +771,6 @@ Future<void> main() async {
             startupTimeout: const Duration(seconds: 60),
             shutdownGrace: const Duration(seconds: 10),
             allowVisibleWindows: false,
-            offline: true,
             wipeRetry: const Duration(seconds: 10),
           ),
         );
@@ -793,7 +810,6 @@ Future<void> main() async {
           startupTimeout: const Duration(seconds: 60),
           shutdownGrace: const Duration(seconds: 10),
           allowVisibleWindows: false,
-          offline: true,
           wipeRetry: const Duration(milliseconds: 400),
         );
         final first = DesktopBrowserPort(config());

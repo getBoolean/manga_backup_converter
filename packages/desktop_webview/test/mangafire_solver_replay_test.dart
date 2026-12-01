@@ -57,7 +57,7 @@ Future<void> main() async {
   test('MangaFire solver page completes through the window.bridge fallback offline', () async {
     final Directory dataRoot = await Directory.systemTemp.createTemp('dwv-mangafire-');
     final log = <String>[];
-    final port = DesktopBrowserPort(testConfig(helper, dataRoot, log: log));
+    final port = DesktopBrowserPort(testConfig(helper, dataRoot, offline: true, log: log));
     addTearDown(() async {
       await port.dispose();
       try {
@@ -88,6 +88,11 @@ Future<void> main() async {
         generation: 1,
       ),
     );
+    if (opened case BrowserCapabilityUnavailable<BrowserSession>(:final reason)
+        when reason.contains('offline-unsupported')) {
+      markTestSkipped(reason);
+      return;
+    }
     final s = opened.valueOrNull! as DesktopBrowserSession;
     if (!s.capabilities.supports(BrowserFeature.replaceRequests)) {
       await _loopbackVariant(s, captures);

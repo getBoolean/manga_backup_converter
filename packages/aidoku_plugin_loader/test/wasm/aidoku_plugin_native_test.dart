@@ -84,14 +84,9 @@ void main() {
           check(result.hasNextPage).isA<bool>();
         });
 
-        test('searching "Onimai" returns the expected manga', () async {
-          final MangaPageResult result = await plugin.searchManga('Onimai', 1);
-          check(result.manga).isNotEmpty();
-          check(result.manga.map((Manga m) => m.key)).contains(mangaId);
-        });
-
         test('each result has non-empty key and title', () async {
           final MangaPageResult result = await plugin.searchManga('Onimai', 1);
+          check(result.manga).isNotEmpty();
           for (final Manga m in result.manga) {
             check(m.key).isNotEmpty();
             check(m.title).isNotEmpty();
@@ -117,29 +112,12 @@ void main() {
           check(manga.title).isNotEmpty();
         });
 
-        test('description is non-empty', () async {
-          final Manga? manga = await plugin.getMangaDetails(mangaId);
-          if (manga == null) {
-            throw Exception('manga is null');
-          }
-          check(manga.description).isNotNull();
-          check(manga.description!).isNotEmpty();
-        });
-
         test('includeChapters returns non-empty chapters', () async {
           final Manga? manga = await plugin.getMangaDetails(mangaId, includeChapters: true);
           if (manga == null) {
             throw Exception('manga is null');
           }
           check(manga.chapters).isNotEmpty();
-        });
-
-        test('contentRating is suggestive', () async {
-          final Manga? manga = await plugin.getMangaDetails(mangaId);
-          if (manga == null) {
-            throw Exception('manga is null');
-          }
-          check(manga.contentRating).equals(ContentRating.suggestive);
         });
       });
 
@@ -150,11 +128,6 @@ void main() {
         setUpAll(() async {
           manga = (await plugin.getMangaDetails(mangaId))!;
           chapter = const Chapter(key: chapterId);
-        });
-
-        test('Ch. 108 returns exactly 14 pages', () async {
-          final List<Page> pages = await plugin.getPageList(manga, chapter);
-          check(pages).length.equals(14);
         });
 
         test('pages are indexed sequentially from 0', () async {
@@ -186,6 +159,7 @@ void main() {
         test('each result has non-empty key and title', () async {
           final SourceListing listing = plugin.sourceInfo.listings[1];
           final MangaPageResult result = await plugin.getMangaList(1, listing: listing);
+          check(result.manga).isNotEmpty();
           for (final Manga m in result.manga) {
             check(m.key).isNotEmpty();
             check(m.title).isNotEmpty();

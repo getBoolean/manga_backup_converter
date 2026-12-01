@@ -165,7 +165,7 @@ void main() {
             targetFormat: const Aidoku(),
           );
       final backup = draft.backup as AidokuBackup;
-      check(backup.manga!.single.id).equals(_mangaId);
+      check(backup.manga!.single.id).equals(draft.plans.single.confirmation.confirmedMatch!.ref.mangaId);
       check(backup.manga!.single.sourceId).equals('multi.mangadex');
       check(backup.chapters).isNotNull().isNotEmpty();
       check(draft.report.isPartial).isFalse();

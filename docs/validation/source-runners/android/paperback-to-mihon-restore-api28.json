@@ -1,0 +1,30 @@
+{
+  "inputFormat": "Paperback",
+  "outputFormat": "Mihon",
+  "converter": "WSL2 desktop CLI conversion job with committed WeebCentral captures",
+  "checkout": "d4da60cb with local test changes",
+  "backup": {
+    "name": "Paperback-to-Mihon.tachibk",
+    "bytes": 3144,
+    "sha256": "0c1dfb7a5102bccc171b61047a32f2ed39d0d113eebcf7b98ad386bde1a550f8"
+  },
+  "restore": {
+    "device": "Android 9 API 28 x86_64 emulator",
+    "application": "Mihon 0.21.3, fresh installation",
+    "apkSha256": "ec762db5e17d334a2dc0adf6c6ae9aec400499217e7625e8b7fbd40a86887671",
+    "extension": "WeebCentral 1.6.27",
+    "appResult": "Restore completed, 0 errors",
+    "verification": "Read-only query of a local copy of Mihon's restored database and WAL",
+    "libraryManga": 1,
+    "sourceId": "2131019126180322627",
+    "categoryMembership": "Reading",
+    "chapterRows": 114,
+    "distinctChapterUrls": 114,
+    "completedChapters": 1,
+    "completedChapter": "Step 1",
+    "partialChapter": "Step 2",
+    "partialChapterRead": false,
+    "partialChapterLastPageIndex": 4
+  },
+  "scope": "Counts describe this backup. Post-refresh identity and opening the reader at the stored page are unverified for this input."
+}
