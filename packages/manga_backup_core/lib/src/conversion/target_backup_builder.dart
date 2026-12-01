@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:manga_backup_core/src/common/convertable.dart';
 import 'package:manga_backup_core/src/conversion/backup_format.dart';
+import 'package:manga_backup_core/src/conversion/chapter_read_time.dart';
 import 'package:manga_backup_core/src/conversion/conversion_plan.dart';
 import 'package:manga_backup_core/src/conversion/conversion_report.dart';
 import 'package:manga_backup_core/src/conversion/destination_merge.dart';
@@ -75,6 +76,7 @@ abstract class TargetBackupBuilder {
     final TrackingDisposition tracking = trackingFor(sourceFormatAlias);
     final Set<UnrepresentableField> limits = unrepresentableFields;
     var joinedScanlators = 0;
+    final readTimeFallbacks = <ReadTimeFallback, int>{};
 
     // Source manga confirmed to the same destination manga are written once,
     // merged (mergeDestinationPlans); each is still accounted on its own.
@@ -106,7 +108,11 @@ abstract class TargetBackupBuilder {
             match.mangaKey,
           )]!;
       if (identical(group.first, plan)) {
-        final MangaConversionPlan written = mergeDestinationPlans(group);
+        // One read-time rule for every writer (resolveChapterReadTimes).
+        final (MangaConversionPlan written, Map<ReadTimeFallback, int> fallbacks) = resolveChapterReadTimes(
+          mergeDestinationPlans(group),
+        );
+        fallbacks.forEach((ReadTimeFallback f, int n) => readTimeFallbacks[f] = (readTimeFallbacks[f] ?? 0) + n);
         assembly.writeManga(written, match);
         if (limits.contains(UnrepresentableField.scanlatorGroups)) {
           joinedScanlators += written.confirmation.targetChapters
@@ -141,8 +147,23 @@ abstract class TargetBackupBuilder {
         'field, so the groups are joined with ", "',
       );
     }
+    readTimeFallbacks.forEach((ReadTimeFallback f, int n) {
+      final String written = switch (f) {
+        ReadTimeFallback.mangaLastRead => "the manga's last-read date is written as their read time",
+        ReadTimeFallback.latestChapterRead =>
+          'the manga has no last-read date either, so the latest chapter read date is written as their read time',
+        ReadTimeFallback.dateAdded =>
+          'the manga has no last-read or chapter read date, so the date added is written as their read time',
+        ReadTimeFallback.unknown => 'the source records no date for the manga either, so $unknownReadTime',
+      };
+      accounting.notes.add('$n chapter(s) were read or left on a page but have no read time in the source; $written');
+    });
     return assembly.finish(accounting);
   }
+
+  /// What this writer writes for an opened chapter when no date is known at
+  /// all ([ReadTimeFallback.unknown]), for the report.
+  String get unknownReadTime;
 
   static String _sourceLabel(SourceMangaData m) =>
       '"${m.details.title}"${m.sourceId == null ? '' : ' (${m.sourceId})'}';

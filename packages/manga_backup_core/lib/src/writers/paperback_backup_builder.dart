@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:manga_backup_core/src/common/convertable.dart';
 import 'package:manga_backup_core/src/conversion/backup_format.dart';
+import 'package:manga_backup_core/src/conversion/chapter_read_time.dart';
 import 'package:manga_backup_core/src/conversion/conversion_plan.dart';
 import 'package:manga_backup_core/src/conversion/conversion_report.dart';
 import 'package:manga_backup_core/src/conversion/plugin_source.dart';
@@ -73,6 +74,9 @@ class PaperbackBackupBuilder extends TargetBackupBuilder {
   @override
   TrackingDisposition trackingFor(String? sourceFormatAlias) =>
       (disposition: RecordDisposition.unrepresentable, reason: unverifiedTrackingReason);
+
+  @override
+  String get unknownReadTime => "their progress markers carry Paperback's unknown date (1970-01-01)";
 
   @override
   BackupAssembly startBuild({String? sourceFormatAlias}) => _PaperbackAssembly(sourceFormatAlias, clock());
@@ -245,7 +249,7 @@ final class _PaperbackAssembly implements BackupAssembly {
 
     for (final ChapterMatch m in plan.reconciliation.matches) {
       final SourceChapter s = m.source;
-      if (!s.isRead && s.lastPageIndex == null && s.dateRead == null) continue;
+      if (!s.hasReadHistory) continue;
       markers.add(
         PaperbackBackupChapterProgressMarker(
           chapter: PaperbackBackupItemReference(
@@ -256,7 +260,11 @@ final class _PaperbackAssembly implements BackupAssembly {
           // Both 0-based page indexes.
           lastPage: s.lastPageIndex ?? 0,
           totalPages: s.totalPages ?? 0,
-          time: (s.dateRead ?? sourceManga.lastRead)?.toUtc() ?? paperbackUnknownDate,
+          // The shared rule's read time (resolveChapterReadTimes). Read Now
+          // continues from the marker with the latest time, so a partly read
+          // chapter must not get the unknown date while a completed one has a
+          // real time (ios/mihon-to-paperback-restore-simulator.json).
+          time: s.dateRead?.toUtc() ?? paperbackUnknownDate,
           hidden: false,
         ),
       );
@@ -265,16 +273,12 @@ final class _PaperbackAssembly implements BackupAssembly {
     // Paperback 0.8.11 requires both dates (a null or missing one fails the
     // restore). The source's own value when it has one; otherwise the
     // fallback rule below, counted for the report.
-    final DateTime? latestChapterRead = plan.reconciliation.matches
-        .map((ChapterMatch m) => m.source.dateRead)
-        .nonNulls
-        .fold<DateTime?>(null, (DateTime? a, DateTime b) => a == null || b.isAfter(a) ? b : a);
     final DateTime lastRead;
     if (sourceManga.lastRead case final DateTime d) {
       lastRead = d;
     } else {
       lastReadFallbacks++;
-      lastRead = latestChapterRead ?? sourceManga.dateAdded ?? now;
+      lastRead = lastReadFallback(sourceManga, plan.reconciliation.matches) ?? now;
     }
     final DateTime lastUpdated;
     if (sourceManga.lastUpdated case final DateTime d) {

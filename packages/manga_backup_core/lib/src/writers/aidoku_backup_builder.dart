@@ -14,10 +14,24 @@ import 'package:manga_backup_core/src/formats/aidoku/aidoku_backup_library_manga
 import 'package:manga_backup_core/src/formats/aidoku/aidoku_backup_manga.dart';
 import 'package:manga_backup_core/src/reconciliation/chapter_reconciler.dart';
 
+/// The read time an Aidoku history record carries when no date is known (the
+/// field is required): the Unix epoch, which the Aidoku codec reads back as
+/// no date.
+final DateTime aidokuUnknownDate = DateTime.utc(1970);
+
 /// Writes an Aidoku backup. Records are collected in sets, so identical
 /// records written for two plans collapse into one.
 class AidokuBackupBuilder extends TargetBackupBuilder {
-  const AidokuBackupBuilder();
+  const AidokuBackupBuilder({this.clock = _now});
+
+  /// The conversion time, used only for manga-level dates the source lacks
+  /// and the backup's own date; never for a chapter's read time.
+  final DateTime Function() clock;
+
+  static DateTime _now() => DateTime.now();
+
+  @override
+  String get unknownReadTime => 'their history records carry the Unix epoch (1970-01-01), read back as no date';
 
   @override
   BackupFormat get format => const Aidoku();
@@ -35,7 +49,7 @@ class AidokuBackupBuilder extends TargetBackupBuilder {
   );
 
   @override
-  BackupAssembly startBuild({String? sourceFormatAlias}) => _AidokuAssembly(sourceFormatAlias);
+  BackupAssembly startBuild({String? sourceFormatAlias}) => _AidokuAssembly(sourceFormatAlias, clock());
 
   @override
   WrittenBackup project(Uint8List bytes) {
@@ -94,9 +108,10 @@ class AidokuBackupBuilder extends TargetBackupBuilder {
 typedef _Collected = ({AidokuBackupManga record, List<String> chapters, List<String> state});
 
 final class _AidokuAssembly implements BackupAssembly {
-  _AidokuAssembly(this.sourceFormatAlias);
+  _AidokuAssembly(this.sourceFormatAlias, this.now);
 
   final String? sourceFormatAlias;
+  final DateTime now;
   final manga = <AidokuBackupManga>{};
   final library = <AidokuBackupLibraryManga>{};
   final chapters = <AidokuBackupChapter>{};
@@ -128,9 +143,9 @@ final class _AidokuAssembly implements BackupAssembly {
       AidokuBackupLibraryManga(
         mangaId: match.mangaKey,
         sourceId: match.pluginSourceId,
-        dateAdded: sourceManga.dateAdded ?? DateTime.now(),
-        lastOpened: sourceManga.lastOpened ?? sourceManga.lastRead ?? DateTime.now(),
-        lastUpdated: sourceManga.lastUpdated ?? sourceManga.dateAdded ?? DateTime.now(),
+        dateAdded: sourceManga.dateAdded ?? now,
+        lastOpened: sourceManga.lastOpened ?? sourceManga.lastRead ?? now,
+        lastUpdated: sourceManga.lastUpdated ?? sourceManga.dateAdded ?? now,
         lastRead: sourceManga.lastRead,
         categories: sourceManga.categories,
       ),
@@ -159,10 +174,12 @@ final class _AidokuAssembly implements BackupAssembly {
     // references a fetched destination chapter.
     for (final ChapterMatch m in plan.reconciliation.matches) {
       final SourceChapter s = m.source;
-      if (!s.isRead && s.lastPageIndex == null && s.dateRead == null) continue;
+      if (!s.hasReadHistory) continue;
       history.add(
         AidokuBackupHistory(
-          dateRead: s.dateRead ?? sourceManga.lastRead ?? DateTime.now(),
+          // The shared rule's read time (resolveChapterReadTimes); the epoch
+          // only when no date is known at all.
+          dateRead: s.dateRead ?? aidokuUnknownDate,
           sourceId: match.pluginSourceId,
           chapterId: m.destination.chapterId,
           mangaId: match.mangaKey,
@@ -186,7 +203,7 @@ final class _AidokuAssembly implements BackupAssembly {
     trackItems: null,
     categories: categories.isEmpty ? null : categories,
     sources: sources,
-    date: DateTime.now(),
+    date: now,
     name: sourceFormatAlias != null ? 'Migrated from $sourceFormatAlias' : null,
     version: '0.6.10',
   );

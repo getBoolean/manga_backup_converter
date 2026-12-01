@@ -99,6 +99,30 @@ class SourceChapter {
   /// Whether this chapter carries reading state that a destination could
   /// receive.
   bool get hasReadingState => isRead || isBookmarked || lastPageIndex != null || dateRead != null;
+
+  /// Whether the chapter was opened: read, left on a page, or given a read
+  /// time. Such a chapter gets a history row, progress marker or history
+  /// record in every destination (Mihon records history whenever its reader
+  /// opens a chapter); a bookmark alone does not.
+  bool get hasReadHistory => isRead || lastPageIndex != null || dateRead != null;
+
+  /// This chapter with [dateRead] as its read time.
+  SourceChapter withDateRead(DateTime dateRead) => SourceChapter(
+    title: title,
+    chapterKey: chapterKey,
+    sourceId: sourceId,
+    chapterNumber: chapterNumber,
+    volumeNumber: volumeNumber,
+    scanlator: scanlator,
+    language: language,
+    isRead: isRead,
+    isBookmarked: isBookmarked,
+    lastPageIndex: lastPageIndex,
+    totalPages: totalPages,
+    dateRead: dateRead,
+    dateUploaded: dateUploaded,
+    sourceOrder: sourceOrder,
+  );
 }
 
 class SourceHistoryEntry {

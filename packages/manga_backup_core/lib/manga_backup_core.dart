@@ -18,6 +18,7 @@ export 'src/common/paperback_date_time_mapper.dart';
 export 'src/common/seconds_epoc_date_time_mapper.dart';
 export 'src/conversion/backup_format.dart';
 export 'src/conversion/chapter_data.dart';
+export 'src/conversion/chapter_read_time.dart';
 export 'src/conversion/conversion_job.dart';
 export 'src/conversion/conversion_journal.dart';
 export 'src/conversion/conversion_owner.dart';

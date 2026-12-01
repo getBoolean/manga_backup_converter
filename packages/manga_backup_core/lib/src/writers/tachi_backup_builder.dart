@@ -40,6 +40,9 @@ class TachiBackupBuilder extends TargetBackupBuilder {
   BackupFormat get format => fork;
 
   @override
+  String get unknownReadTime => 'no history row is written for them (their read state and page stay on the chapter)';
+
+  @override
   Set<UnrepresentableField> get unrepresentableFields => const <UnrepresentableField>{};
 
   /// Tracker IDs are only meaningful inside the same app's tracker registry.
@@ -188,6 +191,9 @@ final class _TachiAssembly implements BackupAssembly {
           sourceOrder: c.sourceOrder,
         ),
       );
+      // A history row for every opened chapter (Mihon writes one whenever its
+      // reader opens a chapter) at the shared rule's read time
+      // (resolveChapterReadTimes); none when no date is known at all.
       final DateTime? read = s?.dateRead;
       if (s != null && read != null) {
         history.add(TachiBackupHistory(url: c.chapterId, lastRead: read.millisecondsSinceEpoch, readDuration: 0));

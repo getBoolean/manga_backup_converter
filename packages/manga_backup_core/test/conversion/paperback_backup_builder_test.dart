@@ -258,10 +258,16 @@ void main() {
         lastUpdated: DateTime.utc(2024, 4),
         chapters: <SourceChapter>[SourceChapter(title: 'One', chapterKey: 's1', chapterNumber: 1, isRead: true)],
       );
-      final (Map<String, Map<String, dynamic>> json, ConversionReport report, _) = await written(manga);
+      final (Map<String, Map<String, dynamic>> json, ConversionReport report, Uint8List bytes) = await written(manga);
       check(libraryOf(json).lastRead).equals(DateTime.utc(2024, 2));
       check(libraryOf(json).lastUpdated).equals(DateTime.utc(2024, 4));
-      check(report.notes).not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('last-')));
+      check(
+        report.notes,
+      ).not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('manga have no last-')));
+      // The read chapter has no read time of its own: the manga's last-read
+      // date stands in for it (the shared rule), with a note.
+      check(PaperbackBackup.fromData(bytes).chapterProgressMarker!.single.time).equals(DateTime.utc(2024, 2));
+      check(report.notes).any((Subject<String> it) => it.contains("the manga's last-read date is written"));
     });
 
     test('validation rejects what Paperback 0.8.11 refused: null/missing dates, null additionalInfo, "null"', () async {

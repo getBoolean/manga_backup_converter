@@ -186,7 +186,26 @@ String _exportName(BackupFormat source, BackupFormat target) {
   return '${name(source)}-to-${name(target)}$ext';
 }
 
+/// The only date in every input: Step 1's read time. Step 2 (left on a page,
+/// no read time of its own) must carry it too through the shared read-time
+/// rule: never a sentinel, never the build clock, and not older than the
+/// completed chapter, so Paperback's Read Now resumes Step 2.
+final DateTime _inputRead = DateTime.utc(2024);
+
+/// Checks the per-chapter read times a written backup carries: [completed]
+/// for the read chapter, [partial] for the chapter left on a page.
+void _checkReadTimes({required DateTime completed, required DateTime partial, required DateTime runStart}) {
+  for (final t in <DateTime>[completed, partial]) {
+    check(t.millisecondsSinceEpoch).not((Subject<int> it) => it.equals(0));
+    // Before the run started: no build clock.
+    check(t.isBefore(runStart)).isTrue();
+    check(t.isAtSameMomentAs(_inputRead)).isTrue();
+  }
+  check(partial.isBefore(completed)).isFalse();
+}
+
 void main() {
+  final runStart = DateTime.now();
   if (_exportDir case final String dir) {
     tearDownAll(() {
       final List<File> files =
@@ -346,6 +365,12 @@ void main() {
     check(b.history).isNotNull().isNotEmpty();
     // Step 2 was left on its fifth page: Aidoku stores the 1-based page number.
     check(b.history!.map((AidokuBackupHistory h) => h.progress).nonNulls).deepEquals(<int>[5]);
+    check(b.history!.length).equals(2);
+    _checkReadTimes(
+      completed: b.history!.singleWhere((AidokuBackupHistory h) => h.completed).dateRead,
+      partial: b.history!.singleWhere((AidokuBackupHistory h) => !h.completed).dateRead,
+      runStart: runStart,
+    );
   }
 
   void checkPaperback(Uint8List bytes) {
@@ -358,6 +383,11 @@ void main() {
       (PaperbackBackupChapterProgressMarker m) => !m.completed,
     );
     check(partial.lastPage).equals(4);
+    _checkReadTimes(
+      completed: b.chapterProgressMarker!.singleWhere((PaperbackBackupChapterProgressMarker m) => m.completed).time,
+      partial: partial.time,
+      runStart: runStart,
+    );
     final Map<String, dynamic> library = PaperbackBackup.fromData(bytes).libraryManga!.single.toMap();
     check(library['lastRead']).isA<num>();
     check(library['lastUpdated']).isA<num>();
@@ -378,6 +408,15 @@ void main() {
     final TachiBackupChapter partial = m.chapters.singleWhere((TachiBackupChapter c) => c.lastPageRead > 0);
     check(partial.lastPageRead).equals(4);
     check(partial.read).isFalse();
+    // One history row per opened chapter (Mihon records history when its
+    // reader opens a chapter): Step 1 and Step 2, not the bookmark.
+    final String completedUrl = m.chapters.singleWhere((TachiBackupChapter c) => c.read).url;
+    check(m.history.map((TachiBackupHistory h) => h.url).toSet()).deepEquals(<String>{completedUrl, partial.url});
+    DateTime readAt(String url) => DateTime.fromMillisecondsSinceEpoch(
+      m.history.singleWhere((TachiBackupHistory h) => h.url == url).lastRead,
+      isUtc: true,
+    );
+    _checkReadTimes(completed: readAt(completedUrl), partial: readAt(partial.url), runStart: runStart);
   }
 
   test('live WeebCentral search through publication', () async {

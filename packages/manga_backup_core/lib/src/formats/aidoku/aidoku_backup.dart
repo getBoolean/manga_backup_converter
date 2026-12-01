@@ -248,7 +248,8 @@ class AidokuBackup with AidokuBackupMappable implements ConvertableBackup {
             chapterTitle: ch?.title ?? h.chapterId,
             chapterKey: h.chapterId,
             chapterNumber: ch?.chapter,
-            dateRead: h.dateRead,
+            // The epoch is the writer's "no date" (aidokuUnknownDate).
+            dateRead: h.dateRead.millisecondsSinceEpoch == 0 ? null : h.dateRead,
             completed: h.completed,
             pageIndex: aidokuProgressToPageIndex(h.progress),
             total: h.total,
