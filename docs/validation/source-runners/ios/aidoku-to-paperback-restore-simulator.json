@@ -1,0 +1,64 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-01",
+  "hostCommit": "875bb9dc",
+  "inputFormat": "Aidoku",
+  "outputFormat": "Paperback",
+  "converter": "Regenerated from committed WeebCentral captures by the fixed writers; delivered on branch t3/tmp-restore-inputs-2 (not committed here)",
+  "backup": {
+    "name": "Aidoku-to-Paperback.pas4",
+    "bytes": 8240,
+    "sha256": "5e31533369e0b9145d84d83982bbf5902887f63b9066bcc50f1898ac76cc6e04"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
+    "application": "Paperback 0.8.11 (build 2), clean installation for each run",
+    "provenance": "Release IPA v0.8.11-r2 from github.com/Paperback-iOS/app (sha256 20c2f2ee6f0e51128cf639199fbbbf2009398b74d9671971428ac1ce10c48eaa), unencrypted; a scratch copy was retargeted to the iOS simulator platform (vtool on the main binary and RealmSwift, embedded back-deploy Concurrency dylib dropped, CFBundleSupportedPlatforms iPhoneSimulator) and ad-hoc signed. No app code changed.",
+    "extension": "WeebCentral 2.0.12 from the user-supplied numby 0.8 repository (g2asell2019.github.io/numby-extensions/0.8/, recorded in fixtures/source_captures/paperback/numby-0.8/artifacts.json); installed bundle sha256 a7534657efe2d41e64345efec3c649ba138bfb15386d63bd88f98ac714afc9f6 matches the fixture",
+    "verification": "Library and chapter list in the app (accessibility tree read screen by screen), the reader's page indicator, Paperback's own backup export and its log",
+    "steps": [
+      "Fresh install; add the numby 0.8 repository with Paperback's addRepo link and confirm 'Add as Source Repo'",
+      "Settings > Extensions > Browse Numby: install WeebCentral 2.0.12",
+      "Open the unmodified .pas4 with Paperback (file URL) while Discover is visible; confirm Restore Backup",
+      "Library: tap the refresh button",
+      "Open the series; walk the chapter list",
+      "Read Now"
+    ],
+    "appResult": "Restore accepted; no error in Paperback's log",
+    "afterRestore": {
+      "libraryManga": 1,
+      "category": "Reading",
+      "categoryMembership": 1,
+      "markers": {
+        "Step 1": {
+          "completed": true,
+          "lastPage": 0,
+          "totalPages": 0
+        },
+        "Step 2": {
+          "completed": false,
+          "lastPage": 4,
+          "totalPages": 18
+        }
+      }
+    },
+    "afterRefresh": {
+      "sourceReportedChapters": 124,
+      "distinctChaptersListed": 124,
+      "duplicateRowsPerScreen": 0,
+      "libraryBadge": 122,
+      "completedChapterRow": "Step 1: Read",
+      "partialChapterRow": "Step 2: Page: 5",
+      "readerOpenedAt": "page 5 of 14 (Read Now)"
+    }
+  },
+  "expected": {
+    "lastPage": 4,
+    "displayedPage": 5
+  },
+  "result": "pass",
+  "findings": [
+    "Paperback's own backup export holds only chapters that carry progress, so chapter identity after refresh was checked in the chapter list instead (two full passes, no repeated rows)."
+  ],
+  "scope": "Simulator only. The destination app's own network traffic (extension catalog and bundle, one library refresh, one chapter open per run) was allowed for this manual check."
+}

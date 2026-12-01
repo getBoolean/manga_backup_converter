@@ -1,17 +1,17 @@
 {
   "evidenceClass": "simulator",
   "date": "2026-12-01",
+  "hostCommit": "875bb9dc",
   "inputFormat": "Mihon",
   "outputFormat": "Aidoku",
-  "converter": "Converted on the Windows host from committed WeebCentral captures; delivered on branch t3/tmp-restore-inputs (not committed here)",
+  "converter": "Regenerated from committed WeebCentral captures by the fixed writers; delivered on branch t3/tmp-restore-inputs-2 (not committed here)",
   "backup": {
     "name": "Mihon-to-Aidoku.aib",
-    "bytes": 12651,
-    "sha256": "3582d92741585746b5ed89eb8695bde9b0d64e1d2952390e0da69fac70a487e7"
+    "bytes": 12640,
+    "sha256": "8ad959eb4eca490f6255097a64419d9c5a685499d7fa1b9415d57499c4ceb755"
   },
   "restore": {
-    "device": "iPhone 17 simulator, iOS 26.5, created fresh for this check (Xcode 27.2, Apple Silicon Mac)",
-    "application": "Aidoku 0.9.1 (build 2), clean installation",
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
     "provenance": "Built for the simulator from the official source, github.com/Aidoku/Aidoku tag v0.9.1 (commit 40e3311a597e2debfb1b530da63b883248a68a04), Debug, unsigned; the official release IPA is a device build",
     "extension": "Weeb Central v8 from the user-supplied Aidoku-Community source list (raw.githubusercontent.com/Aidoku-Community/sources/refs/heads/gh-pages/index.json), added after the restore because refresh needs it",
     "steps": [
@@ -23,7 +23,8 @@
       "Open the series; Continue Reading Ch.2"
     ],
     "appResult": "Restore completed without an error alert",
-    "verification": "Read-only queries of copies of Aidoku's Core Data store (Aidoku.sqlite with WAL) after restore and after refresh, plus the reader's page indicator",
+    "verification": "Read-only queries of copies of Aidoku's Core Data store (Aidoku.sqlite with WAL) after restore, after refresh and after the reader closed, plus the reader's page indicator",
+    "application": "Aidoku 0.9.1 (build 2), clean installation",
     "afterRestore": {
       "libraryManga": 1,
       "sourceId": "en.weebcentral",
@@ -32,9 +33,10 @@
       "chapterRows": 114,
       "distinctChapterIds": 114,
       "completedChapter": "Step 1",
+      "completedChapterProgress": -1,
       "partialChapter": "Step 2",
-      "partialChapterProgress": 4,
-      "unreadBadge": 113
+      "partialChapterProgress": 5,
+      "partialChapterTotal": 0
     },
     "afterRefresh": {
       "libraryManga": 1,
@@ -46,13 +48,18 @@
       "newChaptersReported": 10,
       "duplicateChapters": 0,
       "completedChapter": "Step 1",
-      "partialChapterProgress": 4,
-      "readerOpenedAt": "page 4 of 14 (Continue Reading Ch.2)"
+      "partialChapterProgress": 5,
+      "readerOpenedAt": "page 5 of 14 (Continue Reading Ch.2)",
+      "progressAfterClosingReader": 5
     }
   },
+  "expected": {
+    "partialChapterProgress": 5,
+    "displayedPage": 5
+  },
+  "result": "pass",
   "findings": [
-    "The 10 added rows are chapters the site published after the captures (chapter numbers and titles not present before); every restored chapter kept its identity.",
-    "Aidoku's history progress is a 1-based page number (the reader starts at page 1 and saves currentPage). The converter writes the source's lastPageRead unchanged; Mihon's lastPageRead is a 0-based page index, so index 4 (the fifth page) reopens on page 4. Resume is one page early unless the writer adds 1 for Mihon-origin progress."
+    "The 10 added rows are chapters the site published after the captures; every restored chapter kept its identity."
   ],
   "scope": "Simulator only. The destination app's own network traffic during refresh and reader open was allowed for this manual check (one library refresh, one chapter open)."
 }
