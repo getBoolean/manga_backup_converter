@@ -116,6 +116,7 @@ class PluginMangaDetails {
     this.artists = const <String>[],
     this.description,
     this.tags = const <String>[],
+    this.tagGroups = const <MangaTagGroup>[],
     this.status = MangaPublishingStatus.unknown,
     this.contentRating = MangaContentRating.safe,
     this.url,
@@ -128,6 +129,10 @@ class PluginMangaDetails {
   final List<String> artists;
   final String? description;
   final List<String> tags;
+
+  /// The source's own tag groups and tag IDs (Paperback); empty when the
+  /// source reports only display names ([tags]).
+  final List<MangaTagGroup> tagGroups;
   final MangaPublishingStatus status;
   final MangaContentRating contentRating;
   final String? url;
@@ -142,6 +147,7 @@ PluginMangaDetails pluginDetailsFromMetadata(String key, MangaMetadata m) => Plu
   artists: m.artists,
   description: m.description,
   tags: m.tags,
+  tagGroups: m.tagGroups,
   status: switch (m.status) {
     PublishingStatus.unknown => MangaPublishingStatus.unknown,
     PublishingStatus.ongoing => MangaPublishingStatus.ongoing,

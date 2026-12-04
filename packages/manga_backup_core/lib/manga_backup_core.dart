@@ -6,7 +6,7 @@
 library;
 
 // The rating type of every ExtensionEntry.
-export 'package:source_runtime/source_contracts.dart' show ContentRatingLevel;
+export 'package:source_runtime/source_contracts.dart' show ContentRatingLevel, MangaTag, MangaTagGroup;
 
 export 'src/common/aidoku_date_time_mapper.dart';
 export 'src/common/convertable.dart';

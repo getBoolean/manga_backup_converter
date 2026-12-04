@@ -373,8 +373,31 @@ void main() {
     );
   }
 
-  void checkPaperback(Uint8List bytes) {
+  void checkPaperback((ConversionResult, Uint8List) conversion) {
+    final (ConversionResult result, Uint8List bytes) = conversion;
     final b = PaperbackBackup.fromData(bytes);
+    // Paperback 0.9 refuses to refresh a series whose stored tag IDs fall
+    // outside its pattern (ios/mihon-to-paperback09-restore-simulator.json).
+    // The 0.9 WeebCentral bundle reports its own IDs, so they are written
+    // as they are and none is derived.
+    final List<PaperbackBackupMangaTag> groups = b.mangaInfo!.single.tags;
+    check(groups).isNotEmpty();
+    for (final g in groups) {
+      check(g.id).matchesPattern(paperbackTagIdPattern);
+      check(g.tags).isNotEmpty();
+      for (final PaperbackBackupMangaTag t in g.tags) {
+        check(t.id).matchesPattern(paperbackTagIdPattern);
+      }
+    }
+    final sourceTagIds = <String>[
+      for (final MangaTagGroup g in result.draft.plans.single.confirmation.targetMangaDetails!.tagGroups)
+        for (final MangaTag t in g.tags) t.id,
+    ];
+    check(sourceTagIds).isNotEmpty();
+    check(groups.expand((PaperbackBackupMangaTag g) => g.tags).map((PaperbackBackupMangaTag t) => t.id))
+        .deepEquals(sourceTagIds);
+    check(result.report.notes)
+        .not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('tag ID')));
     check(b.sourceManga!.single.sourceId).equals('WeebCentral');
     check(b.chapters!.length).isGreaterThan(0);
     check(b.chapterProgressMarker).isNotNull().isNotEmpty();
@@ -434,8 +457,8 @@ void main() {
 
   test('Paperback → Aidoku', () async => checkAidoku((await convert(const Paperback(), const Aidoku())).$2));
   test('Mihon → Aidoku', () async => checkAidoku((await convert(const Mihon(), const Aidoku())).$2));
-  test('Aidoku → Paperback', () async => checkPaperback((await convert(const Aidoku(), const Paperback())).$2));
-  test('Mihon → Paperback', () async => checkPaperback((await convert(const Mihon(), const Paperback())).$2));
+  test('Aidoku → Paperback', () async => checkPaperback(await convert(const Aidoku(), const Paperback())));
+  test('Mihon → Paperback', () async => checkPaperback(await convert(const Mihon(), const Paperback())));
   group('Tachi destination (JVM worker)', skip: _worker.skip, () {
     test('Aidoku → Mihon', () async => checkTachi(await convert(const Aidoku(), const Mihon())));
     test('Paperback → Mihon', () async => checkTachi(await convert(const Paperback(), const Mihon())));

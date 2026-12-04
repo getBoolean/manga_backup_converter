@@ -19,6 +19,7 @@ MangaMatchConfirmation fetchedConfirmation(
   String title = 'Destination Title',
   String sourceName = 'Destination',
   List<String> tags = const <String>['Comedy'],
+  List<MangaTagGroup> tagGroups = const <MangaTagGroup>[],
   List<String> artists = const <String>['Artist B'],
 }) {
   final ref = NativeMangaRef(
@@ -41,6 +42,7 @@ MangaMatchConfirmation fetchedConfirmation(
           artists: artists,
           description: 'Desc',
           tags: tags,
+          tagGroups: tagGroups,
           status: PublishingStatus.ongoing,
           coverUrl: 'https://img.invalid/cover.jpg',
         ),

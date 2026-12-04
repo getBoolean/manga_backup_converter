@@ -28,12 +28,20 @@ Map<String, dynamic> _decodeArchiveJson(Uint8List bytes) {
   return jsonDecode(text) as Map<String, dynamic>;
 }
 
-/// Problems in a `.pas4` archive's raw JSON that Paperback 0.8.11 refuses to
-/// restore but the decoded model cannot show (a missing key and a JSON `null`
-/// decode alike): a library entry without a numeric `lastRead`,
+/// The tag and tag-group IDs Paperback 0.9 accepts. 0.9 passes the stored
+/// manga, tags included, to the source's `getChapters` and refuses any other
+/// ID (`Invalid ID 'Gender Bender'`, so a restored series never refreshes:
+/// `docs/validation/source-runners/ios/mihon-to-paperback09-restore-simulator.json`).
+/// The 0.9 WeebCentral bundle checks the same pattern.
+final RegExp paperbackTagIdPattern = RegExp(r'^[a-zA-Z0-9._\-@()[\]]+$');
+
+/// Problems in a `.pas4` archive's raw JSON that Paperback refuses to
+/// restore or use but the decoded model cannot show (a missing key and a
+/// JSON `null` decode alike): a library entry without a numeric `lastRead`,
 /// `lastUpdated` or `dateBookmarked`, a manga info whose `additionalInfo`
 /// lacks one of [PaperbackBackupMangaAdditionalInfo.requiredKeys] as a
-/// string, and the literal string `"null"` anywhere.
+/// string, a tag or tag-group ID outside [paperbackTagIdPattern] (0.9), and
+/// the literal string `"null"` anywhere.
 List<String> paperbackArchiveShapeProblems(Uint8List bytes) {
   final Archive archive = ZipDecoder().decodeBytes(bytes);
   final problems = <String>[];
@@ -68,6 +76,23 @@ List<String> paperbackArchiveShapeProblems(Uint8List bytes) {
     }
   }
   for (final MapEntry<String, dynamic> e in entry('__MANGA_INFO_V4').entries) {
+    final Object? groups = (e.value as Map<String, dynamic>)['tags'];
+    for (final (int i, Object? group) in (groups is List<dynamic> ? groups : const <dynamic>[]).indexed) {
+      void checkId(Object? tag, String path) {
+        final Object? id = tag is Map<String, dynamic> ? tag['id'] : null;
+        if (id is! String || !paperbackTagIdPattern.hasMatch(id)) {
+          problems.add(
+            'manga info ${e.key}: $path.id ${id is String ? "'$id'" : 'is not a string'} is not a valid tag ID',
+          );
+        }
+      }
+
+      checkId(group, 'tags[$i]');
+      final Object? tags = group is Map<String, dynamic> ? group['tags'] : null;
+      for (final (int j, Object? tag) in (tags is List<dynamic> ? tags : const <dynamic>[]).indexed) {
+        checkId(tag, 'tags[$i].tags[$j]');
+      }
+    }
     final Object? info = (e.value as Map<String, dynamic>)['additionalInfo'];
     if (info is! Map<String, dynamic>) {
       problems.add('manga info ${e.key}: additionalInfo is not an object');

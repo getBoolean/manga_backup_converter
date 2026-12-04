@@ -20,6 +20,7 @@ import 'package:manga_backup_core/src/formats/paperback/paperback_backup_library
 import 'package:manga_backup_core/src/formats/paperback/paperback_backup_manga_info.dart';
 import 'package:manga_backup_core/src/formats/paperback/paperback_backup_source_manga.dart';
 import 'package:manga_backup_core/src/reconciliation/chapter_reconciler.dart';
+import 'package:source_runtime/source_contracts.dart';
 
 /// The "unknown date" Paperback stores for a non-nullable timestamp with no
 /// value: the Unix epoch, which `PaperbackDateCodec.classify` reads back as
@@ -180,6 +181,73 @@ final class _PaperbackAssembly implements BackupAssembly {
   int unknownNumbers = 0;
   int lastReadFallbacks = 0;
   int lastUpdatedFallbacks = 0;
+  int derivedTagIds = 0;
+  int skippedTags = 0;
+
+  /// The manga's tag sections. The destination source's own group and tag
+  /// IDs ([PluginMangaDetails.tagGroups]) are kept when Paperback 0.9 accepts
+  /// them ([paperbackTagIdPattern]); otherwise (no source ID, or one 0.9
+  /// refuses) the ID is derived from the display name the way the 0.9
+  /// WeebCentral bundle builds its own (spaces become `_`), with every other
+  /// character outside the pattern dropped. A tag whose derived ID is empty
+  /// is skipped. Within a group a repeated tag (same source ID and name) is
+  /// written once, and an ID already taken by another tag gets `_2`, `_3`, …;
+  /// group IDs are kept unique the same way.
+  List<PaperbackBackupMangaTag> _tagSections(PluginMangaDetails details) {
+    final List<MangaTagGroup> groups = details.tagGroups.isNotEmpty
+        ? details.tagGroups
+        : <MangaTagGroup>[
+            if (details.tags.isNotEmpty)
+              MangaTagGroup(
+                id: 'tags',
+                title: 'Tags',
+                tags: <MangaTag>[for (final String t in details.tags) MangaTag(id: '', title: t)],
+              ),
+          ];
+    final sections = <PaperbackBackupMangaTag>[];
+    final groupIds = <String>{};
+    for (final g in groups) {
+      final tags = <PaperbackBackupMangaTag>[];
+      final ids = <String>{};
+      final seen = <(String, String)>{};
+      for (final MangaTag t in g.tags) {
+        if (!seen.add((t.id, t.title))) continue;
+        final String? id = _tagId(t.id, t.title);
+        if (id == null) {
+          skippedTags++;
+          continue;
+        }
+        final String unique = _unique(id, ids);
+        if (unique != t.id) derivedTagIds++;
+        ids.add(unique);
+        tags.add(PaperbackBackupMangaTag(id: unique, label: t.title));
+      }
+      if (tags.isEmpty) continue;
+      final String groupId = _unique(_tagId(g.id, g.title) ?? 'tags', groupIds);
+      groupIds.add(groupId);
+      sections.add(PaperbackBackupMangaTag(id: groupId, label: g.title, tags: tags));
+    }
+    return sections;
+  }
+
+  /// [sourceId] when Paperback accepts it, else one derived from [name];
+  /// `null` when nothing valid remains.
+  static String? _tagId(String sourceId, String name) {
+    if (paperbackTagIdPattern.hasMatch(sourceId)) return sourceId;
+    final String derived = name.replaceAll(' ', '_').replaceAll(_invalidTagIdCharacter, '');
+    return derived.isEmpty ? null : derived;
+  }
+
+  static final _invalidTagIdCharacter = RegExp(r'[^a-zA-Z0-9._\-@()[\]]');
+
+  static String _unique(String id, Set<String> taken) {
+    if (!taken.contains(id)) return id;
+    var n = 2;
+    while (taken.contains('${id}_$n')) {
+      n++;
+    }
+    return '${id}_$n';
+  }
 
   @override
   void writeManga(MangaConversionPlan plan, PluginSearchResult match) {
@@ -201,16 +269,7 @@ final class _PaperbackAssembly implements BackupAssembly {
         artist: (details?.artists ?? const <String>[]).join(', '),
         hentai: details?.contentRating == MangaContentRating.nsfw,
         status: PaperbackBackupBuilder._status(details?.status),
-        tags: <PaperbackBackupMangaTag>[
-          if (details != null && details.tags.isNotEmpty)
-            PaperbackBackupMangaTag(
-              id: 'tags',
-              label: 'Tags',
-              tags: <PaperbackBackupMangaTag>[
-                for (final String t in details.tags) PaperbackBackupMangaTag(id: t, label: t),
-              ],
-            ),
-        ],
+        tags: details == null ? const <PaperbackBackupMangaTag>[] : _tagSections(details),
         // Paperback 0.8.11 requires every value as a string.
         additionalInfo: PaperbackBackupMangaAdditionalInfo.empty(),
       ),
@@ -310,6 +369,13 @@ final class _PaperbackAssembly implements BackupAssembly {
     if (unknownNumbers > 0) {
       report.notes.add(
         '$unknownNumbers destination chapter(s) have no chapter number; Paperback requires one, so 0 is written',
+      );
+    }
+    if (derivedTagIds > 0 || skippedTags > 0) {
+      report.notes.add(
+        '$derivedTagIds tag ID(s) were derived from the tag name and $skippedTags tag(s) with no usable name were '
+        'left out: the destination source reported no tag ID Paperback 0.9 accepts (letters, digits and ._-@()[] '
+        'only), and 0.9 refuses to refresh a series with any other',
       );
     }
     if (lastReadFallbacks > 0) {

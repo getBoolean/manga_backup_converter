@@ -293,4 +293,150 @@ void main() {
       check(problems).any((Subject<String> it) => it.contains('.desc is the string "null"'));
     });
   });
+
+  group('Paperback 0.9 tag IDs', () {
+    Future<(List<PaperbackBackupMangaTag>, ConversionReport, Uint8List)> tagsOf({
+      List<String> tags = const <String>[],
+      List<MangaTagGroup> tagGroups = const <MangaTagGroup>[],
+    }) async {
+      final MangaMatchConfirmation c = fetchedConfirmation(
+        statefulManga(),
+        runtimeIdentity('paperback', 'WeebCentral'),
+        mangaId: 'm1',
+        chapters: destinationChapters(prefix: 'ch-'),
+        tags: tags,
+        tagGroups: tagGroups,
+      );
+      final plans = <MangaConversionPlan>[planConversion(c)];
+      final report = ConversionReport();
+      final Uint8List bytes = await builder.build(plans, report: report).toData();
+      check(builder.validate(bytes, plans)).isEmpty();
+      return (PaperbackBackup.fromData(bytes).mangaInfo!.single.tags, report, bytes);
+    }
+
+    Iterable<(String, String)> pairs(PaperbackBackupMangaTag group) =>
+        group.tags.map((PaperbackBackupMangaTag t) => (t.id, t.label));
+
+    test("the source's own group and tag IDs are written, without a note", () async {
+      final (List<PaperbackBackupMangaTag> groups, ConversionReport report, _) = await tagsOf(
+        tags: const <String>['Gender Bender', 'Slice of Life'],
+        tagGroups: <MangaTagGroup>[
+          MangaTagGroup(
+            id: 'included_tag',
+            title: 'Genres',
+            tags: const <MangaTag>[
+              MangaTag(id: 'Gender_Bender', title: 'Gender Bender'),
+              MangaTag(id: 'slice-of-life', title: 'Slice of Life'),
+            ],
+          ),
+        ],
+      );
+      final PaperbackBackupMangaTag group = groups.single;
+      check(group.id).equals('included_tag');
+      check(group.label).equals('Genres');
+      check(pairs(group)).deepEquals(<(String, String)>[
+        ('Gender_Bender', 'Gender Bender'),
+        ('slice-of-life', 'Slice of Life'),
+      ]);
+      check(report.notes)
+          .not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('tag ID(s) were derived')));
+    });
+
+    test('a source ID Paperback 0.9 refuses is replaced by one derived from the name', () async {
+      final (List<PaperbackBackupMangaTag> groups, ConversionReport report, _) = await tagsOf(
+        tagGroups: <MangaTagGroup>[
+          MangaTagGroup(
+            id: 'genres group',
+            title: 'Genres',
+            tags: const <MangaTag>[
+              // A 0.8 bundle never checked its IDs.
+              MangaTag(id: 'Gender Bender', title: 'Gender Bender'),
+              MangaTag(id: 'action', title: 'Action'),
+            ],
+          ),
+        ],
+      );
+      check(groups.single.id).equals('Genres');
+      check(pairs(groups.single))
+          .deepEquals(<(String, String)>[('Gender_Bender', 'Gender Bender'), ('action', 'Action')]);
+      check(report.notes).any((Subject<String> it) => it.startsWith('1 tag ID(s) were derived'));
+    });
+
+    test('with names only, IDs are derived: spaces, punctuation, non-ASCII, duplicates', () async {
+      final (List<PaperbackBackupMangaTag> groups, ConversionReport report, _) = await tagsOf(
+        tags: const <String>[
+          'Gender Bender',
+          "Boys' Love",
+          'Sci-Fi (Space) [4-koma] @home v1.0',
+          'Shōnen',
+          'Shonen',
+          '恋愛',
+          'Gender Bender',
+          'Gender/Bender',
+        ],
+      );
+      final PaperbackBackupMangaTag group = groups.single;
+      check(group.id).equals('tags');
+      check(group.label).equals('Tags');
+      check(pairs(group)).deepEquals(<(String, String)>[
+        ('Gender_Bender', 'Gender Bender'),
+        ('Boys_Love', "Boys' Love"),
+        ('Sci-Fi_(Space)_[4-koma]_@home_v1.0', 'Sci-Fi (Space) [4-koma] @home v1.0'),
+        ('Shnen', 'Shōnen'),
+        ('Shonen', 'Shonen'),
+        // A repeated name is written once; '恋愛' derives nothing and is left
+        // out.
+        ('GenderBender', 'Gender/Bender'),
+      ]);
+      check(report.notes).any(
+        (Subject<String> it) => it.equals(
+          '6 tag ID(s) were derived from the tag name and 1 tag(s) with no usable name were left out: the '
+          'destination source reported no tag ID Paperback 0.9 accepts (letters, digits and ._-@()[] only), and 0.9 '
+          'refuses to refresh a series with any other',
+        ),
+      );
+    });
+
+    test('derived IDs stay unique within a group', () async {
+      final (List<PaperbackBackupMangaTag> groups, _, _) = await tagsOf(
+        tags: const <String>['Ré', 'R', 'Rè', 'R_2'],
+      );
+      check(pairs(groups.single)).deepEquals(<(String, String)>[
+        ('R', 'Ré'),
+        ('R_2', 'R'),
+        ('R_3', 'Rè'),
+        ('R_2_2', 'R_2'),
+      ]);
+    });
+
+    test('a group with no usable tag is left out; no tags write no group', () async {
+      final (List<PaperbackBackupMangaTag> none, ConversionReport report, _) = await tagsOf();
+      check(none).isEmpty();
+      check(report.notes)
+          .not((Subject<Iterable<String>> it) => it.any((Subject<String> n) => n.contains('tag ID(s) were derived')));
+      final (List<PaperbackBackupMangaTag> onlyNonAscii, _, _) = await tagsOf(tags: const <String>['恋愛']);
+      check(onlyNonAscii).isEmpty();
+    });
+
+    test('validation rejects a tag or group ID Paperback 0.9 refuses', () async {
+      final (_, _, Uint8List bytes) = await tagsOf(tags: const <String>['Gender Bender']);
+      final Archive archive = ZipDecoder().decodeBytes(bytes);
+      final out = Archive();
+      for (final ArchiveFile f in archive.files) {
+        String text = utf8.decode(f.content);
+        if (f.name == '__MANGA_INFO_V4') {
+          text = text.replaceAll('"Gender_Bender"', '"Gender Bender"').replaceAll('"id":"tags"', '"id":"tag group"');
+        }
+        out.addFile(ArchiveFile.string(f.name, text));
+      }
+      final List<String> problems = paperbackArchiveShapeProblems(ZipEncoder().encodeBytes(out));
+      check(problems)
+          .any((Subject<String> it) => it.endsWith("tags[0].tags[0].id 'Gender Bender' is not a valid tag ID"));
+      check(problems).any((Subject<String> it) => it.endsWith("tags[0].id 'tag group' is not a valid tag ID"));
+      check(problems.length).equals(2);
+      check(paperbackTagIdPattern.hasMatch('Gender_Bender')).isTrue();
+      check(paperbackTagIdPattern.hasMatch('Gender%20Bender')).isFalse();
+      check(paperbackTagIdPattern.hasMatch('')).isFalse();
+    });
+  });
 }
