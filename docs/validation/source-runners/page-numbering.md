@@ -10,6 +10,7 @@ digests are listed so they can be matched later.
 | --- | --- | --- | --- |
 | Mihon 0.21.3 | `BackupChapter.lastPageRead` (`chapters.last_page_read`) | **0-based page index** | Source, `ReaderViewModel.updateChapterProgress` at tag v0.21.3: `lastPageRead = page.index`, while the reader shows `currentPage = pageIndex + 1`. Resume sets `requestedPage = chapter.lastPageRead`. |
 | Paperback 0.8.11-r2 | `__CHAPTER_PROGRESS_MARKER_V4-*`: `lastPage` (with `totalPages`, `completed`) | **0-based page index** (written and read) | Write side: stopped on reader "1 of 2" → app backup has `lastPage: 0`; stopped on "2 of 2" → `lastPage: 1`, `completed: true`. Read side: the same backup with `lastPage` set to `1` and `completed: false`, restored into a fresh install, opens on "2 of 2" (a fresh open shows "1 of 2"). |
+| Paperback 0.9 (r219) | `.pas5` `__CHAPTER_PROGRESS_MARKER_V5-*`: `position.index` (`kind: page`, with `totalPages`, `fraction`); it also restores `.pas4` and maps V4 `lastPage` to `position.index` unchanged | **0-based page index** (written and read) | Read side: restored `.pas4` with `lastPage: 4` (both `totalPages: 18` and `0`) lists Step 2 as "Page 5" and opens it on "5 of 14". Write side: closed the reader on "5 of 14" → the app's `.pas5` backup has `position.index: 4`, `totalPages: 14` (`ios/aidoku-to-paperback09-restore-simulator.json`). |
 | Aidoku 0.9.1 | `.aib` `history[].progress` (Core Data `History.progress`), with `total`, `completed` | **1-based page number** | Write side: stopped on reader "6 of 14" → store and app-made backup both have `progress: 6`. Read side: restored `progress: 4` opens on "4 of 14". The source (`ReaderViewController`) starts `currentPage` at 1 and saves it as `progress`. A completed chapter is written as `progress: -1`. |
 
 ## Consequences for the writers
@@ -53,7 +54,9 @@ How Paperback breaks a tie was not probed further.
 - The Paperback write side (what Paperback stores when you stop on a page) was
   measured only on its 2-page built-in demo chapter (values 0 and 1). The read
   side is also confirmed with `lastPage: 4` on WeebCentral Step 2.
-- Paperback 0.9 was not checked.
+- Paperback 0.9 was checked on the simulator only, with the user's IPA. Its Continue
+  button resumed Step 2 on page 5 once chapters loaded; with the unmodified
+  inputs its chapter refresh fails on an invalid tag ID (see the 0.9 receipts).
 - Aidoku keeps the restored `total` (18) after the reader reports a different page
   count (14). Only `progress` decides where the reader opens.
 
@@ -65,3 +68,5 @@ How Paperback breaks a tie was not probed further.
 | Paperback backup after "2 of 2" | `8a5dc0b7768418a3d9448b17d0faf66f9e84392f3817ed13445697b7f451a702` | `lastPage: 1`, `completed: true` |
 | First backup with `lastPage` set to 1 (restored) | `a7ac597699fc52ebb6e34a4399d20cb2ad2155356835b8b3d751542890de60bd` | opens on "2 of 2" |
 | Aidoku backup after "6 of 14" | `4609307d7690b93c63a90595d8956464c0913e919645dd01ee2c5de6dcc2ec9d` | `progress: 6`, `total: 18` |
+| Paperback 0.9 backup after restoring Aidoku-to-Paperback.pas4 | `804701cf1d38f81306991a5b96f6de2539dd43924eb5d12eb376a6eb5b571212` | Step 2 `position.index: 4`, `totalPages: 18` |
+| Paperback 0.9 backup after closing on "5 of 14" | `fcd19bac26c3dd3378081009ad184414c985ad46ec577bc66805f5b509268ffb` | Step 2 `position.index: 4`, `totalPages: 14` |

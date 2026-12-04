@@ -1,0 +1,100 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-04",
+  "hostCommit": "ffc0bc4f",
+  "inputFormat": "Aidoku",
+  "outputFormat": "Paperback (restored into Paperback 0.9)",
+  "converter": "Regenerated at ffc0bc4f on this Mac from committed WeebCentral captures: MBC_EXPORT_RESTORE_INPUTS=<scratch> flutter test packages/mangabackupconverter_cli/test/pipeline/six_directions_replay_test.dart (replay only; not committed)",
+  "backup": {
+    "name": "Aidoku-to-Paperback.pas4",
+    "bytes": 8238,
+    "sha256": "ce37cd5741616a125d7a1254cfe46f76e66c57341d6d7a9a5674b79736ce9406"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (restore-pb09; Xcode 27.2, Apple Silicon Mac)",
+    "application": "Paperback 0.9 (build 219, shown as v0.9-r219), a clean installation for each run",
+    "ipa": {
+      "name": "dev.faizandurrani.moe.paperback.app_0.9_decrypted.ipa",
+      "sha256": "a928fd1ccff7657e8f27e198003997ef7660ae17ffceda23c4a2856017b72900",
+      "provenance": "Supplied by the user (copied from their iCloud Drive Downloads); a decrypted device build. Not committed."
+    },
+    "simulatorPreparation": [
+      "Scratch copy only; app code unchanged",
+      "vtool -set-build-version iossim on Paperback, RealmSwift and libswiftCompatibilitySpan.dylib; CFBundleSupportedPlatforms set to iPhoneSimulator; embedded profile removed",
+      "The app needs its app group (group.dev.faizandurrani.moe.paperback.app) and CloudKit entitlements or it exits at launch. iCloud entitlements in an ad-hoc signature make SpringBoard refuse the launch, so they were added as a __TEXT,__entitlements section (the simulator's simulated entitlements, as Xcode writes for simulator builds) and the ad-hoc signature carries only the app group. The simulator has no iCloud account; the app reports 'Preparing External Sync Service... FAILED' and continues."
+    ],
+    "extension": "WeebCentral 1.0.0-alpha.25 from the user-supplied inkdex 0.9 repository (inkdex.github.io/extensions/0.9/stable/, recorded in fixtures/source_captures/paperback/inkdex-0.9/artifacts.json); installed bundle sha256 bd62583ec530eec19d4e742626eee3c5f2bebda405c76a3f339f6681c2aeb966 matches the fixture",
+    "verification": "Library and chapter list in the app (accessibility tree), the reader's page indicator, Paperback's own .pas5 backup export, and its developer log (PaperbackDevTools/devtools.sqlite: extension calls and errors)",
+    "steps": [
+      "Open the unmodified .pas4 with Paperback (file URL); 0.9 copies it into its Backups folder (listed after a relaunch)",
+      "Settings > Backup and Restore > the .pas4 > Restore > Restore ('resets library first then applies the backup')",
+      "Add the inkdex 0.9 repository (addRepo link, three acknowledgements) and install WeebCentral",
+      "Library > More > Fetch updates for everything",
+      "Open the series; read the Continue button; open Step 2 from its row"
+    ],
+    "appResult": "Restore accepted; no error",
+    "afterRestore": {
+      "libraryManga": 1,
+      "category": "Reading",
+      "chaptersShown": 2,
+      "completedChapterRow": "Step 1: Complete",
+      "partialChapterRow": "Step 2: Page 5",
+      "markersAsV5": {
+        "Step 1": {
+          "completed": true,
+          "positionIndex": 0
+        },
+        "Step 2": {
+          "completed": false,
+          "positionIndex": 4,
+          "totalPages": 18
+        }
+      }
+    },
+    "afterRefresh": {
+      "libraryUpdater": "0 successful, 1 failed",
+      "failure": "WeebCentral getChapters: Invalid ID `Gender Bender` at [0].sourceManga.mangaInfo.tagGroups[0].tags[1].id",
+      "chaptersShown": 2,
+      "continueButton": "Continue, Ch. 1 (opens Step 1, page 1)",
+      "readerOpenedAtFromRow": "page 5 of 14"
+    },
+    "writeBack": {
+      "after": "closed the reader on '5 of 14' and made a 0.9 backup",
+      "storedPosition": {
+        "kind": "page",
+        "index": 4,
+        "totalPages": 14
+      }
+    }
+  },
+  "expected": {
+    "positionIndex": 4,
+    "displayedPage": 5
+  },
+  "result": "restore and saved page pass; refresh blocked (no chapters load, so duplicates cannot be checked) and Continue opens Step 1",
+  "formatFindings": [
+    "Paperback 0.9 still registers and restores .pas4 (V4). Its own backups are .pas5: a zip of JSON files __LIBRARY_MANGA_V5, __LIBRARY_TAB_V5, __MANAGED_COLLECTION_SNAPSHOT_V5, __MANGA_INFO_V5, __SOURCE_MANGA_V5, plus __CHAPTER_V5-1 and __CHAPTER_PROGRESS_MARKER_V5-1 when chapters carry progress; every record has schemaVersion.",
+    "V5 library manga: attachedSources replaces primarySource/secondarySources/trackedSources; libraryTabs are inline and also a separate __LIBRARY_TAB_V5 entity; lastRead, lastUpdated, dateBookmarked are numbers.",
+    "V5 chapter: title (V4 name), version (V4 group), creationDate (V4 time), chapterPrefix, volumePrefix, additionalInfo.",
+    "V5 progress marker: position {kind: page, index, totalPages, fraction, version} replaces lastPage/totalPages; time and completed stay.",
+    "V5 manga info: tagGroups [{id, title, tags [{id, title}]}] (V4 tags [{id, label, tags}]), synopsis (desc), thumbnailUrl (image), artworkUrls (covers), contentType, isWebtoon.",
+    "Restoring a .pas4, 0.9 keeps only chapters that carry progress (here Step 1 and Step 2); the rest come from the source on refresh. V4 lastPage 4 becomes position.index 4, totalPages and time are kept.",
+    "0.9 passes the stored source manga, including its tags, into the extension. WeebCentral's getChapters rejects a tag ID that is not alphanumeric or ._-@()[]%?#+=/&: (error at [0].sourceManga.mangaInfo.tagGroups[0].tags[1].id: 'Invalid ID `Gender Bender`'). The writer copies the tag label into the V4 tag id; the 0.9 WeebCentral bundle builds ids by replacing spaces with underscores (Gender_Bender)."
+  ],
+  "isolationRun": {
+    "input": "Aidoku-to-Paperback.pas4 scratch copy with only the tag ids percent-encoded (Gender%20Bender, Slice%20of%20Life); sha256 628ec45048d0aa502d6357fbf0908b7f83f4a830044e443e4f6455c9cb68d2a5; not a receipt input",
+    "observed": {
+      "libraryUpdater": "1 successful, 0 failed",
+      "getChapters": "Array(124)",
+      "chaptersShown": 124,
+      "distinctChaptersListed": 124,
+      "duplicateRowsPerScreen": 0,
+      "completedChapterRow": "Step 1: Complete",
+      "partialChapterRow": "Step 2: Page 5",
+      "continueButton": "Continue, Ch. 2, Page 5",
+      "readerOpenedAtFromContinue": "page 5 of 14"
+    },
+    "conclusion": "The tag id is the only blocker: with valid ids refresh loads 124 chapters with no duplicates and Continue resumes Step 2 on page 5, with the tied marker times (2024-01-01) unchanged."
+  },
+  "scope": "Simulator only. The app's own traffic (extension catalog and bundle, one library refresh, details and two chapter opens per run) was allowed for this manual check."
+}
