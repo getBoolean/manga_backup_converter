@@ -45,9 +45,13 @@ real `time` for Read Now to resume it (`ios/mihon-to-paperback-restore-simulator
 
 Since ccc7d263, opened chapters share one read time. In the regenerated inputs
 Step 1 and Step 2 both carry 2024-01-01 (a tie, because the inputs record no manga
-last-read date or date added). With that tie, Read Now resumed Step 2 on page 5
-in two separate clean installs, for both the Mihon- and the Aidoku-origin file.
-How Paperback breaks a tie was not probed further.
+last-read date or date added). Paperback 0.8 does not break that tie the same
+way every time: with the ccc7d263 inputs Read Now resumed Step 2 on page 5 in
+three runs, and with the f644867b inputs (same times, `lastPage` and
+`totalPages`) it opened Step 2 at page 1 in one run for each file. A scratch copy
+with only Step 2's marker `time` one second newer resumed on page 5. Opening
+Step 2 from its row always resumed on page 5. Paperback 0.9's Continue resumed
+page 5 with the tie.
 
 ## Limits
 
@@ -55,8 +59,9 @@ How Paperback breaks a tie was not probed further.
   measured only on its 2-page built-in demo chapter (values 0 and 1). The read
   side is also confirmed with `lastPage: 4` on WeebCentral Step 2.
 - Paperback 0.9 was checked on the simulator only, with the user's IPA. Its Continue
-  button resumed Step 2 on page 5 once chapters loaded; with the unmodified
-  inputs its chapter refresh fails on an invalid tag ID (see the 0.9 receipts).
+  button resumes Step 2 on page 5. Its chapter refresh failed on the ffc0bc4f
+  inputs (tag ID with a space) and succeeds on the f644867b inputs (see the 0.9
+  receipts).
 - Aidoku keeps the restored `total` (18) after the reader reports a different page
   count (14). Only `progress` decides where the reader opens.
 

@@ -1,14 +1,14 @@
 {
   "evidenceClass": "simulator",
-  "date": "2026-12-01",
-  "hostCommit": "ccc7d263",
+  "date": "2026-12-04",
+  "hostCommit": "f644867b",
   "inputFormat": "Mihon",
   "outputFormat": "Aidoku",
-  "converter": "Regenerated from committed WeebCentral captures by the writers at ccc7d263 (shared per-chapter read time); delivered on branch t3/tmp-restore-inputs-3 (not committed here)",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at f644867b (source tag IDs); delivered on branch t3/tmp-restore-inputs-4 (not committed here)",
   "backup": {
     "name": "Mihon-to-Aidoku.aib",
     "bytes": 12629,
-    "sha256": "8cd2f55eb11fe20d9a9526aecc4de04ef34793da99dc14be7bc38cba5d17f189"
+    "sha256": "dee10e4459a1618c5e6381cc5a08e038aa84d776783bc70751d398fc17349c15"
   },
   "restore": {
     "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
@@ -37,7 +37,7 @@
       "partialChapterTotal": 0
     },
     "afterRefresh": {
-      "refresh": "not repeated at ccc7d263 (done at 875bb9dc: 124 rows, 124 IDs, 124 chapter numbers, no duplicates)",
+      "refresh": "not repeated at f644867b (done at 875bb9dc: 124 rows, 124 IDs, 124 chapter numbers, no duplicates)",
       "completedChapter": "Step 1",
       "partialChapterProgress": 5,
       "readerOpenedAt": "page 5 of 14 (Continue Reading Ch.2)",
@@ -50,7 +50,7 @@
   },
   "result": "pass (regression check: restore and Continue Reading)",
   "findings": [
-    "Regression run at ccc7d263: restore gives 1 library entry in Reading, 114 chapters, Step 1 completed, Step 2 progress 5; Continue Reading opens page 5 of 14."
+    "Regression run at f644867b: 1 library entry in Reading, 114 chapters, Step 1 completed, Step 2 progress 5; Continue Reading opens page 5 of 14."
   ],
   "scope": "Simulator only. The destination app's own network traffic during refresh and reader open was allowed for this manual check (one library refresh, one chapter open)."
 }
