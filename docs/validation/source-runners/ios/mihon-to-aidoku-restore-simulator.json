@@ -1,0 +1,55 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-04",
+  "hostCommit": "c741d287",
+  "inputFormat": "Mihon",
+  "outputFormat": "Aidoku",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at c741d287 (fallback read times follow reading order); delivered on branch t3/tmp-restore-inputs-5 (not committed here)",
+  "backup": {
+    "name": "Mihon-to-Aidoku.aib",
+    "bytes": 12640,
+    "sha256": "d3fb95f5eaad54497f57e94a51ae2952586e75817c3808fbb63ab4c8df64b480"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
+    "provenance": "Built for the simulator from the official source, github.com/Aidoku/Aidoku tag v0.9.1 (commit 40e3311a597e2debfb1b530da63b883248a68a04), Debug, unsigned; the official release IPA is a device build",
+    "extension": "Weeb Central v8 from the user-supplied Aidoku-Community source list (raw.githubusercontent.com/Aidoku-Community/sources/refs/heads/gh-pages/index.json), added after the restore because refresh needs it",
+    "steps": [
+      "Open the .aib with Aidoku (file URL); Aidoku reports Backup Imported",
+      "Settings > Backups > the imported backup: 1 library entry, 2 history, 114 chapters, 0 tracking, 1 category; Restore",
+      "Decline Restore Missing Sources; add the source list; install Weeb Central",
+      "Open the series; Continue Reading Ch.2"
+    ],
+    "appResult": "Restore completed without an error alert",
+    "verification": "Read-only queries of copies of Aidoku's Core Data store (Aidoku.sqlite with WAL) after restore, after refresh and after the reader closed, plus the reader's page indicator",
+    "application": "Aidoku 0.9.1 (build 2), clean installation",
+    "afterRestore": {
+      "libraryManga": 1,
+      "sourceId": "en.weebcentral",
+      "category": "Reading",
+      "categoryMembership": 1,
+      "chapterRows": 114,
+      "distinctChapterIds": 114,
+      "completedChapter": "Step 1",
+      "completedChapterProgress": -1,
+      "partialChapter": "Step 2",
+      "partialChapterProgress": 5,
+      "partialChapterTotal": 0
+    },
+    "afterRefresh": {
+      "refresh": "not repeated at c741d287 (done at 875bb9dc: 124 rows, 124 IDs, 124 chapter numbers, no duplicates)",
+      "completedChapter": "Step 1",
+      "partialChapterProgress": 5,
+      "readerOpenedAt": "page 5 of 14 (Continue Reading Ch.2)"
+    }
+  },
+  "expected": {
+    "partialChapterProgress": 5,
+    "displayedPage": 5
+  },
+  "result": "pass (restore and Continue Reading)",
+  "findings": [
+    "Run at c741d287: 1 library entry in Reading, 114 chapters, Step 1 completed, Step 2 progress 5 (history time one second after Step 1); Continue Reading opens page 5 of 14."
+  ],
+  "scope": "Simulator only. The destination app's own network traffic during refresh and reader open was allowed for this manual check (one library refresh, one chapter open)."
+}

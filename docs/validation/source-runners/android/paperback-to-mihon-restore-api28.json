@@ -1,0 +1,87 @@
+{
+  "unit": "Mihon restore check: Paperback -> Mihon backup in a fresh Mihon",
+  "evidence": "EMULATOR EVIDENCE, manual (T3 device tools / agent-device on the disposable U14_API28_x86_64 AVD; adb for installs, file push and a read-only copy of Mihon's database); not a physical-device receipt",
+  "hostCommit": "875bb9dc3f402c4c2f67309d1240f2c39b22d229",
+  "date": "2026-12-01",
+  "device": {
+    "avd": "U14_API28_x86_64",
+    "android": "9",
+    "sdkInt": 28,
+    "abi": "x86_64",
+    "image": "google_apis x86_64 (userdebug, adb root used only to copy the database for reading)"
+  },
+  "destinationApp": {
+    "app": "Mihon",
+    "package": "app.mihon",
+    "versionName": "0.21.3",
+    "versionCode": 39,
+    "artifact": "mihon-x86_64-v0.21.3.apk",
+    "artifactUrl": "https://github.com/mihonapp/mihon/releases/tag/v0.21.3",
+    "artifactSha256": "ec762db5e17d334a2dc0adf6c6ae9aec400499217e7625e8b7fbd40a86887671",
+    "provenance": "official GitHub release asset; SHA-256 checked before install; previous install and its data uninstalled first (no databases directory before onboarding)",
+    "committed": false
+  },
+  "extension": {
+    "package": "eu.kanade.tachiyomi.extension.en.weebcentral",
+    "version": "1.6.27",
+    "artifact": "fixtures/source_captures/tachi/en.weebcentral/tachiyomi-en.weebcentral-v1.6.27.apk (pinned keiyoushi APK, the one the existing Mihon restore receipt used)",
+    "sha256": "7a53282bdf852e58fc1da2fe3c4f4058e7df500be763f0a3037bf48f4c298dc9",
+    "note": "installed with adb before first launch; Mihon listed it as Untrusted and it was trusted in Browse > Extensions before the restore"
+  },
+  "input": {
+    "file": "Paperback-to-Mihon.tachibk",
+    "bytes": 3149,
+    "sha256": "a5b3351e22708d11e9e2f9f4b66161dfc6912d4d56ce7ebceaaa37df65c25443",
+    "producedBy": "regenerated restore inputs at hostCommit (fixture-derived library: one manga in category 'Reading', Step 1 completed, Step 2 saved on displayed page 5); hash checked against the inputs' SHA256SUMS and again on the device after push; the file is not committed"
+  },
+  "steps": [
+    "uninstall Mihon and the extension, install both fresh, push the input to Download",
+    "Mihon onboarding (storage folder through the system picker)",
+    "Browse > Extensions: trust Weeb Central",
+    "More > Data and storage > Restore backup > pick the input > Restore (all options left at defaults)",
+    "read the restore notification; copy tachiyomi.db (+ WAL) to /data/local/tmp and query the copy",
+    "Library: open the entry (Mihon fetched details and chapters), then pull to refresh",
+    "query a fresh copy of the database again",
+    "Resume: the reader opens the next unread chapter"
+  ],
+  "observed": {
+    "restoreNotification": "Restore completed. Done in 00 min, 00 sec with 0 errors",
+    "beforeRestoreWarning": "none (extension installed and trusted)",
+    "libraryManga": 1,
+    "sourceId": "2131019126180322627",
+    "categoryMembership": [
+      "Reading"
+    ],
+    "afterRestore": {
+      "chapterRows": 114,
+      "distinctChapterUrls": 114,
+      "readChapters": 1,
+      "chapterState": {
+        "Step 1": "user_read 1, user_last_page_read 0",
+        "Step 2": "user_read 0, user_last_page_read 4",
+        "Step 3": "user_read 0, user_last_page_read 0, no bookmark"
+      },
+      "historyRows": {
+        "Step 1": "read_at 1704067200000"
+      }
+    },
+    "afterRefresh": {
+      "sourceShown": "Weeb Central",
+      "chapterRows": 124,
+      "distinctChapterUrls": 124,
+      "distinctChapterNames": 124,
+      "duplicateChapterNames": 0,
+      "addedChapters": "Step 101 to Step 110, new upstream chapters with their own URLs (published after the fixture capture)",
+      "restoredChapterUrlsKept": true,
+      "chapterState": {
+        "Step 1": "user_read 1",
+        "Step 2": "user_read 0, user_last_page_read 4",
+        "Step 3": "user_read 0"
+      }
+    },
+    "reader": "Resume opened Step 2 at page 5 of 14 (pages loaded through the extension)"
+  },
+  "networkNote": "Mihon fetched the entry details, chapter list, cover and Step 2's pages from weebcentral.com itself (its own network use for this manual check, as authorised); the converter made no request.",
+  "result": "pass: 0 restore errors, entry in 'Reading', Step 1 read, Step 2 last_page_read 4 and opened on page 5 of 14, refresh added no duplicate chapters",
+  "supersedes": "the earlier receipt in this file (input 0c1dfb7a..., checkout d4da60cb), which left post-refresh identity and the reader page unverified"
+}

@@ -1,0 +1,86 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-04",
+  "hostCommit": "c741d287",
+  "inputFormat": "Aidoku",
+  "outputFormat": "Paperback (restored into Paperback 0.9)",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at c741d287 (fallback read times follow reading order); delivered on branch t3/tmp-restore-inputs-5 (not committed here)",
+  "backup": {
+    "name": "Aidoku-to-Paperback.pas4",
+    "bytes": 8256,
+    "sha256": "860e9d1a0a0feaf3ded07d40bca3fbbc777671dd8fb6382006edf123d5ed0228",
+    "tagIds": "included_tag: Comedy, Gender_Bender, Sci-fi, Seinen, Slice_of_Life"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (restore-pb09; Xcode 27.2, Apple Silicon Mac)",
+    "application": "Paperback 0.9 (build 219, shown as v0.9-r219), a clean installation for each run",
+    "ipa": {
+      "name": "dev.faizandurrani.moe.paperback.app_0.9_decrypted.ipa",
+      "sha256": "a928fd1ccff7657e8f27e198003997ef7660ae17ffceda23c4a2856017b72900",
+      "provenance": "Supplied by the user (copied from their iCloud Drive Downloads); a decrypted device build. Not committed."
+    },
+    "simulatorPreparation": [
+      "Scratch copy only; app code unchanged",
+      "vtool -set-build-version iossim on Paperback, RealmSwift and libswiftCompatibilitySpan.dylib; CFBundleSupportedPlatforms set to iPhoneSimulator; embedded profile removed",
+      "The app needs its app group (group.dev.faizandurrani.moe.paperback.app) and CloudKit entitlements or it exits at launch. iCloud entitlements in an ad-hoc signature make SpringBoard refuse the launch, so they were added as a __TEXT,__entitlements section (the simulator's simulated entitlements, as Xcode writes for simulator builds) and the ad-hoc signature carries only the app group. The simulator has no iCloud account; the app reports 'Preparing External Sync Service... FAILED' and continues."
+    ],
+    "extension": "WeebCentral 1.0.0-alpha.25 from the user-supplied inkdex 0.9 repository (inkdex.github.io/extensions/0.9/stable/, recorded in fixtures/source_captures/paperback/inkdex-0.9/artifacts.json); installed bundle sha256 bd62583ec530eec19d4e742626eee3c5f2bebda405c76a3f339f6681c2aeb966 matches the fixture",
+    "verification": "Library and chapter list in the app (accessibility tree), the reader's page indicator, Paperback's own .pas5 backup export, and its developer log (PaperbackDevTools/devtools.sqlite: extension calls and errors)",
+    "steps": [
+      "Open the unmodified .pas4 with Paperback (file URL); 0.9 copies it into its Backups folder (listed after a relaunch)",
+      "Settings > Backup and Restore > the .pas4 > Restore > Restore",
+      "Add the inkdex 0.9 repository (addRepo link, three acknowledgements) and install WeebCentral",
+      "Open the series (loads chapters from the source); press Continue; open Step 2 from its row"
+    ],
+    "appResult": "Restore accepted; no error",
+    "afterRestore": {
+      "libraryManga": 1,
+      "category": "Reading",
+      "chaptersShown": 2,
+      "completedChapterRow": "Step 1: Complete",
+      "partialChapterRow": "Step 2: Page 5",
+      "markersAsV5": {
+        "Step 1": {
+          "completed": true,
+          "positionIndex": 0
+        },
+        "Step 2": {
+          "completed": false,
+          "positionIndex": 4,
+          "totalPages": 18
+        }
+      }
+    },
+    "afterRefresh": {
+      "libraryRefresh": "not repeated at c741d287 (at f644867b: 1 successful, 124 chapters, 124 distinct, no duplicate rows)",
+      "chaptersShown": 124,
+      "continueButton": "Continue, Ch. 2, Page 5",
+      "readerOpenedAtFromContinue": "page 5 of 14",
+      "readerOpenedAtFromRow": "page 5 of 14"
+    },
+    "writeBack": {
+      "run": "ffc0bc4f input",
+      "after": "closed the reader on '5 of 14' and made a 0.9 backup",
+      "storedPosition": {
+        "kind": "page",
+        "index": 4,
+        "totalPages": 14
+      }
+    }
+  },
+  "expected": {
+    "positionIndex": 4,
+    "displayedPage": 5
+  },
+  "result": "pass",
+  "formatFindings": [
+    "Paperback 0.9 still registers and restores .pas4 (V4). Its own backups are .pas5: a zip of JSON files __LIBRARY_MANGA_V5, __LIBRARY_TAB_V5, __MANAGED_COLLECTION_SNAPSHOT_V5, __MANGA_INFO_V5, __SOURCE_MANGA_V5, plus __CHAPTER_V5-1 and __CHAPTER_PROGRESS_MARKER_V5-1 when chapters carry progress; every record has schemaVersion.",
+    "V5 library manga: attachedSources replaces primarySource/secondarySources/trackedSources; libraryTabs are inline and also a separate __LIBRARY_TAB_V5 entity; lastRead, lastUpdated, dateBookmarked are numbers.",
+    "V5 chapter: title (V4 name), version (V4 group), creationDate (V4 time), chapterPrefix, volumePrefix, additionalInfo.",
+    "V5 progress marker: position {kind: page, index, totalPages, fraction, version} replaces lastPage/totalPages; time and completed stay.",
+    "V5 manga info: tagGroups [{id, title, tags [{id, title}]}] (V4 tags [{id, label, tags}]), synopsis (desc), thumbnailUrl (image), artworkUrls (covers), contentType, isWebtoon.",
+    "Restoring a .pas4, 0.9 keeps only chapters that carry progress (here Step 1 and Step 2); the rest come from the source on refresh. V4 lastPage 4 becomes position.index 4, totalPages and time are kept.",
+    "0.9 passes the stored source manga, including tag IDs, into the extension; WeebCentral rejects IDs outside ^[a-zA-Z0-9._\\-@()[\\]]+$. With the f644867b inputs (source tag IDs such as Gender_Bender) getChapters succeeds; the ffc0bc4f inputs (label as ID, 'Gender Bender') failed."
+  ],
+  "scope": "Simulator only. The app's own traffic (extension catalog and bundle, one library refresh, details and two chapter opens per run) was allowed for this manual check."
+}

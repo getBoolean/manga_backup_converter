@@ -1,0 +1,68 @@
+{
+  "evidenceClass": "simulator",
+  "date": "2026-12-04",
+  "hostCommit": "c741d287",
+  "inputFormat": "Mihon",
+  "outputFormat": "Paperback",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at c741d287 (fallback read times follow reading order); delivered on branch t3/tmp-restore-inputs-5 (not committed here)",
+  "backup": {
+    "name": "Mihon-to-Paperback.pas4",
+    "bytes": 8259,
+    "sha256": "73b89c3ab70437839e3732037e317c929d95134adbc23550ff695aa4b3217c16"
+  },
+  "restore": {
+    "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
+    "application": "Paperback 0.8.11 (build 2), two clean installations",
+    "provenance": "Release IPA v0.8.11-r2 from github.com/Paperback-iOS/app (sha256 20c2f2ee6f0e51128cf639199fbbbf2009398b74d9671971428ac1ce10c48eaa), unencrypted; a scratch copy was retargeted to the iOS simulator platform (vtool on the main binary and RealmSwift, embedded back-deploy Concurrency dylib dropped, CFBundleSupportedPlatforms iPhoneSimulator) and ad-hoc signed. No app code changed.",
+    "extension": "WeebCentral 2.0.12 from the user-supplied numby 0.8 repository (g2asell2019.github.io/numby-extensions/0.8/, recorded in fixtures/source_captures/paperback/numby-0.8/artifacts.json); installed bundle sha256 a7534657efe2d41e64345efec3c649ba138bfb15386d63bd88f98ac714afc9f6 matches the fixture",
+    "verification": "Library and chapter list in the app (accessibility tree read screen by screen), the reader's page indicator, Paperback's own backup export and its log",
+    "steps": [
+      "Fresh install; add the numby 0.8 repository (addRepo link) and install WeebCentral 2.0.12",
+      "Open the unmodified .pas4 with Paperback (file URL) while Discover is visible; confirm Restore Backup",
+      "Open the series; Read Now; close the reader",
+      "Open Step 2 from its row",
+      "Repeat on a second clean installation"
+    ],
+    "appResult": "Restore accepted; no error in Paperback's log",
+    "afterRestore": {
+      "libraryManga": 1,
+      "category": "Reading",
+      "categoryMembership": 1,
+      "markers": {
+        "Step 1": {
+          "completed": true,
+          "lastPage": 0,
+          "totalPages": 0,
+          "time": "2024-01-01T00:00:00Z"
+        },
+        "Step 2": {
+          "completed": false,
+          "lastPage": 4,
+          "totalPages": 0,
+          "time": "2024-01-01T00:00:01Z"
+        }
+      }
+    },
+    "afterRefresh": {
+      "refresh": "not repeated at c741d287 (chapter data unchanged; at f644867b refresh found 124 chapters, 124 distinct, no duplicate rows)",
+      "readerOpenedAtFromReadNow": [
+        "page 5 of 14 (install 1)",
+        "page 5 of 14 (install 2)"
+      ],
+      "readerOpenedAtFromRow": [
+        "page 5 of 14 (install 1)",
+        "page 5 of 14 (install 2)"
+      ]
+    }
+  },
+  "expected": {
+    "lastPage": 4,
+    "displayedPage": 5
+  },
+  "result": "pass",
+  "findings": [
+    "Step 2's marker is now one second newer than Step 1's. Read Now opened Step 2 on page 5 on both clean installations; at f644867b, with tied times, it opened Step 2 at page 1."
+  ],
+  "scope": "Simulator only. The destination app's own network traffic (extension catalog and bundle, one library refresh, one chapter open per run) was allowed for this manual check.",
+  "totalPagesZero": "Accepted: Step 2 lists as 'Page 5' and its row opens page 5 of 14 with totalPages 0."
+}
