@@ -51,7 +51,8 @@ three runs, and with the f644867b inputs (same times, `lastPage` and
 `totalPages`) it opened Step 2 at page 1 in one run for each file. A scratch copy
 with only Step 2's marker `time` one second newer resumed on page 5. Opening
 Step 2 from its row always resumed on page 5. Paperback 0.9's Continue resumed
-page 5 with the tie.
+page 5 with the tie. Since c741d287 fallback read times follow reading order (Step 2 one second after
+Step 1); Read Now then resumed Step 2 on page 5 on two clean installs per file.
 
 ## Limits
 

@@ -1,14 +1,14 @@
 {
   "evidenceClass": "simulator",
   "date": "2026-12-04",
-  "hostCommit": "f644867b",
+  "hostCommit": "c741d287",
   "inputFormat": "Mihon",
   "outputFormat": "Aidoku",
-  "converter": "Regenerated from committed WeebCentral captures by the writers at f644867b (source tag IDs); delivered on branch t3/tmp-restore-inputs-4 (not committed here)",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at c741d287 (fallback read times follow reading order); delivered on branch t3/tmp-restore-inputs-5 (not committed here)",
   "backup": {
     "name": "Mihon-to-Aidoku.aib",
-    "bytes": 12629,
-    "sha256": "dee10e4459a1618c5e6381cc5a08e038aa84d776783bc70751d398fc17349c15"
+    "bytes": 12640,
+    "sha256": "d3fb95f5eaad54497f57e94a51ae2952586e75817c3808fbb63ab4c8df64b480"
   },
   "restore": {
     "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (Xcode 27.2, Apple Silicon Mac)",
@@ -37,20 +37,19 @@
       "partialChapterTotal": 0
     },
     "afterRefresh": {
-      "refresh": "not repeated at f644867b (done at 875bb9dc: 124 rows, 124 IDs, 124 chapter numbers, no duplicates)",
+      "refresh": "not repeated at c741d287 (done at 875bb9dc: 124 rows, 124 IDs, 124 chapter numbers, no duplicates)",
       "completedChapter": "Step 1",
       "partialChapterProgress": 5,
-      "readerOpenedAt": "page 5 of 14 (Continue Reading Ch.2)",
-      "progressAfterClosingReader": 5
+      "readerOpenedAt": "page 5 of 14 (Continue Reading Ch.2)"
     }
   },
   "expected": {
     "partialChapterProgress": 5,
     "displayedPage": 5
   },
-  "result": "pass (regression check: restore and Continue Reading)",
+  "result": "pass (restore and Continue Reading)",
   "findings": [
-    "Regression run at f644867b: 1 library entry in Reading, 114 chapters, Step 1 completed, Step 2 progress 5; Continue Reading opens page 5 of 14."
+    "Run at c741d287: 1 library entry in Reading, 114 chapters, Step 1 completed, Step 2 progress 5 (history time one second after Step 1); Continue Reading opens page 5 of 14."
   ],
   "scope": "Simulator only. The destination app's own network traffic during refresh and reader open was allowed for this manual check (one library refresh, one chapter open)."
 }

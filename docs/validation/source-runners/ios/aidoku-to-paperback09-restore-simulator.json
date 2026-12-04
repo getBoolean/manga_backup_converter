@@ -1,14 +1,14 @@
 {
   "evidenceClass": "simulator",
   "date": "2026-12-04",
-  "hostCommit": "f644867b",
+  "hostCommit": "c741d287",
   "inputFormat": "Aidoku",
   "outputFormat": "Paperback (restored into Paperback 0.9)",
-  "converter": "Regenerated from committed WeebCentral captures by the writers at f644867b (source tag IDs); delivered on branch t3/tmp-restore-inputs-4 (not committed here)",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at c741d287 (fallback read times follow reading order); delivered on branch t3/tmp-restore-inputs-5 (not committed here)",
   "backup": {
     "name": "Aidoku-to-Paperback.pas4",
-    "bytes": 8254,
-    "sha256": "1a8ee8d17bfd68a541851cfd3576fa178515bb4fce8e9eca21a7393cc40d769e",
+    "bytes": 8256,
+    "sha256": "860e9d1a0a0feaf3ded07d40bca3fbbc777671dd8fb6382006edf123d5ed0228",
     "tagIds": "included_tag: Comedy, Gender_Bender, Sci-fi, Seinen, Slice_of_Life"
   },
   "restore": {
@@ -30,8 +30,7 @@
       "Open the unmodified .pas4 with Paperback (file URL); 0.9 copies it into its Backups folder (listed after a relaunch)",
       "Settings > Backup and Restore > the .pas4 > Restore > Restore",
       "Add the inkdex 0.9 repository (addRepo link, three acknowledgements) and install WeebCentral",
-      "Library > More > Fetch updates for everything",
-      "Open the series; press Continue; walk the chapter list; open Step 2 from its row"
+      "Open the series (loads chapters from the source); press Continue; open Step 2 from its row"
     ],
     "appResult": "Restore accepted; no error",
     "afterRestore": {
@@ -53,13 +52,8 @@
       }
     },
     "afterRefresh": {
-      "libraryUpdater": "1 successful, 0 failed",
-      "getChapters": "Array(124)",
+      "libraryRefresh": "not repeated at c741d287 (at f644867b: 1 successful, 124 chapters, 124 distinct, no duplicate rows)",
       "chaptersShown": 124,
-      "distinctChaptersListed": 124,
-      "duplicateRowsPerScreen": 0,
-      "completedChapterRow": "Step 1: Complete",
-      "partialChapterRow": "Step 2: Page 5",
       "continueButton": "Continue, Ch. 2, Page 5",
       "readerOpenedAtFromContinue": "page 5 of 14",
       "readerOpenedAtFromRow": "page 5 of 14"
