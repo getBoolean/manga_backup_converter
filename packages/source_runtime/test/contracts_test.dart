@@ -435,4 +435,30 @@ void main() {
     }
     check(visited.length).isGreaterThan(4);
   });
+
+  test("MangaMetadata keeps the source's tag groups and omits them when empty", () {
+    final metadata = MangaMetadata(
+      title: 'Onimai',
+      tags: const <String>['Gender Bender'],
+      tagGroups: <MangaTagGroup>[
+        MangaTagGroup(
+          id: 'included_tag',
+          title: 'Genres',
+          tags: const <MangaTag>[MangaTag(id: 'Gender_Bender', title: 'Gender Bender')],
+        ),
+      ],
+    );
+    final json = jsonDecode(jsonEncode(metadata.toJson())) as Map<String, Object?>;
+    check(json['tagGroups']).isA<List<Object?>>().length.equals(1);
+    final MangaTagGroup group = MangaMetadata.fromJson(json).tagGroups.single;
+    check(group.id).equals('included_tag');
+    check(group.title).equals('Genres');
+    check(group.tags.single.id).equals('Gender_Bender');
+    check(group.tags.single.title).equals('Gender Bender');
+
+    // Without groups the wire form is unchanged, and older JSON reads as none.
+    const plain = MangaMetadata(title: 'Onimai', tags: <String>['Comedy']);
+    check(plain.toJson().containsKey('tagGroups')).isFalse();
+    check(MangaMetadata.fromJson(plain.toJson()).tagGroups).isEmpty();
+  });
 }

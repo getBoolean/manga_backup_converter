@@ -121,6 +121,20 @@ void main() {
       final MangaSnapshot s = _snapshot(run);
       check(s.ref.mangaId).equals(run.detailsRef!.mangaId);
       check(s.metadata.title).isNotEmpty();
+      // The source's own tag IDs travel with the display names, so a .pas4
+      // can keep them (Paperback 0.9 refuses other IDs on refresh).
+      // The 0.9 bundle replaces spaces with `_`; the 0.8 bundles
+      // percent-encode them (which 0.9's pattern refuses, so the writer
+      // derives those).
+      final MangaTagGroup group = s.metadata.tagGroups.single;
+      check((group.id, group.title))
+          .equals(run.family == PaperbackApiFamily.v09 ? ('included_tag', 'Genres') : ('0', 'genres'));
+      check(<String>[for (final MangaTag t in group.tags) t.title]).deepEquals(s.metadata.tags);
+      check(<String>[for (final MangaTag t in group.tags) t.id]).deepEquals(
+        run.family == PaperbackApiFamily.v09
+            ? <String>['Comedy', 'Gender_Bender', 'Sci-fi', 'Seinen', 'Slice_of_Life']
+            : <String>['Comedy', 'Gender%20Bender', 'Sci-fi', 'Seinen', 'Slice%20of%20Life'],
+      );
 
       _checkChapters(s);
       check(s.chapters.first.chapterId).isNotEmpty();

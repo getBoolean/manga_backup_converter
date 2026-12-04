@@ -97,6 +97,29 @@
     for (const g of groups || []) for (const t of (g && g.tags) || []) if (t && t[labelKey]) out.push(String(t[labelKey]));
     return out;
   }
+  function tagId(v) {
+    return v === undefined || v === null || String(v) === '' ? undefined : String(v);
+  }
+  // The source's own tag groups with their IDs (0.8 `{id, label, tags}`, 0.9
+  // `{id, title, tags}`), so a .pas4 writer can keep the IDs the source uses.
+  // A tag without an ID or a title is dropped.
+  function tagGroups(groups, labelKey) {
+    const out = [];
+    for (const g of [].concat(groups || [])) {
+      if (!g || typeof g !== 'object') continue;
+      const groupTags = [];
+      for (const t of [].concat(g.tags || [])) {
+        if (!t || typeof t !== 'object') continue;
+        const id = tagId(t.id);
+        const title = tagId(t[labelKey]);
+        if (id !== undefined && title !== undefined) groupTags.push({ id, title });
+      }
+      const id = tagId(g.id);
+      if (id === undefined || groupTags.length === 0) continue;
+      out.push({ id, title: tagId(g[labelKey]) || id, tags: groupTags });
+    }
+    return out;
+  }
   function rating09(r) {
     switch (r) {
       case 'SAFE':
@@ -165,6 +188,7 @@
           artists: names(info.artist),
           description: str(info.desc),
           tags: tags(info.tags, 'label'),
+          tagGroups: tagGroups(info.tags, 'label'),
           status: str(info.status),
           contentRating: info.hentai === true ? 'nsfw' : 'unknown',
           url,
@@ -234,6 +258,7 @@
           artists: names(info.artist),
           description: str(info.synopsis),
           tags: tags(info.tagGroups, 'title'),
+          tagGroups: tagGroups(info.tagGroups, 'title'),
           status: str(info.status),
           contentRating: rating09(info.contentRating),
           url: str(info.shareUrl),

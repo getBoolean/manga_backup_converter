@@ -125,7 +125,53 @@ enum ContentRatingLevel {
   };
 }
 
+/// One tag as the source reported it: the source's own [id] and its display
+/// [title].
+@immutable
+final class MangaTag {
+  const MangaTag({required this.id, required this.title});
+
+  factory MangaTag.fromJson(Map<String, Object?> json) =>
+      MangaTag(id: json['id']! as String, title: json['title']! as String);
+
+  final String id;
+  final String title;
+
+  Map<String, Object?> toJson() => <String, Object?>{'id': id, 'title': title};
+}
+
+/// A group of tags as the source reported it (Paperback's tag sections),
+/// keeping the source's own group and tag IDs.
+@immutable
+final class MangaTagGroup {
+  MangaTagGroup({required this.id, required this.title, List<MangaTag> tags = const <MangaTag>[]})
+    : tags = List<MangaTag>.unmodifiable(tags);
+
+  factory MangaTagGroup.fromJson(Map<String, Object?> json) => MangaTagGroup(
+    id: json['id']! as String,
+    title: json['title']! as String,
+    tags: <MangaTag>[
+      for (final Object? t in json['tags'] as List<Object?>? ?? const <Object?>[])
+        MangaTag.fromJson(t! as Map<String, Object?>),
+    ],
+  );
+
+  final String id;
+  final String title;
+  final List<MangaTag> tags;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'title': title,
+    'tags': <Map<String, Object?>>[for (final MangaTag t in tags) t.toJson()],
+  };
+}
+
 /// Manga metadata as fetched from the destination source.
+///
+/// [tags] are the display names every writer can use; [tagGroups] keep the
+/// source's own tag IDs when the ecosystem has them (Paperback), and are
+/// empty otherwise.
 @immutable
 final class MangaMetadata {
   const MangaMetadata({
@@ -135,6 +181,7 @@ final class MangaMetadata {
     this.artists = const <String>[],
     this.description,
     this.tags = const <String>[],
+    this.tagGroups = const <MangaTagGroup>[],
     this.status = PublishingStatus.unknown,
     this.contentRating = ContentRatingLevel.unknown,
     this.url,
@@ -148,6 +195,10 @@ final class MangaMetadata {
     artists: _strings(json['artists']),
     description: json['description'] as String?,
     tags: _strings(json['tags']),
+    tagGroups: <MangaTagGroup>[
+      for (final Object? g in json['tagGroups'] as List<Object?>? ?? const <Object?>[])
+        MangaTagGroup.fromJson(g! as Map<String, Object?>),
+    ],
     status: PublishingStatus.values.byName(json['status'] as String? ?? 'unknown'),
     contentRating: ContentRatingLevel.values.byName(json['contentRating'] as String? ?? 'unknown'),
     url: json['url'] as String?,
@@ -160,6 +211,7 @@ final class MangaMetadata {
   final List<String> artists;
   final String? description;
   final List<String> tags;
+  final List<MangaTagGroup> tagGroups;
   final PublishingStatus status;
   final ContentRatingLevel contentRating;
   final String? url;
@@ -172,6 +224,8 @@ final class MangaMetadata {
     'artists': artists,
     'description': description,
     'tags': tags,
+    // Omitted when empty, so metadata without groups keeps its wire form.
+    if (tagGroups.isNotEmpty) 'tagGroups': <Map<String, Object?>>[for (final MangaTagGroup g in tagGroups) g.toJson()],
     'status': status.name,
     'contentRating': contentRating.name,
     'url': url,

@@ -836,6 +836,29 @@ const String opsJs = r'''// Paperback operation glue (U6): enumerates the source
     for (const g of groups || []) for (const t of (g && g.tags) || []) if (t && t[labelKey]) out.push(String(t[labelKey]));
     return out;
   }
+  function tagId(v) {
+    return v === undefined || v === null || String(v) === '' ? undefined : String(v);
+  }
+  // The source's own tag groups with their IDs (0.8 `{id, label, tags}`, 0.9
+  // `{id, title, tags}`), so a .pas4 writer can keep the IDs the source uses.
+  // A tag without an ID or a title is dropped.
+  function tagGroups(groups, labelKey) {
+    const out = [];
+    for (const g of [].concat(groups || [])) {
+      if (!g || typeof g !== 'object') continue;
+      const groupTags = [];
+      for (const t of [].concat(g.tags || [])) {
+        if (!t || typeof t !== 'object') continue;
+        const id = tagId(t.id);
+        const title = tagId(t[labelKey]);
+        if (id !== undefined && title !== undefined) groupTags.push({ id, title });
+      }
+      const id = tagId(g.id);
+      if (id === undefined || groupTags.length === 0) continue;
+      out.push({ id, title: tagId(g[labelKey]) || id, tags: groupTags });
+    }
+    return out;
+  }
   function rating09(r) {
     switch (r) {
       case 'SAFE':
@@ -904,6 +927,7 @@ const String opsJs = r'''// Paperback operation glue (U6): enumerates the source
           artists: names(info.artist),
           description: str(info.desc),
           tags: tags(info.tags, 'label'),
+          tagGroups: tagGroups(info.tags, 'label'),
           status: str(info.status),
           contentRating: info.hentai === true ? 'nsfw' : 'unknown',
           url,
@@ -973,6 +997,7 @@ const String opsJs = r'''// Paperback operation glue (U6): enumerates the source
           artists: names(info.artist),
           description: str(info.synopsis),
           tags: tags(info.tagGroups, 'title'),
+          tagGroups: tagGroups(info.tagGroups, 'title'),
           status: str(info.status),
           contentRating: rating09(info.contentRating),
           url: str(info.shareUrl),
@@ -1035,6 +1060,6 @@ const Map<String, String> embeddedAssetSha256 = <String, String>{
   'prelude.js': 'd6c336f1152662140bcd12b6d3a0617740a10a70b5e1b628531271c4f8e06c9f',
   'api08.js': 'e6c998e214ebd840c7091f30e80a4c1e40cc12ad4d593989b511bcdab1d900e5',
   'api09.js': '3a174e8715e53e1d9862a188b11e737ab47b4c53b597f831cfd847d034345a3d',
-  'ops.js': 'd05a76dafb1ca590b4ebed6281e8ed56b3333e203f6d82a1ab8667749f14e03b',
+  'ops.js': '20662d32936f59dc6879302d269f084edcc0d7c409bb794ed27dce9b08eca01c',
   'paperback_host_lib.js': '43cab475bf02f03721b25a9ab88251c7886ad8b8273b5d022a3a2ebef764d95b',
 };
