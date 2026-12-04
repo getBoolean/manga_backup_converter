@@ -1,14 +1,15 @@
 {
   "evidenceClass": "simulator",
   "date": "2026-12-04",
-  "hostCommit": "ffc0bc4f",
+  "hostCommit": "f644867b",
   "inputFormat": "Mihon",
   "outputFormat": "Paperback (restored into Paperback 0.9)",
-  "converter": "Regenerated at ffc0bc4f on this Mac from committed WeebCentral captures: MBC_EXPORT_RESTORE_INPUTS=<scratch> flutter test packages/mangabackupconverter_cli/test/pipeline/six_directions_replay_test.dart (replay only; not committed)",
+  "converter": "Regenerated from committed WeebCentral captures by the writers at f644867b (source tag IDs); delivered on branch t3/tmp-restore-inputs-4 (not committed here)",
   "backup": {
     "name": "Mihon-to-Paperback.pas4",
-    "bytes": 8239,
-    "sha256": "bfd829fe5b612509c5fc72455e1982b619b975f020561417e665bc0dac7dda0e"
+    "bytes": 8256,
+    "sha256": "0d95fe0fed10afe13b64ef1e90aa4afcfd22a420b9400860bf48026b5ecf9d7f",
+    "tagIds": "included_tag: Comedy, Gender_Bender, Sci-fi, Seinen, Slice_of_Life"
   },
   "restore": {
     "device": "iPhone 17 simulator, iOS 26.5, created fresh for these checks (restore-pb09; Xcode 27.2, Apple Silicon Mac)",
@@ -27,10 +28,10 @@
     "verification": "Library and chapter list in the app (accessibility tree), the reader's page indicator, Paperback's own .pas5 backup export, and its developer log (PaperbackDevTools/devtools.sqlite: extension calls and errors)",
     "steps": [
       "Open the unmodified .pas4 with Paperback (file URL); 0.9 copies it into its Backups folder (listed after a relaunch)",
-      "Settings > Backup and Restore > the .pas4 > Restore > Restore ('resets library first then applies the backup')",
+      "Settings > Backup and Restore > the .pas4 > Restore > Restore",
       "Add the inkdex 0.9 repository (addRepo link, three acknowledgements) and install WeebCentral",
       "Library > More > Fetch updates for everything",
-      "Open the series; read the Continue button; open Step 2 from its row"
+      "Open the series; press Continue; walk the chapter list; open Step 2 from its row"
     ],
     "appResult": "Restore accepted; no error",
     "afterRestore": {
@@ -52,31 +53,6 @@
       }
     },
     "afterRefresh": {
-      "libraryUpdater": "0 successful, 1 failed",
-      "failure": "WeebCentral getChapters: Invalid ID `Gender Bender` at [0].sourceManga.mangaInfo.tagGroups[0].tags[1].id",
-      "chaptersShown": 2,
-      "continueButton": "Continue, Ch. 1 (opens Step 1, page 1)",
-      "readerOpenedAtFromRow": "page 5 of 14",
-      "readerOpenedAtFromContinue": "page 1 of 23 (Step 1)"
-    }
-  },
-  "expected": {
-    "positionIndex": 4,
-    "displayedPage": 5
-  },
-  "result": "restore and saved page pass; refresh blocked (no chapters load, so duplicates cannot be checked) and Continue opens Step 1",
-  "formatFindings": [
-    "Paperback 0.9 still registers and restores .pas4 (V4). Its own backups are .pas5: a zip of JSON files __LIBRARY_MANGA_V5, __LIBRARY_TAB_V5, __MANAGED_COLLECTION_SNAPSHOT_V5, __MANGA_INFO_V5, __SOURCE_MANGA_V5, plus __CHAPTER_V5-1 and __CHAPTER_PROGRESS_MARKER_V5-1 when chapters carry progress; every record has schemaVersion.",
-    "V5 library manga: attachedSources replaces primarySource/secondarySources/trackedSources; libraryTabs are inline and also a separate __LIBRARY_TAB_V5 entity; lastRead, lastUpdated, dateBookmarked are numbers.",
-    "V5 chapter: title (V4 name), version (V4 group), creationDate (V4 time), chapterPrefix, volumePrefix, additionalInfo.",
-    "V5 progress marker: position {kind: page, index, totalPages, fraction, version} replaces lastPage/totalPages; time and completed stay.",
-    "V5 manga info: tagGroups [{id, title, tags [{id, title}]}] (V4 tags [{id, label, tags}]), synopsis (desc), thumbnailUrl (image), artworkUrls (covers), contentType, isWebtoon.",
-    "Restoring a .pas4, 0.9 keeps only chapters that carry progress (here Step 1 and Step 2); the rest come from the source on refresh. V4 lastPage 4 becomes position.index 4, totalPages and time are kept.",
-    "0.9 passes the stored source manga, including its tags, into the extension. WeebCentral's getChapters rejects a tag ID that is not alphanumeric or ._-@()[]%?#+=/&: (error at [0].sourceManga.mangaInfo.tagGroups[0].tags[1].id: 'Invalid ID `Gender Bender`'). The writer copies the tag label into the V4 tag id; the 0.9 WeebCentral bundle builds ids by replacing spaces with underscores (Gender_Bender)."
-  ],
-  "isolationRun": {
-    "input": "Aidoku-to-Paperback.pas4 scratch copy with only the tag ids percent-encoded (Gender%20Bender, Slice%20of%20Life); sha256 628ec45048d0aa502d6357fbf0908b7f83f4a830044e443e4f6455c9cb68d2a5; not a receipt input",
-    "observed": {
       "libraryUpdater": "1 successful, 0 failed",
       "getChapters": "Array(124)",
       "chaptersShown": 124,
@@ -85,10 +61,24 @@
       "completedChapterRow": "Step 1: Complete",
       "partialChapterRow": "Step 2: Page 5",
       "continueButton": "Continue, Ch. 2, Page 5",
-      "readerOpenedAtFromContinue": "page 5 of 14"
-    },
-    "conclusion": "The tag id is the only blocker: with valid ids refresh loads 124 chapters with no duplicates and Continue resumes Step 2 on page 5, with the tied marker times (2024-01-01) unchanged."
+      "readerOpenedAtFromContinue": "page 5 of 14",
+      "readerOpenedAtFromRow": "page 5 of 14"
+    }
   },
+  "expected": {
+    "positionIndex": 4,
+    "displayedPage": 5
+  },
+  "result": "pass",
+  "formatFindings": [
+    "Paperback 0.9 still registers and restores .pas4 (V4). Its own backups are .pas5: a zip of JSON files __LIBRARY_MANGA_V5, __LIBRARY_TAB_V5, __MANAGED_COLLECTION_SNAPSHOT_V5, __MANGA_INFO_V5, __SOURCE_MANGA_V5, plus __CHAPTER_V5-1 and __CHAPTER_PROGRESS_MARKER_V5-1 when chapters carry progress; every record has schemaVersion.",
+    "V5 library manga: attachedSources replaces primarySource/secondarySources/trackedSources; libraryTabs are inline and also a separate __LIBRARY_TAB_V5 entity; lastRead, lastUpdated, dateBookmarked are numbers.",
+    "V5 chapter: title (V4 name), version (V4 group), creationDate (V4 time), chapterPrefix, volumePrefix, additionalInfo.",
+    "V5 progress marker: position {kind: page, index, totalPages, fraction, version} replaces lastPage/totalPages; time and completed stay.",
+    "V5 manga info: tagGroups [{id, title, tags [{id, title}]}] (V4 tags [{id, label, tags}]), synopsis (desc), thumbnailUrl (image), artworkUrls (covers), contentType, isWebtoon.",
+    "Restoring a .pas4, 0.9 keeps only chapters that carry progress (here Step 1 and Step 2); the rest come from the source on refresh. V4 lastPage 4 becomes position.index 4, totalPages and time are kept.",
+    "0.9 passes the stored source manga, including tag IDs, into the extension; WeebCentral rejects IDs outside ^[a-zA-Z0-9._\\-@()[\\]]+$. With the f644867b inputs (source tag IDs such as Gender_Bender) getChapters succeeds; the ffc0bc4f inputs (label as ID, 'Gender Bender') failed."
+  ],
   "scope": "Simulator only. The app's own traffic (extension catalog and bundle, one library refresh, details and two chapter opens per run) was allowed for this manual check.",
-  "totalPagesZero": "Accepted: Step 2 is listed as 'Page 5' and its row opens page 5 of 14 with totalPages 0."
+  "totalPagesZero": "Accepted: Step 2 lists as 'Page 5' and both Continue and the row open page 5 of 14 with totalPages 0."
 }
