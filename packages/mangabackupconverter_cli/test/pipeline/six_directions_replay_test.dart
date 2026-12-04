@@ -187,9 +187,11 @@ String _exportName(BackupFormat source, BackupFormat target) {
 }
 
 /// The only date in every input: Step 1's read time. Step 2 (left on a page,
-/// no read time of its own) must carry it too through the shared read-time
-/// rule: never a sentinel, never the build clock, and not older than the
-/// completed chapter, so Paperback's Read Now resumes Step 2.
+/// no read time of its own) gets it through the shared read-time rule, moved
+/// one second later to follow reading order: never a sentinel, never the build
+/// clock, and strictly newer than the completed chapter, so Paperback 0.8's
+/// Read Now (newest marker time wins, ties broken inconsistently) resumes
+/// Step 2.
 final DateTime _inputRead = DateTime.utc(2024);
 
 /// Checks the per-chapter read times a written backup carries: [completed]
@@ -199,9 +201,10 @@ void _checkReadTimes({required DateTime completed, required DateTime partial, re
     check(t.millisecondsSinceEpoch).not((Subject<int> it) => it.equals(0));
     // Before the run started: no build clock.
     check(t.isBefore(runStart)).isTrue();
-    check(t.isAtSameMomentAs(_inputRead)).isTrue();
   }
-  check(partial.isBefore(completed)).isFalse();
+  check(completed.isAtSameMomentAs(_inputRead)).isTrue();
+  check(partial.isAtSameMomentAs(_inputRead.add(const Duration(seconds: 1)))).isTrue();
+  check(partial.isAfter(completed)).isTrue();
 }
 
 void main() {

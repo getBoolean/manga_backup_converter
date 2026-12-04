@@ -77,6 +77,7 @@ abstract class TargetBackupBuilder {
     final Set<UnrepresentableField> limits = unrepresentableFields;
     var joinedScanlators = 0;
     final readTimeFallbacks = <ReadTimeFallback, int>{};
+    var readTimesReordered = 0;
 
     // Source manga confirmed to the same destination manga are written once,
     // merged (mergeDestinationPlans); each is still accounted on its own.
@@ -109,9 +110,9 @@ abstract class TargetBackupBuilder {
           )]!;
       if (identical(group.first, plan)) {
         // One read-time rule for every writer (resolveChapterReadTimes).
-        final (MangaConversionPlan written, Map<ReadTimeFallback, int> fallbacks) = resolveChapterReadTimes(
-          mergeDestinationPlans(group),
-        );
+        final (MangaConversionPlan written, Map<ReadTimeFallback, int> fallbacks, int reordered) =
+            resolveChapterReadTimes(mergeDestinationPlans(group));
+        readTimesReordered += reordered;
         fallbacks.forEach((ReadTimeFallback f, int n) => readTimeFallbacks[f] = (readTimeFallbacks[f] ?? 0) + n);
         assembly.writeManga(written, match);
         if (limits.contains(UnrepresentableField.scanlatorGroups)) {
@@ -158,6 +159,13 @@ abstract class TargetBackupBuilder {
       };
       accounting.notes.add('$n chapter(s) were read or left on a page but have no read time in the source; $written');
     });
+    if (readTimesReordered > 0) {
+      accounting.notes.add(
+        '$readTimesReordered of those chapter(s) are written one second after the latest read time of an earlier '
+        'chapter instead, so read times follow reading order and a partly read chapter never ties the chapter '
+        'before it',
+      );
+    }
     return assembly.finish(accounting);
   }
 

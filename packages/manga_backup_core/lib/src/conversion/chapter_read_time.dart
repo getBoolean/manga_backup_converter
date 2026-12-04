@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:manga_backup_core/src/conversion/conversion_plan.dart';
 import 'package:manga_backup_core/src/conversion/source_manga_data.dart';
 import 'package:manga_backup_core/src/reconciliation/chapter_reconciler.dart';
@@ -40,11 +41,20 @@ bool _needsTime(ChapterMatch m) => m.source.hasReadHistory && m.source.dateRead 
 /// the date added. Never a sentinel and never the conversion clock; when
 /// nothing is known the chapter keeps no time ([ReadTimeFallback.unknown]).
 ///
-/// Returns the plan writers write and how many chapters took each fallback.
-(MangaConversionPlan, Map<ReadTimeFallback, int>) resolveChapterReadTimes(MangaConversionPlan plan) {
+/// Fallback times then follow reading order (see `_readingOrder`): walking the
+/// matches from the first chapter to the last, a chapter that took a fallback
+/// time gets one second past the latest time among the chapters before it
+/// whenever its fallback would tie or precede that time. Chapters with their
+/// own time are never changed. Paperback 0.8's Read Now opens the chapter whose
+/// progress marker time is newest and breaks ties inconsistently, so a partly
+/// read chapter must not tie the completed chapter before it.
+///
+/// Returns the plan writers write, how many chapters took each fallback, and
+/// how many fallback times were moved later to follow reading order.
+(MangaConversionPlan, Map<ReadTimeFallback, int>, int) resolveChapterReadTimes(MangaConversionPlan plan) {
   final List<ChapterMatch> matches = plan.reconciliation.matches;
   final int missing = matches.where(_needsTime).length;
-  if (missing == 0) return (plan, const <ReadTimeFallback, int>{});
+  if (missing == 0) return (plan, const <ReadTimeFallback, int>{}, 0);
   final SourceMangaData manga = plan.sourceManga;
   final (DateTime? time, ReadTimeFallback fallback) = switch ((
     manga.lastRead,
@@ -56,7 +66,23 @@ bool _needsTime(ChapterMatch m) => m.source.hasReadHistory && m.source.dateRead 
     (null, null, final DateTime d) => (d, ReadTimeFallback.dateAdded),
     (null, null, null) => (null, ReadTimeFallback.unknown),
   };
-  if (time == null) return (plan, <ReadTimeFallback, int>{fallback: missing});
+  if (time == null) return (plan, <ReadTimeFallback, int>{fallback: missing}, 0);
+
+  final resolved = <ChapterMatch, DateTime>{};
+  var adjusted = 0;
+  DateTime? latestBefore;
+  for (final ChapterMatch m in _readingOrder(matches)) {
+    DateTime? t = m.source.dateRead;
+    if (_needsTime(m)) {
+      t = time;
+      if (latestBefore != null && !t.isAfter(latestBefore)) {
+        t = latestBefore.add(const Duration(seconds: 1));
+        adjusted++;
+      }
+      resolved[m] = t;
+    }
+    if (t != null && (latestBefore == null || t.isAfter(latestBefore))) latestBefore = t;
+  }
   return (
     MangaConversionPlan(
       confirmation: plan.confirmation,
@@ -64,7 +90,7 @@ bool _needsTime(ChapterMatch m) => m.source.hasReadHistory && m.source.dateRead 
       reconciliation: ChapterReconciliation(
         matches: <ChapterMatch>[
           for (final ChapterMatch m in matches)
-            if (_needsTime(m)) ChapterMatch(m.source.withDateRead(time), m.destination) else m,
+            if (resolved[m] case final DateTime t) ChapterMatch(m.source.withDateRead(t), m.destination) else m,
         ],
         unresolved: plan.reconciliation.unresolved,
         excluded: plan.reconciliation.excluded,
@@ -73,5 +99,34 @@ bool _needsTime(ChapterMatch m) => m.source.hasReadHistory && m.source.dateRead 
       decisions: plan.decisions,
     ),
     <ReadTimeFallback, int>{fallback: missing},
+    adjusted,
   );
+}
+
+/// [matches] from the first chapter a reader reads to the last: by chapter
+/// number (the source chapter's, else the destination's) when every match has
+/// one, otherwise by the destination source's list order, which every runtime
+/// reports newest first (index 0 is the newest chapter), so it is walked from
+/// the highest index down. The sort is stable.
+List<ChapterMatch> _readingOrder(List<ChapterMatch> matches) {
+  double? number(ChapterMatch m) => switch (m.source.chapterNumber) {
+    final double n when n >= 0 => n,
+    _ => switch (m.destination.chapterNumber) {
+      final double n when n >= 0 => n,
+      _ => null,
+    },
+  };
+  final bool numbered = matches.every((ChapterMatch m) => number(m) != null);
+  final List<ChapterMatch> ordered = matches.toList();
+  int bySourceOrder(ChapterMatch a, ChapterMatch b) => b.destination.sourceOrder.compareTo(a.destination.sourceOrder);
+  mergeSort(
+    ordered,
+    compare: numbered
+        ? (ChapterMatch a, ChapterMatch b) => switch (number(a)!.compareTo(number(b)!)) {
+            0 => bySourceOrder(a, b),
+            final int c => c,
+          }
+        : bySourceOrder,
+  );
+  return ordered;
 }
