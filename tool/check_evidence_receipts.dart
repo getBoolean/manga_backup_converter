@@ -4,9 +4,10 @@
 //
 //   dart run tool/check_evidence_receipts.dart [file-or-directory ...]
 //
-// Without arguments it checks every JSON file under
+// Without arguments it checks every JSON and JSON Lines file under
 // docs/validation/source-runners/ (receipts, manifests, benchmark and package
-// records alike). A receipt holding a secret, a credential-bearing URL, a
+// records alike; the .txt captures under desktop/captures/ are plain-text
+// source dumps, not receipts, and are not read). A receipt holding a secret, a credential-bearing URL, a
 // private title or query, or a raw worker diagnostic fails (exit code 1) with
 // the offending JSON path. The few committed values the check misreads are
 // listed in [_allowed], each by file, JSON path and rule, with the reason.
@@ -28,25 +29,41 @@ void main(List<String> args) {
   var failed = 0;
   var allowed = 0;
   for (final f in files) {
-    final List<EvidenceViolation> found;
+    // A `.jsonl` receipt holds one JSON record per line; each line is checked
+    // on its own and its violations are reported with the line number.
+    final bool lines = f.path.endsWith('.jsonl');
+    final found = <(String, EvidenceViolation)>[];
     try {
-      found = check.check(jsonDecode(f.readAsStringSync()));
+      if (lines) {
+        for (final (int i, String line) in f.readAsLinesSync().indexed) {
+          if (line.trim().isEmpty) continue;
+          for (final EvidenceViolation v in check.check(jsonDecode(line))) {
+            found.add(('line ${i + 1}: ', v));
+          }
+        }
+      } else {
+        for (final EvidenceViolation v in check.check(
+          jsonDecode(f.readAsStringSync()),
+        )) {
+          found.add(('', v));
+        }
+      }
     } on FormatException catch (e) {
       print('FAIL ${p.relative(f.path, from: root)}: not JSON (${e.message})');
       failed++;
       continue;
     }
     final String rel = p.posix.joinAll(p.split(p.relative(f.path, from: root)));
-    final rejected = <EvidenceViolation>[
-      for (final v in found)
-        if (!_allowed.any((_Allowance a) => a.covers(rel, v))) v,
+    final rejected = <(String, EvidenceViolation)>[
+      for (final (String at, EvidenceViolation v) in found)
+        if (!_allowed.any((_Allowance a) => a.covers(rel, v))) (at, v),
     ];
     allowed += found.length - rejected.length;
     if (rejected.isEmpty) continue;
     failed++;
     print('FAIL ${p.relative(f.path, from: root)}');
-    for (final v in rejected) {
-      print('  $v');
+    for (final (String at, EvidenceViolation v) in rejected) {
+      print('  $at$v');
     }
   }
   print(
@@ -79,10 +96,11 @@ final class _Allowance {
 
 const List<_Allowance> _allowed = <_Allowance>[
   _Allowance(
-    r'docs/validation/source-runners/ios/u15-package-iphone(os|simulator)\.json',
+    r'docs/validation/source-runners/ios/(u15-package-iphone(os|simulator)\.json|u15-simulator-receipts\.jsonl)',
     r'\$\.pass',
     'secret-field',
-    'the package check result flag (`"pass": true`), not a password',
+    'a result flag (`"pass": true`) of the package check or a simulator case, '
+        'not a password',
   ),
   _Allowance(
     r'docs/validation/source-runners/ios/(u16-simulator-[a-z-]+|u9-simulator-u16-gate-regression)\.json',
@@ -106,12 +124,20 @@ const List<_Allowance> _allowed = <_Allowance>[
     "the bundle's `SyntaxError: unexpected token: '<'` matches the "
         'inline-secret pattern',
   ),
+  _Allowance(
+    r'docs/validation/source-runners/ios/u9-simulator-receipts\.jsonl',
+    r'\$\.title',
+    'private-text',
+    'the browser-script-error case label ("no-glue:eval=null"), not a manga '
+        'title',
+  ),
 ];
 
 List<File> _jsonUnder(String path) {
   if (File(path).existsSync()) return <File>[File(path)];
   return <File>[
     for (final FileSystemEntity e in Directory(path).listSync(recursive: true))
-      if (e is File && e.path.endsWith('.json')) e,
+      if (e is File && (e.path.endsWith('.json') || e.path.endsWith('.jsonl')))
+        e,
   ]..sort((File a, File b) => a.path.compareTo(b.path));
 }
