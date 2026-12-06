@@ -173,9 +173,10 @@ Future<void> main() async {
   setUp(() => temp = Directory.systemTemp.createTempSync('tachi-cf-'));
   tearDown(() => deleteTestDirectory(temp));
 
-  /// Runs one search through a fresh worker and helper.
-  Future<({SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site, _KeepingPort port, Duration elapsed})>
-  search({
+  /// Runs one search through a fresh worker and helper; `null` (the test
+  /// is marked skipped) when the helper cannot block network requests, which
+  /// offline replay needs (WebKitGTK reports `offline-unsupported`).
+  Future<_Run?> search({
     required _Page page,
     required bool interactive,
     int operationDeadlineMs = 60000,
@@ -201,6 +202,17 @@ Future<void> main() async {
       ),
     );
     final port = _KeepingPort(desktop);
+    // Start the helper before the timed operation: its cold start (WebView2
+    // environment creation) must not count against a deadline.
+    switch (await desktop.wipeAllSourceData()) {
+      case BrowserCapabilityUnavailable<void>(:final String reason) when reason.contains('offline-unsupported'):
+        await desktop.dispose();
+        await site.close();
+        markTestSkipped(reason);
+        return null;
+      case final BrowserOutcome<void> wiped:
+        check(wiped).isA<BrowserCompleted<void>>();
+    }
     final TachiWorkerLocation location = _worker.location!;
     final WorkerSpec base = location.spec(
       // As the CLI does: interactive runs let the worker show challenges.
@@ -255,9 +267,6 @@ Future<void> main() async {
         WorkerPackage(packageId: _packageId, artifact: lease, settings: settings),
       );
       check(loaded).isA<SourceSuccess<PackageLoadResponse>>();
-      // Start the helper before the timed operation: its cold start
-      // (WebView2 environment creation) must not count against a deadline.
-      check(await desktop.wipeAllSourceData()).isA<BrowserCompleted<void>>();
       final cancel = CancellationSource();
       final clock = Stopwatch()..start();
       final Future<SourceOutcome<WorkerSearchResponse>> pending = supervisor.send(
@@ -293,8 +302,8 @@ Future<void> main() async {
       'interactive: the page signals completion, cookies and user agent reach the worker, the retry passes',
       skip: displaySkip,
       () async {
-        final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site})
-        r = await search(page: _Page.solvesWhenVisible, interactive: true);
+        final _Run? r = await search(page: _Page.solvesWhenVisible, interactive: true);
+        if (r == null) return;
         check(r.result).isA<SourceSuccess<WorkerSearchResponse>>();
         final WorkerSearchResponse value = (r.result as SourceSuccess<WorkerSearchResponse>).value;
         check(value.hits.single.hit.title).equals('Solved title');
@@ -307,31 +316,31 @@ Future<void> main() async {
     );
 
     test('interactive: the operation deadline is paused while the window is shown', skip: displaySkip, () async {
-      final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site}) r =
-          await search(page: _Page.solvesSlowly, interactive: true, operationDeadlineMs: 10000);
+      final _Run? r = await search(page: _Page.solvesSlowly, interactive: true, operationDeadlineMs: 10000);
+      if (r == null) return;
       check(r.result).isA<SourceSuccess<WorkerSearchResponse>>();
       check(r.elapsed).isGreaterThan(_slowSolve);
     });
 
     test('interactive: closing the window without a clearance is interaction-required', skip: displaySkip, () async {
-      final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site}) r =
-          await search(
-            page: _Page.never,
-            interactive: true,
-            whileShowing: (_KeepingPort port, _) async {
-              await Future<void>.delayed(const Duration(milliseconds: 500));
-              final DesktopBrowserSession shown = port.sessions.firstWhere((DesktopBrowserSession s) => s.isShowing);
-              check(await shown.debugRequestClose()).isA<BrowserCompleted<void>>();
-            },
-          );
+      final _Run? r = await search(
+        page: _Page.never,
+        interactive: true,
+        whileShowing: (_KeepingPort port, _) async {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          final DesktopBrowserSession shown = port.sessions.firstWhere((DesktopBrowserSession s) => s.isShowing);
+          check(await shown.debugRequestClose()).isA<BrowserCompleted<void>>();
+        },
+      );
+      if (r == null) return;
       check(r.result).isA<SourceFailed<WorkerSearchResponse>>().has((f) => f.failure, 'failure')
         ..isA<InteractionRequiredFailure>()
         ..has((SourceFailure f) => f.message, 'message').contains('closed');
     });
 
     test('interactive: the interaction bound is interaction-required', skip: displaySkip, () async {
-      final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site}) r =
-          await search(page: _Page.never, interactive: true, interactionTimeoutMs: 3000);
+      final _Run? r = await search(page: _Page.never, interactive: true, interactionTimeoutMs: 3000);
+      if (r == null) return;
       check(r.result)
           .isA<SourceFailed<WorkerSearchResponse>>()
           .has((f) => f.failure, 'failure')
@@ -340,12 +349,12 @@ Future<void> main() async {
     });
 
     test('interactive: cancelling the operation while the window is shown cancels it', skip: displaySkip, () async {
-      final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site}) r =
-          await search(
-            page: _Page.never,
-            interactive: true,
-            whileShowing: (_, CancellationSource cancel) async => cancel.cancel('user cancelled'),
-          );
+      final _Run? r = await search(
+        page: _Page.never,
+        interactive: true,
+        whileShowing: (_, CancellationSource cancel) async => cancel.cancel('user cancelled'),
+      );
+      if (r == null) return;
       check(r.result)
           .isA<SourceFailed<WorkerSearchResponse>>()
           .has((f) => f.failure, 'failure')
@@ -354,8 +363,8 @@ Future<void> main() async {
     });
 
     test('unattended: no window is shown and the challenge is interaction-required', () async {
-      final ({Duration elapsed, _KeepingPort port, SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site}) r =
-          await search(page: _Page.solvesWhenVisible, interactive: false);
+      final _Run? r = await search(page: _Page.solvesWhenVisible, interactive: false);
+      if (r == null) return;
       check(r.result)
           .isA<SourceFailed<WorkerSearchResponse>>()
           .has((f) => f.failure, 'failure')
@@ -366,6 +375,8 @@ Future<void> main() async {
     });
   });
 }
+
+typedef _Run = ({SourceOutcome<WorkerSearchResponse> result, _ChallengeSite site, _KeepingPort port, Duration elapsed});
 
 Future<void> _until(bool Function() condition, {Duration timeout = const Duration(seconds: 60)}) async {
   final clock = Stopwatch()..start();
