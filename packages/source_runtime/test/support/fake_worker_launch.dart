@@ -47,22 +47,40 @@ Future<String>? _compiled;
 
 /// Compiles the fake worker to a native executable once per source revision,
 /// so the supervised PID is the worker itself (no launcher child process).
+///
+/// Test files run in parallel processes that share the output path, so each
+/// compiles to its own temporary name and renames it into place: the shared
+/// path only ever holds a complete executable (a process that found a partly
+/// written file failed with "Text file busy").
 Future<String> compileFakeWorker() => _compiled ??= () async {
   final File source = _fakeWorkerSource();
   final String digest = sha256.convert(source.readAsBytesSync()).toString().substring(0, 16);
   final dir = Directory(p.join(Directory.systemTemp.path, 'source_runtime_fake_worker', digest));
-  final out = File(p.join(dir.path, Platform.isWindows ? 'fake_worker.exe' : 'fake_worker'));
+  final exe = Platform.isWindows ? '.exe' : '';
+  final out = File(p.join(dir.path, 'fake_worker$exe'));
   if (out.existsSync()) return out.path;
   dir.createSync(recursive: true);
-  final ProcessResult result = await Process.run(resolveDartExecutable(), <String>[
-    'compile',
-    'exe',
-    source.absolute.path,
-    '-o',
-    out.path,
-  ]);
-  if (result.exitCode != 0) {
-    throw StateError('Compiling the fake worker failed:\n${result.stdout}\n${result.stderr}');
+  final temp = File(p.join(dir.path, 'fake_worker.$pid.${DateTime.now().microsecondsSinceEpoch}$exe'));
+  try {
+    final ProcessResult result = await Process.run(resolveDartExecutable(), <String>[
+      'compile',
+      'exe',
+      source.absolute.path,
+      '-o',
+      temp.path,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError('Compiling the fake worker failed:\n${result.stdout}\n${result.stderr}');
+    }
+    try {
+      temp.renameSync(out.path);
+    } on FileSystemException {
+      // Windows refuses to replace an executable another test file is
+      // running; that one is a complete build of the same source.
+      if (!out.existsSync()) rethrow;
+    }
+  } finally {
+    if (temp.existsSync()) temp.deleteSync();
   }
   return out.path;
 }();
