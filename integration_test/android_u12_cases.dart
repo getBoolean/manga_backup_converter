@@ -296,22 +296,9 @@ void registerU12Cases() {
       );
     });
 
-    test('isolation: profile per session where multi-profile exists; setProfile timing probed in both processes', () async {
+    test('isolation: profile per session where multi-profile exists', () async {
       final AndroidWebViewBrowserPort port = await _startPort();
       try {
-        final Map<String, Object?> app = await port.debugProbeProfiles();
-        final gate = AndroidSourceRuntime();
-        Map<String, Object?> service;
-        try {
-          await gate.bind().timeout(const Duration(seconds: 60));
-          service = jsonDecode(
-            await gate
-                .call('profileProbe')
-                .timeout(const Duration(seconds: 90)),
-          ) as Map<String, Object?>;
-        } finally {
-          gate.dispose();
-        }
         final AndroidWebViewBrowserSession a = await _open(port, 'a');
         final AndroidWebViewBrowserSession b = await _open(port, 'b');
         final Map<String, Object?> state = await port.debugState();
@@ -321,8 +308,6 @@ void registerU12Cases() {
           'isolation': port.isolationReport,
           'sessionProfiles': <String?>[a.profile, b.profile],
           'profilesWhileOpen': state['profiles'],
-          'appProcessSetProfile': app,
-          'serviceProcessSetProfile': service,
         });
         if (port.sourceIsolationAvailable) {
           expect(a.profile, isNotNull);

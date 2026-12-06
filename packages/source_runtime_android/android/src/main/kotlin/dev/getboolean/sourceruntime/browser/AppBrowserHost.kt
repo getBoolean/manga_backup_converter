@@ -134,7 +134,6 @@ class AppBrowserHost(context: Context, private val listener: AppBrowserListener)
                 sessions.clear()
                 ok(callId)
             }
-            OP_PROBE_PROFILE -> ProfileProbe.run(app) { ok(callId, it) }
             "recreateInteraction" -> ok(callId, JSONObject().put("recreated", BrowserInteractionActivity.recreateCurrent()))
             "closeInteraction" -> ok(callId, JSONObject().put("closed", BrowserInteractionActivity.closeCurrentAsUser()))
             else -> {
@@ -279,7 +278,6 @@ internal object AppBrowserHostSupport {
     const val OP_OPEN = "open"
     const val OP_STATE = "state"
     const val OP_ABANDON = "abandon"
-    const val OP_PROBE_PROFILE = "probeProfile"
     const val PROFILE_PREFIX = "srt-"
     val FEATURES = listOf(
         WebViewFeature.MULTI_PROFILE,

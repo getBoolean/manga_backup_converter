@@ -145,8 +145,6 @@ class SourceRuntimeService : Service() {
             .put("pid", Process.myPid())
             .put("processName", currentProcessName())
             .put("sdkInt", Build.VERSION.SDK_INT)
-        // U12: can a profile be assigned to a WebView after the steps an extension takes first?
-        "profileProbe" -> org.json.JSONObject(dev.getboolean.sourceruntime.browser.ProfileProbe.runBlocking(applicationContext))
         "gc" -> JSONObject().also { RuntimeDiagnostics.collectJavaGarbage() }
         "diagnostics" -> ServiceDiagnostics.collect(applicationContext, worker, startupWipe, args)
         "showChallenge" -> dev.getboolean.sourceruntime.webview.ChallengeLauncher.show(

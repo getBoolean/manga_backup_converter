@@ -450,10 +450,6 @@ final class AndroidWebViewBrowserPort implements BrowserPort {
   /// refused proxy requests (replay mode).
   Future<Map<String, Object?>> debugState() async => (await _call('state', const <String, Object?>{})).payload;
 
-  /// Runs the U12 `setProfile` timing probe in the app process.
-  Future<Map<String, Object?>> debugProbeProfiles() async =>
-      (await _call('probeProfile', const <String, Object?>{})).payload;
-
   /// Test hook: recreates the shown interaction Activity (configuration change).
   Future<bool> debugRecreateInteraction() async =>
       (await _call('recreateInteraction', const <String, Object?>{})).payload['recreated'] == true;
