@@ -519,6 +519,7 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
     $core.String? contactDiscord,
     $core.bool? isLegacy,
     $core.String? extensionListUrl,
+    $core.String? iconUrl,
   }) {
     final $result = create();
     if (indexUrl != null) {
@@ -545,6 +546,9 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
     if (extensionListUrl != null) {
       $result.extensionListUrl = extensionListUrl;
     }
+    if (iconUrl != null) {
+      $result.iconUrl = iconUrl;
+    }
     return $result;
   }
   BackupExtensionStore._() : super();
@@ -563,7 +567,8 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
         ..aQS(5, _omitFieldNames ? '' : 'signingKey', protoName: 'signingKey')
         ..aOS(6, _omitFieldNames ? '' : 'contactDiscord', protoName: 'contactDiscord')
         ..aOB(7, _omitFieldNames ? '' : 'isLegacy', protoName: 'isLegacy')
-        ..aOS(8, _omitFieldNames ? '' : 'extensionListUrl', protoName: 'extensionListUrl');
+        ..aOS(8, _omitFieldNames ? '' : 'extensionListUrl', protoName: 'extensionListUrl')
+        ..aOS(9, _omitFieldNames ? '' : 'iconUrl', protoName: 'iconUrl');
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
       'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
@@ -681,6 +686,18 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
   $core.bool hasExtensionListUrl() => $_has(7);
   @$pb.TagNumber(8)
   void clearExtensionListUrl() => clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get iconUrl => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set iconUrl($core.String v) {
+    $_setString(8, v);
+  }
+
+  @$pb.TagNumber(9)
+  $core.bool hasIconUrl() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearIconUrl() => clearField(9);
 }
 
 /// BackupHistory.kt
