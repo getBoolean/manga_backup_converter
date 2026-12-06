@@ -59,12 +59,6 @@ List<_Step> _steps(String os) {
   return <_Step>[
     const _Step('format', <String>['melos', 'run', 'verify_format']),
     const _Step('analyze', <String>['dart', 'analyze', '--fatal-infos']),
-    const _Step('aidoku-fixtures', <String>[
-      'dart',
-      'run',
-      'tool/generate_android_aidoku_fixtures.dart',
-      '--check',
-    ]),
     // Tachi loader and e2e tests need the installed worker and fixture JARs.
     _Step('gradle', <String>[
       gradlew,
@@ -110,11 +104,6 @@ List<_Step> _steps(String os) {
       'run',
       'tool/check_evidence_receipts.dart',
     ]),
-    const _Step('benchmark-results', <String>[
-      'dart',
-      'run',
-      'tool/check_benchmark_results.dart',
-    ]),
     const _Step('jnigen:jsoup', <String>['melos', 'run', 'jnigen']),
     const _Step('drift:jsoup', <String>[
       'git',
@@ -155,12 +144,6 @@ List<_Step> _steps(String os) {
       'build',
       'apk',
       '--debug',
-    ], os: 'windows'),
-    const _Step('notices:android', <String>[
-      'dart',
-      'run',
-      'scripts/generate_notices.dart',
-      'android',
     ], os: 'windows'),
     const _Step('build:apk-release', <String>[
       'flutter',

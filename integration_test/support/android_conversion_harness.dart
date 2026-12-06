@@ -30,7 +30,6 @@ import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:tachi_plugin_loader/testing.dart';
 
-import '../aidoku_fixture_bundle.g.dart';
 import 'conversion_harness.dart';
 
 export 'conversion_harness.dart';
@@ -154,22 +153,20 @@ final class AndroidConversionHarness extends ConversionHarness {
     final Directory dir =
         root ?? Directory.systemTemp.createTempSync('$label-');
     dir.createSync(recursive: true);
-    aidokuFixtureBundle.forEach((String path, String b64) {
-      File('${dir.path}/aidoku/$path')
-        ..createSync(recursive: true)
-        ..writeAsBytesSync(base64.decode(b64));
-    });
+    copyFixtureAssetDirectory('source_captures/_shared_bodies');
+    copyFixtureAssetDirectory('_shared_bodies');
+    final String aidokuDir = copyFixtureAssetDirectory(
+      'source_captures/aidoku',
+    );
     final logs = <String>[];
     final aidokuSite = HoldableClient(
       ReplayHttpClient(
-        loadCaptureSet(Directory('${dir.path}/aidoku/captures/en.weebcentral')),
+        loadCaptureSet(Directory('$aidokuDir/captures/en.weebcentral')),
       ),
     );
     final String paperback = copyFixtureAssetDirectory(
       'source_captures/paperback',
     );
-    copyFixtureAssetDirectory('source_captures/_shared_bodies');
-    copyFixtureAssetDirectory('_shared_bodies');
     final paperbackHold = '${dir.path}/paperback-hold';
     final repositories = <FixtureRepository>[
       FixtureRepository(
@@ -213,7 +210,7 @@ final class AndroidConversionHarness extends ConversionHarness {
       // Unattended: challenges and interactions answer interaction-required.
       interactive: false,
       client: fixtureCatalogClient(
-        aidokuAix: File('${dir.path}/aidoku/aix/en.weebcentral-v6.aix'),
+        aidokuAix: File('$aidokuDir/aix/en.weebcentral-v6.aix'),
         inkdex: Directory('$paperback/inkdex-0.9'),
       ),
       aidokuSiteClient: aidokuSite,

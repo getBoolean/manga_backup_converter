@@ -18,7 +18,6 @@
 
 // ignore_for_file: avoid_print
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
@@ -28,7 +27,6 @@ import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:tachi_plugin_loader/testing.dart';
 
-import '../aidoku_fixture_bundle.g.dart';
 import 'conversion_harness.dart';
 
 export 'conversion_harness.dart';
@@ -79,16 +77,11 @@ final class IosConversionHarness extends ConversionHarness {
       throw StateError('Stage the payload with stage_runtime.sh <sdk> --test');
     }
     final Directory root = Directory.systemTemp.createTempSync('$label-');
-    aidokuFixtureBundle.forEach((String path, String b64) {
-      File('${root.path}/aidoku/$path')
-        ..createSync(recursive: true)
-        ..writeAsBytesSync(base64.decode(b64));
-    });
     final logs = <String>[];
     final aidokuSite = HoldableClient(
       ReplayHttpClient(
         loadCaptureSet(
-          Directory('${root.path}/aidoku/captures/en.weebcentral'),
+          Directory('$repoRoot/fixtures/source_captures/aidoku/en.weebcentral'),
         ),
       ),
     );
@@ -116,7 +109,9 @@ final class IosConversionHarness extends ConversionHarness {
       ),
       interactionTimeout: const Duration(seconds: 30),
       client: fixtureCatalogClient(
-        aidokuAix: File('${root.path}/aidoku/aix/en.weebcentral-v6.aix'),
+        aidokuAix: File(
+          '$repoRoot/packages/aidoku_plugin_loader/test/aidoku/fixtures/en.weebcentral-v6.aix',
+        ),
         inkdex: Directory('${paperback.path}/inkdex-0.9'),
       ),
       aidokuSiteClient: aidokuSite,

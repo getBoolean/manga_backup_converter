@@ -1,1 +1,2 @@
+# Shared capture bodies are digest-pinned; never normalise line endings.
 * -text

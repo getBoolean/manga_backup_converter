@@ -87,9 +87,6 @@ jobs:
       - name: Run Dart Analyzer
         run: melos run analyze
 
-      - name: Verify Android Aidoku fixture bundle is current
-        run: dart run tool/generate_android_aidoku_fixtures.dart --check
-
       # jnigen downloads the pinned Jsoup sources from Maven and needs a JDK.
       - name: Setup Java JDK
         uses: actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93 # v4.0.0
@@ -197,97 +194,6 @@ jobs:
         uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
         with:
           files: "**/*/lcov.info"
-
-  benchmarks:
-    name: KTD25 benchmarks (${{ matrix.os }}, non-gating)
-    needs: [analyze]
-    runs-on: ${{ matrix.os }}
-    # A report, never a gate: timings depend on the runner. Compare the
-    # uploaded results with the committed ones (docs/CI.md).
-    continue-on-error: true
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            architecture: x64
-          - os: windows-latest
-            architecture: x64
-          - os: macos-14
-            architecture: arm64
-    steps:
-      - name: Enable Git Long Paths
-        if: runner.os == 'Windows'
-        run: git config --system core.longpaths true
-
-      - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          submodules: true
-
-      - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: ${{env.FLUTTER_CHANNEL}}
-          flutter-version: ${{env.FLUTTER_VERSION}}
-          cache: true
-          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
-          cache-path: "${{ runner.tool_cache }}/flutter/:channel:-:version:-:arch:"
-          architecture: ${{ matrix.architecture }}
-
-      - name: Activate Melos
-        run: dart pub global activate melos ${{ env.MELOS_VERSION }}
-
-      - name: Install Rust toolchain
-        if: runner.os == 'Windows' || runner.os == 'Linux'
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-
-      - name: Bootstrap Melos
-        run: melos bootstrap
-
-      - name: Setup Java JDK (Tachi worker)
-        uses: actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93 # v4.0.0
-        with:
-          distribution: "corretto"
-          java-version: "21"
-
-      - name: Create report directory
-        shell: bash
-        run: mkdir -p build/benchmarks
-
-      - name: Paperback bundle benchmark (JIT)
-        run: flutter test packages/paperback_plugin_loader/benchmark/paperback_bundles_benchmark_test.dart
-        env:
-          QJS_BENCH_OUT: ${{ github.workspace }}/build/benchmarks/paperback-bundles-jit.json
-
-      - name: Paperback bundle benchmark (AOT, as the worker ships)
-        working-directory: packages/paperback_plugin_loader
-        shell: bash
-        run: |
-          dart build cli -t benchmark/bundle_benchmark_main.dart -o ../../build/bench-aot
-          exe=../../build/bench-aot/bundle/bin/bundle_benchmark_main
-          [ -f "$exe.exe" ] && exe="$exe.exe"
-          "$exe" ../../fixtures/source_captures/paperback ../../build/benchmarks/paperback-bundles-aot.json
-
-      - name: Tachi worker benchmark (quick)
-        working-directory: tools/tachi-source-runner
-        shell: bash
-        run: ./gradlew --no-daemon --quiet benchmark -PbenchmarkArgs="--quick" > ../../build/benchmarks/tachi-worker-quick.json
-
-      - name: Committed results match the current workers and sizing rules
-        shell: bash
-        run: dart run tool/check_benchmark_results.dart | tee build/benchmarks/committed-results-check.txt
-
-      - name: Upload benchmark report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ktd25-benchmarks-${{ matrix.os }}
-          path: build/benchmarks/
-          if-no-files-found: ignore
 
   test_web:
     name: Test (Web)
@@ -689,11 +595,8 @@ jobs:
           fi
 
       # U14: resolved SDK levels, signing identity, native library hashes
-      # (equal to AGP's stripped outputs), shipped notices, and no extension,
-      # capture or repository configuration in the release APK.
-      - name: Generate Android third-party notices
-        run: dart run scripts/generate_notices.dart android
-
+      # (equal to AGP's stripped outputs), and no extension, capture or
+      # repository configuration in the release APK.
       - name: Check the release APK package
         run: |
           python3 -I scripts/android_package_check.py \

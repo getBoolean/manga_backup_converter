@@ -5,7 +5,7 @@ bindings for iOS source runners. This is the U16 feasibility-gate package
 (KTD11, KTD13, KTD23).
 
 - `lib/src/runtime_bindings.g.dart`: FFIgen bindings for the JNI invocation
-  interface (`src/include/jni.h`) and the native dispatcher
+  interface (`src/include/jni_invoke.h`) and the native dispatcher
   (`src/source_runtime_ios.h`).
 - `lib/src/webkit_bindings.g.dart` and `src/webkit_bindings.g.m`: FFIgen
   bindings for the WebKit and UIKit classes and protocols used by

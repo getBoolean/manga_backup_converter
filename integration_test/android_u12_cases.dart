@@ -18,20 +18,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:quickjs/quickjs.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 
-import '../packages/paperback_plugin_loader/benchmark/bundle_benchmark.dart';
 import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
 import '../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
-
-const bool _bench = bool.fromEnvironment('SRT_BENCH');
+import 'support/mobile_browser_server.dart';
+import 'support/paperback_device_cases.dart';
 
 void _receipt(String scenario, Map<String, Object?> data) {
   print(
@@ -61,185 +58,7 @@ const SupervisorLimits _supervisorLimits = SupervisorLimits(
   shutdownGrace: Duration(seconds: 5),
 );
 
-/// Small override limits for the loop cases (contract-test values, KTD25).
-PaperbackRuntimeLimits _loopLimits(
-  Duration deadline, {
-  int memory = 64 * 1024 * 1024,
-}) => PaperbackRuntimeLimits(
-  memoryLimitBytes: memory,
-  maxStackBytes: 256 * 1024,
-  operationDeadline: deadline,
-  jobSlice: const Duration(milliseconds: 5),
-);
-
-// --- loopback server ---------------------------------------------------------
-
-final class _Server {
-  _Server._(this._a, this._b) {
-    for (final s in <HttpServer>[_a, _b]) {
-      s.defaultResponseHeaders.clear();
-      s.listen(_serve);
-    }
-  }
-
-  static Future<_Server> start() async => _Server._(
-    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-  );
-
-  final HttpServer _a;
-  final HttpServer _b;
-  final List<Completer<void>> _held = <Completer<void>>[];
-  final Map<String, Map<String, String>> lastHeaders =
-      <String, Map<String, String>>{};
-  bool _released = false;
-
-  Uri url(String path) => Uri.parse('http://127.0.0.1:${_a.port}$path');
-
-  Uri otherOrigin(String path) => Uri.parse('http://127.0.0.1:${_b.port}$path');
-
-  Future<Uri> closedPortUrl() async {
-    final HttpServer s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final int port = s.port;
-    await s.close(force: true);
-    return Uri.parse('http://127.0.0.1:$port/gone');
-  }
-
-  void release() {
-    _released = true;
-    for (final Completer<void> c in _held) {
-      if (!c.isCompleted) c.complete();
-    }
-    _held.clear();
-  }
-
-  void hold() => _released = false;
-
-  static const String _frameScript = '''
-<script>
-window.addEventListener('message', function (e) {
-  var d = e.data;
-  if (!d || typeof d.name !== 'string') return;
-  try { window[d.name].postMessage(d.msg); } catch (x) {}
-  parent.postMessage('posted', '*');
-});
-</script>''';
-
-  static const String crossOriginHelper = '''
-window.crossOriginFramePost = function (name, msg) {
-  return new Promise(function (resolve) {
-    var done = false;
-    window.addEventListener('message', function h(e) {
-      if (e.data === 'posted' && !done) { done = true; window.removeEventListener('message', h); resolve(true); }
-    });
-    var tries = 0;
-    (function send() {
-      if (done) return;
-      if (tries++ > 50) { done = true; resolve(false); return; }
-      var f = document.querySelector('iframe');
-      if (f && f.contentWindow) f.contentWindow.postMessage({name: name, msg: msg}, '*');
-      setTimeout(send, 100);
-    })();
-  });
-};''';
-
-  Future<void> _serve(HttpRequest request) async {
-    final HttpResponse r = request.response;
-    final String path = request.uri.path;
-    final headers = <String, String>{};
-    request.headers.forEach(
-      (String name, List<String> values) =>
-          headers[name.toLowerCase()] = values.join(', '),
-    );
-    lastHeaders[path] = headers;
-    final String body = await utf8.decoder.bind(request).join();
-    void html(String text, {int status = 200}) {
-      r.statusCode = status;
-      r.headers.contentType = ContentType.html;
-      r.write(text);
-    }
-
-    switch (path) {
-      case '/page':
-        html(
-          '<html><head><title>contract</title></head><body>contract</body></html>',
-        );
-      case '/to-file':
-        r.statusCode = 302;
-        r.headers.set('location', 'file:///etc/passwd');
-      case '/framed':
-        html(
-          '<html><head><title>framed</title><script>$crossOriginHelper</script></head><body>'
-          '<iframe src="${otherOrigin('/frame')}"></iframe></body></html>',
-        );
-      case '/same-framed':
-        html(
-          '<html><head><title>framed</title></head><body><iframe src="/frame"></iframe></body></html>',
-        );
-      case '/frame':
-        html(
-          '<html><head><title>frame</title>$_frameScript</head><body>frame</body></html>',
-        );
-      case '/echo':
-        r.headers.set('access-control-allow-origin', '*');
-        r.headers.contentType = ContentType.text;
-        r.write('${request.method} $body');
-      case '/held':
-        if (!_released) {
-          final c = Completer<void>();
-          _held.add(c);
-          await c.future;
-        }
-        r.headers.set('access-control-allow-origin', '*');
-        r.headers.contentType = ContentType.text;
-        r.write('released');
-      case '/set-cookie':
-        r.headers.set('set-cookie', 'srv=from-server; Path=/');
-        html(
-          '<html><head><title>cookie</title></head><body>cookie</body></html>',
-        );
-      case '/echo-cookie':
-        r.headers.contentType = ContentType.text;
-        r.write(request.headers.value('cookie') ?? '');
-      case '/bytes':
-        r.headers.contentType = ContentType.binary;
-        r.headers.set('access-control-allow-origin', '*');
-        r.add(List<int>.generate(256, (int i) => i));
-      case '/utf8':
-        r.headers.contentType = ContentType('text', 'html', charset: 'utf-8');
-        r.write(
-          '<html><head><title>Onimai — お兄ちゃんはおしまい！</title></head><body>ÄÖÜ 漢字 🙂</body></html>',
-        );
-      case '/cf':
-        // A Cloudflare-style interstitial (title marker), cleared only once
-        // the visitor holds cf_clearance.
-        if ((request.headers.value('cookie') ?? '').contains('cf_clearance=')) {
-          html(
-            '<html><head><title>cleared</title></head><body>cleared</body></html>',
-          );
-        } else {
-          html(
-            '<html><head><title>Just a moment...</title></head><body> '
-            '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate/x.js"></script></body></html>',
-            status: 403,
-          );
-        }
-      case '/missing':
-        html('<html><head><title>missing</title></head></html>', status: 404);
-      default:
-        html('<html></html>', status: 404);
-    }
-    await r.close();
-  }
-
-  Future<void> close() async {
-    release();
-    await _a.close(force: true);
-    await _b.close(force: true);
-  }
-}
-
-late _Server _server;
+late MobileBrowserTestServer _server;
 
 Future<AndroidWebViewBrowserPort> _startPort({
   bool allowInteraction = false,
@@ -330,12 +149,7 @@ final class _AndroidHarness implements InteractiveBrowserPortHarness {
   Uri get echoUrl => _server.url('/echo');
 }
 
-SourceIdentity _source(String id) => SourceIdentity(
-  ecosystem: 'paperback',
-  packageId: 'u12.$id',
-  sourceId: id,
-  artifact: const ArtifactBinding(sha256: '00', kind: 'test', version: '1'),
-);
+SourceIdentity _source(String id) => mobileBrowserSource('u12', id);
 
 Future<AndroidWebViewBrowserSession> _open(
   AndroidWebViewBrowserPort port,
@@ -353,13 +167,7 @@ Future<void> _waitUntil(
   FutureOr<bool> Function() condition,
   String what, {
   Duration bound = const Duration(seconds: 15),
-}) async {
-  final DateTime deadline = DateTime.now().add(bound);
-  while (!await condition()) {
-    if (DateTime.now().isAfter(deadline)) fail('Timed out waiting for $what');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-}
+}) => waitUntil(condition, what, bound: bound);
 
 PaperbackBrowser _paperbackBrowser(
   InProcessBrowserChannel channel,
@@ -403,22 +211,7 @@ void registerU12Cases() {
     tearDownAll(() => Directory.current = previous);
 
     test('QuickJS-ng: the vendored build for this ABI loads and evaluates on the root and a worker isolate', () async {
-      final runtime = JsRuntime();
-      final JsContext c = runtime.newContext();
-      final Object? sum = c.toDart(c.eval('6 * 7'));
-      runtime.dispose();
-      expect(sum, 42);
-      final Map<String, Object?> worker = await Isolate.run(() {
-        final r = JsRuntime();
-        final JsContext c = r.newContext();
-        final Object? v = c.toDart(c.eval('[1,2,3].map(x => x * 2).join(",")'));
-        r.dispose();
-        return <String, Object?>{
-          'value': v,
-          'threadStack': QuickJs.threadStackAvailable(),
-        };
-      });
-      expect(worker['value'], '2,4,6');
+      final Map<String, Object?> info = await verifyQuickJsRootAndWorker();
       expect(
         AndroidPaperbackBackend.register(_FakeProvider('paperback')),
         isA<SourceSuccess<AndroidPaperbackBackend>>(),
@@ -429,10 +222,7 @@ void registerU12Cases() {
       );
       _receipt('quickjs', <String, Object?>{
         'nativeLibrary': paperbackNativeLibrary,
-        'rootThreadStack': QuickJs.threadStackAvailable(),
-        'workerThreadStack': worker['threadStack'],
-        'physicalMemory': QuickJs.physicalMemory(),
-        'processors': Platform.numberOfProcessors,
+        ...info,
       });
     });
 
@@ -452,100 +242,14 @@ void registerU12Cases() {
       },
     );
 
-    test(
-      'KTD25 benchmark: real bundles on this device (provisional on an emulator)',
-      () async {
-        final String fixtures = paperbackFixtures().path;
-        final Map<String, Object?> report = await Isolate.run(
-          () => runBundleBenchmark(fixtures, runs: 3),
-          debugName: 'paperback-benchmark',
-        );
-        _receipt('benchmark', report);
-      },
-      skip: _bench ? false : 'Benchmark runs only with --dart-define=SRT_BENCH=true (takes several minutes)',
-      timeout: const Timeout(Duration(minutes: 60)),
+    registerPaperbackIsolateCoreCases(
+      siteLimits: () => plan.sizing.limits,
+      deadlineHeadroom: () => plan.deadlineHeadroom,
+      supervisorLimits: _supervisorLimits,
+      record: _receipt,
+      includeMangahub: true,
+      includeMemoryExhaustion: true,
     );
-
-    test('AE4: WeebCentral 0.9 and 0.8 bundles search, fetch details and chapters (KTD25 limits)', () async {
-      final InAppSiteRun run = await runSiteInIsolate(
-        'weebcentral',
-        limits: plan.sizing.limits,
-        deadlineHeadroom: plan.deadlineHeadroom,
-        supervisorLimits: _supervisorLimits,
-      );
-      _receipt('paperback-weebcentral', <String, Object?>{
-        'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-        'misses': run.misses,
-      });
-      expect(run.misses, isEmpty);
-      expect(
-        run.runs.map((BundleRun r) => r.family).toList(),
-        <PaperbackApiFamily>[
-          PaperbackApiFamily.v09,
-          PaperbackApiFamily.v08,
-        ],
-      );
-      for (final BundleRun r in run.runs) {
-        final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
-        expect(page.hits.first.ref.mangaId, isNotEmpty);
-        final MangaSnapshot s =
-            (r.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(s.ref.mangaId, page.hits.first.ref.mangaId);
-        expect(s.chapters, isNotEmpty);
-        expect(s.chapters.first.chapterId, isNotEmpty);
-      }
-    }, timeout: const Timeout(Duration(minutes: 10)));
-
-    test('AE4: MangaDex 0.9 and 0.8 (community 3.0.6) complete the JSON chapter feed', () async {
-      final InAppSiteRun run = await runSiteInIsolate(
-        'mangadex',
-        limits: plan.sizing.limits,
-        deadlineHeadroom: plan.deadlineHeadroom,
-        supervisorLimits: _supervisorLimits,
-      );
-      _receipt('paperback-mangadex', <String, Object?>{
-        'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-        'misses': run.misses,
-      });
-      expect(run.misses, isEmpty);
-      final BundleRun inkdex = run.runs.firstWhere(
-        (BundleRun r) => r.family == PaperbackApiFamily.v09,
-      );
-      final MangaSnapshot s =
-          (inkdex.details! as SourceSuccess<MangaSnapshot>).value;
-      expect(s.metadata.title, isNotEmpty);
-      expect(s.chapters, isNotEmpty);
-      final BundleRun community = run.runs.firstWhere(
-        (BundleRun r) => r.family == PaperbackApiFamily.v08,
-      );
-      final MangaSnapshot c =
-          (community.details! as SourceSuccess<MangaSnapshot>).value;
-      expect(c.ref.mangaId, community.detailsRef!.mangaId);
-      expect(c.chapters, isNotEmpty);
-    }, timeout: const Timeout(Duration(minutes: 10)));
-
-    test('AE4: Mangahub 0.8 (Cloudflare-fronted) searches, fetches details and chapters from its capture', () async {
-      final InAppSiteRun run = await runSiteInIsolate(
-        'mangahub',
-        limits: plan.sizing.limits,
-        deadlineHeadroom: plan.deadlineHeadroom,
-        supervisorLimits: _supervisorLimits,
-      );
-      _receipt('paperback-mangahub', <String, Object?>{
-        'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-        'misses': run.misses,
-      });
-      expect(run.misses, isEmpty);
-      final BundleRun r = run.runs.single;
-      expect(r.family, PaperbackApiFamily.v08);
-      final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
-      expect(page.hits, isNotEmpty);
-      final MangaSnapshot s =
-          (r.details! as SourceSuccess<MangaSnapshot>).value;
-      expect(page.hits.map((h) => h.ref.mangaId), contains(s.ref.mangaId));
-      expect(s.metadata.title, isNotEmpty);
-      expect(s.chapters, isNotEmpty);
-    }, timeout: const Timeout(Duration(minutes: 10)));
 
     test('AE11: MangaFire 0.9 executeInWebView runs on the app-process WebView (offline replay; outcome recorded)', () async {
       final log = <String>[];
@@ -579,139 +283,10 @@ void registerU12Cases() {
         await port.dispose();
       }
     }, timeout: const Timeout(Duration(minutes: 10)));
-
-    for (final mode in <String>['sync', 'jobs']) {
-      test(
-        'a $mode JS loop ends at the native deadline while the worker isolate is blocked',
-        () async {
-          final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-            PaperbackIsolateWorkerConfig(
-              limits: _loopLimits(const Duration(milliseconds: 400)),
-              clientFactory: () => LoggingReplayClient(const <String>[]),
-              adapterFactory: (_, _, _) => const LoopingAdapter(),
-            ),
-          );
-          await h.handshake();
-          expect((await h.loadLoopPackage()).error, isNull);
-          final watch = Stopwatch()..start();
-          final String id = h.search(mode);
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          h.cancel(id);
-          final ProtocolFrame reply = await h
-              .reply(id)
-              .timeout(const Duration(seconds: 10));
-          watch.stop();
-          final code = reply.error!['code']! as String;
-          _receipt('loop-$mode', <String, Object?>{
-            'code': code,
-            'elapsedMs': watch.elapsedMilliseconds,
-          });
-          if (mode == 'sync') expect(code, 'timeout');
-          expect(<String>{'timeout', 'cancelled'}, contains(code));
-          final ProtocolFrame next = await h
-              .reply(h.search('again'))
-              .timeout(const Duration(seconds: 10));
-          expect(next.ok!['warnings'], <String>['ok:again']);
-          expect(await h.shutdown(), 0);
-        },
-      );
-    }
-
-    test('memory exhaustion in one JS call stops at the native memory limit while the isolate is blocked', () async {
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: _loopLimits(
-            const Duration(minutes: 5),
-            memory: 16 * 1024 * 1024,
-          ),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
-      );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      final watch = Stopwatch()..start();
-      final ProtocolFrame reply = await h
-          .reply(h.search('memory'))
-          .timeout(const Duration(seconds: 30));
-      watch.stop();
-      _receipt('memory-exhaustion', <String, Object?>{
-        'code': reply.error!['code'],
-        'message': reply.error!['message'],
-        'elapsedMs': watch.elapsedMilliseconds,
-      });
-      expect(reply.error!['code'], 'source-error');
-      expect(reply.error!['message']! as String, contains('memory limit'));
-      expect(await h.shutdown(), 0);
-    });
-
-    test('kill stops a JS loop from the root isolate through the adopted interrupt token', () async {
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: _loopLimits(const Duration(minutes: 5)),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
-      );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      h.search('sync');
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      final watch = Stopwatch()..start();
-      expect(h.process.kill(), isTrue);
-      final int exit = await h.process.exitCode.timeout(
-        const Duration(seconds: 10),
-      );
-      watch.stop();
-      _receipt('kill', <String, Object?>{
-        'exit': exit,
-        'elapsedMs': watch.elapsedMilliseconds,
-      });
-      expect(exit, -9);
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
-    });
-
-    test('a host call that never completes is bounded by the deadline; interaction events pause it', () async {
-      const deadline = Duration(milliseconds: 300);
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: _loopLimits(deadline),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
-      );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      expect(
-        (await h.reply(h.search('host')).timeout(const Duration(seconds: 10)))
-            .error!['code'],
-        'timeout',
-      );
-      final String id = h.search('host');
-      ProtocolFrame? early;
-      final Future<ProtocolFrame> reply = h.reply(id);
-      unawaited(reply.then((ProtocolFrame f) => early = f));
-      h.event(
-        WorkerInteractionStarted.op,
-        WorkerInteractionStarted(of: id, timeout: deadline * 10).toJson(),
-      );
-      await Future<void>.delayed(deadline * 4);
-      expect(early, isNull);
-      h.event(
-        WorkerInteractionEnded.op,
-        WorkerInteractionEnded(of: id, paused: deadline * 4).toJson(),
-      );
-      expect(
-        (await reply.timeout(const Duration(seconds: 10))).error!['code'],
-        'timeout',
-      );
-      expect(await h.shutdown(), 0);
-      _receipt('host-call-deadline-and-pause', <String, Object?>{'ok': true});
-    });
   });
 
   group('U12 app-process BrowserPort', () {
-    setUpAll(() async => _server = await _Server.start());
+    setUpAll(() async => _server = await MobileBrowserTestServer.start());
     tearDownAll(() => _server.close());
 
     group('contract', () {
@@ -905,85 +480,13 @@ void registerU12Cases() {
           ua: paperbackDefaultUserAgent,
         );
         final AndroidWebViewBrowserSession b = await _open(port, 'b');
-        expect(
-          await a.loadUrl(_server.url('/page')),
-          isA<BrowserCompleted<BrowserPage>>(),
+        final Map<String, Object?> data = await verifyMobileBrowserConsistency(
+          server: _server,
+          a: a,
+          b: b,
+          updatedUserAgent: 'U12-UA/1.0',
         );
-        expect(
-          jsonDecode((await a.evaluate('navigator.userAgent')).valueOrNull!),
-          paperbackDefaultUserAgent,
-        );
-        expect(
-          _server.lastHeaders['/page']!['user-agent'],
-          paperbackDefaultUserAgent,
-        );
-        await a.setUserAgent('U12-UA/1.0');
-        expect(
-          await a.loadUrl(_server.url('/page')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        expect(_server.lastHeaders['/page']!['user-agent'], 'U12-UA/1.0');
-        final navLanguage = jsonDecode(
-          (await a.evaluate('navigator.language')).valueOrNull!,
-        ) as String;
-        final String acceptLanguage =
-            _server.lastHeaders['/page']!['accept-language'] ?? '';
-        expect(
-          acceptLanguage.toLowerCase(),
-          startsWith(navLanguage.toLowerCase().split('-').first),
-        );
-        expect(
-          await a.loadUrl(_server.url('/set-cookie')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        await a.setCookie(
-          _server.url('/'),
-          const BrowserCookie(name: 'port', value: 'set-by-port'),
-        );
-        final names = <String>[
-          for (final BrowserCookie c in (await a.getCookies(
-            _server.url('/page'),
-          )).valueOrNull!)
-            c.name,
-        ];
-        expect(names, containsAll(<String>['srv', 'port']));
-        final seen = jsonDecode(
-          (await a.evaluate(
-            'fetch("/echo-cookie").then(function (r) { return r.text(); })',
-          )).valueOrNull!,
-        ) as String;
-        expect(
-          seen,
-          allOf(contains('srv=from-server'), contains('port=set-by-port')),
-        );
-        expect((await b.getCookies(_server.url('/page'))).valueOrNull, isEmpty);
-        final b64 = jsonDecode(
-          (await a.evaluate(
-            'fetch("/bytes").then(function (r) { return r.arrayBuffer(); }).then(function (buf) {'
-            ' var s = ""; new Uint8Array(buf).forEach(function (x) { s += String.fromCharCode(x); }); return btoa(s); })',
-          )).valueOrNull!,
-        ) as String;
-        expect(base64.decode(b64), List<int>.generate(256, (int i) => i));
-        expect(
-          await a.loadUrl(_server.url('/utf8')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        expect(
-          jsonDecode((await a.evaluate('document.title')).valueOrNull!),
-          'Onimai — お兄ちゃんはおしまい！',
-        );
-        final utf = <String>[];
-        await a.setMessageHandler('bridge', utf.add);
-        await a.evaluate(
-          BrowserMessageChannel.postScript('bridge', 'ÄÖÜ 漢字 🙂'),
-        );
-        await _waitUntil(() => utf.isNotEmpty, 'the UTF-8 message');
-        expect(utf.single, 'ÄÖÜ 漢字 🙂');
-        _receipt('consistency', <String, Object?>{
-          'navigatorLanguage': navLanguage,
-          'acceptLanguage': acceptLanguage,
-          'cookieNames': names,
-        });
+        _receipt('consistency', data);
         await a.close();
         await b.close();
       } finally {

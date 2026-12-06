@@ -3,9 +3,9 @@
 //     dart run tool/embed_js_assets.dart          (from packages/paperback_plugin_loader)
 //
 // The worker ships as an AOT executable that cannot read package files, so
-// the host JavaScript is compiled in as string constants. Each constant's
-// SHA-256 is recorded beside it so a test can prove the embedded text is the
-// committed asset.
+// the host JavaScript is compiled in as gzip+base64 blobs (decoded lazily on
+// first access). Each asset's uncompressed SHA-256 is recorded beside it so a
+// test can prove the embedded text equals the committed asset.
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,14 +26,21 @@ void main() {
     ..writeln()
     ..writeln('/// Host JavaScript embedded for the AOT worker (see `assets/`).')
     ..writeln('library;')
+    ..writeln()
+    ..writeln("import 'dart:convert';")
+    ..writeln("import 'dart:io';")
+    ..writeln()
+    ..writeln('String _decode(String b64) => utf8.decode(gzip.decode(base64Decode(b64)));')
     ..writeln();
   final digests = <String, String>{};
   for (final MapEntry<String, String> e in _assets.entries) {
     final String text = File('assets/${e.key}').readAsStringSync().replaceAll('\r\n', '\n');
-    digests[e.key] = sha256.convert(utf8.encode(text)).toString();
+    final List<int> bytes = utf8.encode(text);
+    digests[e.key] = sha256.convert(bytes).toString();
+    final String b64 = base64Encode(gzip.encode(bytes));
     out
       ..writeln('/// `assets/${e.key}`')
-      ..writeln('const String ${e.value} = ${_literal(text)};')
+      ..writeln("late final String ${e.value} = _decode('$b64');")
       ..writeln();
   }
   out.writeln('/// SHA-256 of each embedded asset (LF line endings).');
@@ -42,21 +49,4 @@ void main() {
   out.writeln('};');
   File('lib/src/host/js_assets.g.dart').writeAsStringSync(out.toString());
   stdout.writeln('Wrote lib/src/host/js_assets.g.dart (${digests.length} assets)');
-}
-
-/// A Dart expression for [text]: raw triple-quoted chunks, with any `'''`
-/// in the text emitted as a separate ordinary literal.
-String _literal(String text) {
-  final pieces = <String>[];
-  for (final String part in text.split("'''")) {
-    // A raw triple-quoted string cannot end in a quote; move trailing quotes
-    // (at most two, since the text was split on three) into their own literal.
-    final String body = part.replaceFirst(RegExp(r"'+$"), '');
-    final String quotes = part.substring(body.length);
-    pieces.add("r'''$body'''");
-    if (quotes.isNotEmpty) pieces.add('"$quotes"');
-    pieces.add("\"'''\"");
-  }
-  pieces.removeLast();
-  return pieces.join(' ');
 }

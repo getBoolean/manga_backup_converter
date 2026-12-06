@@ -33,7 +33,9 @@ void main(List<String> args) async {
         : 'x86_64-apple-ios${code.iOS.targetVersion}-simulator';
 
     final Uri pkg = input.packageRoot;
-    final Uri runtimeArchive = pkg.resolve('../../tools/tachi-source-runner/ios/build/out/$sdk/lib/libsourcejvm.a');
+    final Uri runtimeOut = pkg.resolve('../../tools/tachi-source-runner/ios/build/out/$sdk/');
+    final Uri runtimeArchive = runtimeOut.resolve('lib/libsourcejvm.a');
+    final Uri runtimeInclude = runtimeOut.resolve('include/');
     final bool hasJvm = arch == 'arm64' && File.fromUri(runtimeArchive).existsSync();
 
     final List<Uri> sources = [
@@ -56,7 +58,7 @@ void main(List<String> args) async {
       '-O2',
       '-fobjc-arc',
       '-fvisibility=hidden',
-      '-I${pkg.resolve('src/include/').toFilePath()}',
+      if (hasJvm) '-I${runtimeInclude.toFilePath()}',
       '-I${pkg.resolve('src/').toFilePath()}',
       '-DSRT_HAS_JVM=${hasJvm ? 1 : 0}',
       for (final Uri s in sources) s.toFilePath(),

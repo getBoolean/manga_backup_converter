@@ -62,13 +62,6 @@ val capture: SourceSet by sourceSets.creating {
     runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
 }
 
-// Benchmark harness (KTD25). Runs the worker against replayed captures.
-val benchmark: SourceSet by sourceSets.creating {
-    kotlin.srcDir("benchmark/src")
-    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
-    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
-}
-
 dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlin.reflect)
@@ -170,20 +163,6 @@ tasks.register<JavaExec>("capture") {
     mainClass = "mangabackup.tachi.capture.CaptureToolKt"
     workingDir = repoRoot
     args = (project.findProperty("captureArgs") as String?)?.split(' ')?.filter { it.isNotBlank() } ?: emptyList()
-}
-
-tasks.register<JavaExec>("benchmark") {
-    group = "verification"
-    description = "Runs the KTD25 worker benchmark against replayed captures and writes results."
-    classpath = benchmark.runtimeClasspath
-    mainClass = "mangabackup.tachi.benchmark.BenchmarkKt"
-    workingDir = repoRoot
-    dependsOn(fixtureJarTasks, tasks.named("installDist"))
-    systemProperty("tachi.fixtureJars", fixtureJarsDir.get().asFile.absolutePath)
-    systemProperty("tachi.workerClasspath", sourceSets.main.get().runtimeClasspath.asPath)
-    // Start-up is measured on the installed distribution, launched the way the supervisor launches it.
-    systemProperty("tachi.installDir", layout.buildDirectory.dir("install/tachi-source-runner").get().asFile.absolutePath)
-    args = (project.findProperty("benchmarkArgs") as String?)?.split(' ')?.filter { it.isNotBlank() } ?: emptyList()
 }
 
 // Resolves every configuration so `--write-locks` covers the whole graph.

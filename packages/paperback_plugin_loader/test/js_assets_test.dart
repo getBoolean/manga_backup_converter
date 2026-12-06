@@ -32,11 +32,11 @@ void main() {
   });
 
   test('the pinned host library is the recorded esbuild output of cheerio 1.0.0-rc.12', () {
-    final lock = jsonDecode(
-      File('${repoRootDir().path}/packages/paperback_plugin_loader/tool/host_lib/package-lock.json').readAsStringSync(),
+    final pkg = jsonDecode(
+      File('${repoRootDir().path}/packages/paperback_plugin_loader/tool/host_lib/package.json').readAsStringSync(),
     ) as Map<String, Object?>;
-    final packages = lock['packages']! as Map<String, Object?>;
-    check((packages['node_modules/cheerio']! as Map<String, Object?>)['version']).equals('1.0.0-rc.12');
+    final deps = pkg['dependencies']! as Map<String, Object?>;
+    check(deps['cheerio']).equals('1.0.0-rc.12');
     check(hostLibJs).contains('__pbLib');
   });
 }

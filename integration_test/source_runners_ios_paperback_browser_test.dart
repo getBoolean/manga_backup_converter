@@ -5,7 +5,7 @@
 // Run on an iOS Simulator (evidence is labelled "simulator"):
 //
 //   flutter test integration_test/source_runners_ios_paperback_browser_test.dart \
-//     -d <udid> --dart-define=SRT_REPO_ROOT=$PWD [--dart-define=SRT_BENCH=true]
+//     -d <udid> --dart-define=SRT_REPO_ROOT=$PWD
 //
 // The Paperback cases replay the committed captures under
 // fixtures/source_captures/paperback/, read from SRT_REPO_ROOT on the host
@@ -16,26 +16,23 @@
 // WKWebView session in these tests runs with a content rule list that blocks
 // all network loads except the loopback server the test itself starts.
 // ignore_for_file: do_not_use_environment, avoid_print
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:quickjs/quickjs.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 
-import '../packages/paperback_plugin_loader/benchmark/bundle_benchmark.dart';
 import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
 import '../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
+import 'support/mobile_browser_server.dart';
+import 'support/paperback_device_cases.dart';
 
 const String _repoRoot = String.fromEnvironment('SRT_REPO_ROOT');
-const bool _bench = bool.fromEnvironment('SRT_BENCH');
 const bool _manual = bool.fromEnvironment('SRT_MANUAL');
 
 final Map<String, Object?> _report = <String, Object?>{
@@ -63,158 +60,9 @@ const SupervisorLimits _supervisorLimits = SupervisorLimits(
 
 PaperbackRuntimeLimits _limits({
   Duration deadline = const Duration(minutes: 15),
-}) => PaperbackRuntimeLimits(
-  memoryLimitBytes: 64 * 1024 * 1024,
-  maxStackBytes: 256 * 1024,
-  operationDeadline: deadline,
-  jobSlice: const Duration(milliseconds: 5),
-);
+}) => paperbackLoopLimits(deadline);
 
-// --- loopback server for the browser cases ----------------------------------------
-
-/// Pages the browser cases load: one origin on port A, a second origin on
-/// port B (cross-origin frames). Nothing leaves the device.
-final class _Server {
-  _Server._(this._a, this._b) {
-    for (final s in <HttpServer>[_a, _b]) {
-      // dart:io sends X-Frame-Options: SAMEORIGIN by default, which would
-      // keep the cross-origin frame from loading at all.
-      s.defaultResponseHeaders.clear();
-      s.listen(_serve);
-    }
-  }
-
-  static Future<_Server> start() async => _Server._(
-    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-  );
-
-  final HttpServer _a;
-  final HttpServer _b;
-  final List<Completer<void>> _held = <Completer<void>>[];
-
-  /// Request headers of the last request per path (lower-case names).
-  final Map<String, Map<String, String>> lastHeaders =
-      <String, Map<String, String>>{};
-
-  Uri url(String path) => Uri.parse('http://127.0.0.1:${_a.port}$path');
-
-  Uri otherOrigin(String path) => Uri.parse('http://127.0.0.1:${_b.port}$path');
-
-  /// A port nothing listens on.
-  Future<Uri> closedPortUrl() async {
-    final HttpServer s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final int port = s.port;
-    await s.close(force: true);
-    return Uri.parse('http://127.0.0.1:$port/gone');
-  }
-
-  bool _released = false;
-
-  /// Answers every held request, and every later one until [hold].
-  void release() {
-    _released = true;
-    for (final Completer<void> c in _held) {
-      if (!c.isCompleted) c.complete();
-    }
-    _held.clear();
-  }
-
-  /// Holds `/held` requests again.
-  void hold() => _released = false;
-
-  static const String _frameScript = '''
-<script>
-window.addEventListener('message', function (e) {
-  var d = e.data;
-  if (!d || typeof d.name !== 'string') return;
-  try { window[d.name].postMessage(d.msg); } catch (x) {}
-  parent.postMessage('posted', '*');
-});
-</script>''';
-
-  Future<void> _serve(HttpRequest request) async {
-    final HttpResponse r = request.response;
-    final String path = request.uri.path;
-    final headers = <String, String>{};
-    request.headers.forEach(
-      (String name, List<String> values) =>
-          headers[name.toLowerCase()] = values.join(', '),
-    );
-    lastHeaders[path] = headers;
-    final String body = await utf8.decoder.bind(request).join();
-    void html(String text, {int status = 200}) {
-      r.statusCode = status;
-      r.headers.contentType = ContentType.html;
-      r.write(text);
-    }
-
-    switch (path) {
-      case '/page':
-        html(
-          '<html><head><title>contract</title></head><body>contract</body></html>',
-        );
-      case '/to-file':
-        r.statusCode = 302;
-        r.headers.set('location', 'file:///etc/passwd');
-      case '/framed':
-        html(
-          '<html><head><title>framed</title><script>${_WkHarness.crossOriginHelper}</script></head><body>'
-          '<iframe src="${otherOrigin('/frame')}"></iframe></body></html>',
-        );
-      case '/same-framed':
-        html(
-          '<html><head><title>framed</title></head><body><iframe src="/frame"></iframe></body></html>',
-        );
-      case '/frame':
-        html(
-          '<html><head><title>frame</title>$_frameScript</head><body>frame</body></html>',
-        );
-      case '/echo':
-        r.headers.set('access-control-allow-origin', '*');
-        r.headers.contentType = ContentType.text;
-        r.write('${request.method} $body');
-      case '/held':
-        if (!_released) {
-          final c = Completer<void>();
-          _held.add(c);
-          await c.future;
-        }
-        r.headers.contentType = ContentType.text;
-        r.write('released');
-      case '/set-cookie':
-        r.headers.set('set-cookie', 'srv=from-server; Path=/');
-        html(
-          '<html><head><title>cookie</title></head><body>cookie</body></html>',
-        );
-      case '/echo-cookie':
-        r.headers.contentType = ContentType.text;
-        r.write(request.headers.value('cookie') ?? '');
-      case '/bytes':
-        r.headers.contentType = ContentType.binary;
-        r.headers.set('access-control-allow-origin', '*');
-        r.add(List<int>.generate(256, (int i) => i));
-      case '/utf8':
-        r.headers.contentType = ContentType('text', 'html', charset: 'utf-8');
-        r.write(
-          '<html><head><title>Onimai — お兄ちゃんはおしまい！</title></head><body>ÄÖÜ 漢字 🙂</body></html>',
-        );
-      case '/missing':
-        html('<html><head><title>missing</title></head></html>', status: 404);
-      default:
-        html('<html></html>', status: 404);
-    }
-    await r.close();
-  }
-
-  Future<void> close() async {
-    release();
-    await _a.close(force: true);
-    await _b.close(force: true);
-  }
-}
-
-late _Server _server;
+late MobileBrowserTestServer _server;
 
 /// The hosts the offline content rule list lets through: only this test's
 /// loopback server.
@@ -296,27 +144,6 @@ final class _WkHarness implements InteractiveBrowserPortHarness {
   String crossOriginFramePostScript(String name, String message) => '''
 crossOriginFramePost(${jsonEncode(name)}, ${jsonEncode(message)})''';
 
-  /// Defines `crossOriginFramePost` in the page: asks the child frame to
-  /// post until it acknowledges (it may still be starting), and settles
-  /// `true` once it has made the call, or `false` after 5 s.
-  static const String crossOriginHelper = '''
-window.crossOriginFramePost = function (name, msg) {
-  return new Promise(function (resolve) {
-    var done = false;
-    window.addEventListener('message', function h(e) {
-      if (e.data === 'posted' && !done) { done = true; window.removeEventListener('message', h); resolve(true); }
-    });
-    var tries = 0;
-    (function send() {
-      if (done) return;
-      if (tries++ > 50) { done = true; resolve(false); return; }
-      var f = document.querySelector('iframe');
-      if (f && f.contentWindow) f.contentWindow.postMessage({name: name, msg: msg}, '*');
-      setTimeout(send, 100);
-    })();
-  });
-};''';
-
   @override
   Uri get sameOriginFramePageUrl => _server.url('/same-framed');
 
@@ -328,12 +155,7 @@ window.crossOriginFramePost = function (name, msg) {
 }
 
 SourceIdentity _source(String id, {String ecosystem = 'paperback'}) =>
-    SourceIdentity(
-      ecosystem: ecosystem,
-      packageId: 'u10.$id',
-      sourceId: id,
-      artifact: const ArtifactBinding(sha256: '00', kind: 'test', version: '1'),
-    );
+    mobileBrowserSource('u10', id, ecosystem: ecosystem);
 
 Future<WKWebViewBrowserSession> _open(
   WKWebViewBrowserPort port,
@@ -356,20 +178,19 @@ Future<void> _waitUntil(
   bool Function() condition,
   String what, {
   Duration bound = const Duration(seconds: 10),
-}) async {
-  final DateTime deadline = DateTime.now().add(bound);
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) fail('Timed out waiting for $what');
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-}
+}) => waitUntil(
+  condition,
+  what,
+  bound: bound,
+  poll: const Duration(milliseconds: 10),
+);
 
 void main() {
   final IntegrationTestWidgetsFlutterBinding binding =
       IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    _server = await _Server.start();
+    _server = await MobileBrowserTestServer.start();
     _record('platformThread', ui.isRunningOnPlatformThread);
     _record(
       'wkwebviewUnavailableReason',
@@ -386,29 +207,7 @@ void main() {
 
   group('QuickJS on iOS', () {
     test('the vendored QuickJS-ng library loads and evaluates on the root and a worker isolate', () async {
-      final runtime = JsRuntime();
-      final sum =
-          (runtime.newContext().toDart(runtime.newContext().eval('6 * 7')) ?? 0)
-              as int;
-      runtime.dispose();
-      expect(sum, 42);
-      final Map<String, Object?> worker = await Isolate.run(() {
-        final r = JsRuntime();
-        final JsContext c = r.newContext();
-        final Object? v = c.toDart(c.eval('[1,2,3].map(x => x * 2).join(",")'));
-        r.dispose();
-        return <String, Object?>{
-          'value': v,
-          'threadStack': QuickJs.threadStackAvailable(),
-        };
-      });
-      expect(worker['value'], '2,4,6');
-      _record('quickjsSmoke', <String, Object?>{
-        'rootThreadStack': QuickJs.threadStackAvailable(),
-        'workerThreadStack': worker['threadStack'],
-        'physicalMemory': QuickJs.physicalMemory(),
-        'processors': Platform.numberOfProcessors,
-      });
+      _record('quickjsSmoke', await verifyQuickJsRootAndWorker());
     });
 
     test(
@@ -427,20 +226,6 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 5)),
     );
-
-    test(
-      'KTD25 benchmark: real bundles on this device (provisional, simulator)',
-      () async {
-        const fixtures = '$_repoRoot/fixtures/source_captures/paperback';
-        final Map<String, Object?> report = await Isolate.run(
-          () => runBundleBenchmark(fixtures, runs: 3),
-          debugName: 'paperback-benchmark',
-        );
-        _record('benchmark', report);
-      },
-      skip: _bench ? false : 'Benchmark runs only with --dart-define=SRT_BENCH=true (takes several minutes)',
-      timeout: const Timeout(Duration(minutes: 60)),
-    );
   });
 
   group('Paperback in an in-app worker isolate (AE4, AE7)', () {
@@ -453,67 +238,11 @@ void main() {
       Directory.current = _repoRoot;
     });
 
-    test(
-      'WeebCentral: 0.9 and 0.8 bundles search, fetch details and chapters',
-      () async {
-        final InAppSiteRun run = await runSiteInIsolate(
-          'weebcentral',
-          limits: _limits(),
-          supervisorLimits: _supervisorLimits,
-        );
-        _record('weebcentral', <Object?>[
-          for (final BundleRun r in run.runs) r.toJson(),
-        ]);
-        expect(run.misses, isEmpty);
-        expect(
-          run.runs.map((BundleRun r) => r.family).toList(),
-          <PaperbackApiFamily>[
-            PaperbackApiFamily.v09,
-            PaperbackApiFamily.v08,
-          ],
-        );
-        for (final BundleRun r in run.runs) {
-          final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
-          expect(page.hits.first.ref.mangaId, isNotEmpty);
-          expect(page.hits.first.title, isNotEmpty);
-          final MangaSnapshot s =
-              (r.details! as SourceSuccess<MangaSnapshot>).value;
-          expect(s.ref.mangaId, page.hits.first.ref.mangaId);
-          expect(s.chapters, isNotEmpty);
-          expect(s.chapters.first.chapterId, isNotEmpty);
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 10)),
-    );
-
-    test(
-      'MangaDex: 0.9 and 0.8 (community 3.0.6) complete the JSON chapter feed',
-      () async {
-        final InAppSiteRun run = await runSiteInIsolate(
-          'mangadex',
-          limits: _limits(),
-          supervisorLimits: _supervisorLimits,
-        );
-        _record('mangadex', <Object?>[
-          for (final BundleRun r in run.runs) r.toJson(),
-        ]);
-        expect(run.misses, isEmpty);
-        final BundleRun inkdex = run.runs.firstWhere(
-          (BundleRun r) => r.family == PaperbackApiFamily.v09,
-        );
-        final MangaSnapshot s =
-            (inkdex.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(s.metadata.title, isNotEmpty);
-        expect(s.chapters, isNotEmpty);
-        final BundleRun community = run.runs.firstWhere(
-          (BundleRun r) => r.family == PaperbackApiFamily.v08,
-        );
-        final MangaSnapshot c =
-            (community.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(c.ref.mangaId, community.detailsRef!.mangaId);
-        expect(c.chapters, isNotEmpty);
-      },
-      timeout: const Timeout(Duration(minutes: 10)),
+    registerPaperbackIsolateCoreCases(
+      siteLimits: _limits,
+      deadlineHeadroom: () => null,
+      supervisorLimits: _supervisorLimits,
+      record: _record,
     );
 
     test('AE11: MangaFire 0.9 executeInWebView runs on WKWebView (offline replay; outcome recorded)', () async {
@@ -552,132 +281,6 @@ void main() {
         await port.dispose();
       }
     }, timeout: const Timeout(Duration(minutes: 10)));
-
-    for (final mode in <String>['sync', 'jobs']) {
-      test(
-        'a $mode JS loop ends at the native deadline while the worker isolate is blocked',
-        () async {
-          final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-            PaperbackIsolateWorkerConfig(
-              limits: _limits(deadline: const Duration(milliseconds: 400)),
-              clientFactory: () => LoggingReplayClient(const <String>[]),
-              adapterFactory: (_, _, _) => const LoopingAdapter(),
-            ),
-          );
-          await h.handshake();
-          expect((await h.loadLoopPackage()).error, isNull);
-          final watch = Stopwatch()..start();
-          final String id = h.search(mode);
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          h.cancel(id);
-          final ProtocolFrame reply = await h
-              .reply(id)
-              .timeout(const Duration(seconds: 10));
-          watch.stop();
-          final code = reply.error!['code']! as String;
-          _record('loop-$mode', <String, Object?>{
-            'code': code,
-            'elapsedMs': watch.elapsedMilliseconds,
-          });
-          if (mode == 'sync') expect(code, 'timeout');
-          expect(<String>{'timeout', 'cancelled'}, contains(code));
-          final ProtocolFrame next = await h
-              .reply(h.search('again'))
-              .timeout(const Duration(seconds: 10));
-          expect(next.ok!['warnings'], <String>['ok:again']);
-          expect(await h.shutdown(), 0);
-        },
-      );
-    }
-
-    test('kill stops a JS loop from the root isolate through the adopted interrupt token', () async {
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: _limits(deadline: const Duration(minutes: 5)),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
-      );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      h.search('sync');
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      final watch = Stopwatch()..start();
-      expect(h.process.kill(), isTrue);
-      final int exit = await h.process.exitCode.timeout(
-        const Duration(seconds: 10),
-      );
-      watch.stop();
-      _record('kill', <String, Object?>{
-        'exit': exit,
-        'elapsedMs': watch.elapsedMilliseconds,
-      });
-      expect(exit, -9);
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
-    });
-
-    test(
-      'a host call that never completes is bounded by the deadline',
-      () async {
-        final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-          PaperbackIsolateWorkerConfig(
-            limits: _limits(deadline: const Duration(milliseconds: 300)),
-            clientFactory: () => LoggingReplayClient(const <String>[]),
-            adapterFactory: (_, _, _) => const LoopingAdapter(),
-          ),
-        );
-        await h.handshake();
-        expect((await h.loadLoopPackage()).error, isNull);
-        final ProtocolFrame reply = await h
-            .reply(h.search('host'))
-            .timeout(const Duration(seconds: 10));
-        expect(reply.error!['code'], 'timeout');
-        expect(await h.shutdown(), 0);
-      },
-    );
-
-    test(
-      'protocol 1.3: interaction events pause the engine deadline in the '
-      'worker isolate',
-      () async {
-        const deadline = Duration(milliseconds: 300);
-        final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-          PaperbackIsolateWorkerConfig(
-            limits: _limits(deadline: deadline),
-            clientFactory: () => LoggingReplayClient(const <String>[]),
-            adapterFactory: (_, _, _) => const LoopingAdapter(),
-          ),
-        );
-        await h.handshake();
-        expect((await h.loadLoopPackage()).error, isNull);
-        final String id = h.search('host');
-        ProtocolFrame? early;
-        final Future<ProtocolFrame> reply = h.reply(id);
-        unawaited(reply.then((ProtocolFrame f) => early = f));
-        h.event(
-          WorkerInteractionStarted.op,
-          WorkerInteractionStarted(of: id, timeout: deadline * 10).toJson(),
-        );
-        await Future<void>.delayed(deadline * 4);
-        // Well past the deadline and still running: the deadline is paused.
-        expect(early, isNull);
-        h.event(
-          WorkerInteractionEnded.op,
-          WorkerInteractionEnded(of: id, paused: deadline * 4).toJson(),
-        );
-        final watch = Stopwatch()..start();
-        final ProtocolFrame done = await reply.timeout(
-          const Duration(seconds: 10),
-        );
-        expect(done.error!['code'], 'timeout');
-        _record('deadline-pause', <String, Object?>{
-          'deadlineMs': deadline.inMilliseconds,
-          'pausedMs': (deadline * 4).inMilliseconds,
-          'resumedToTimeoutMs': watch.elapsedMilliseconds,
-        });
-        expect(await h.shutdown(), 0);
-      },
-    );
   });
 
   group('WKWebView BrowserPort', () {
@@ -974,103 +577,15 @@ void main() {
           ua: paperbackDefaultUserAgent,
         );
         final WKWebViewBrowserSession b = await _open(port, 'b');
-        // User agent: what the page sees and what the server receives.
-        expect(
-          await a.loadUrl(_server.url('/page')),
-          isA<BrowserCompleted<BrowserPage>>(),
+        final Map<String, Object?> data = await verifyMobileBrowserConsistency(
+          server: _server,
+          a: a,
+          b: b,
+          updatedUserAgent: 'U10-UA/1.0',
+          checkInitialUserAgent: a.debugUserAgent,
+          checkLoadDataUtf8: true,
         );
-        expect(await a.debugUserAgent(), paperbackDefaultUserAgent);
-        expect(
-          _server.lastHeaders['/page']!['user-agent'],
-          paperbackDefaultUserAgent,
-        );
-        await a.setUserAgent('U10-UA/1.0');
-        expect(
-          await a.loadUrl(_server.url('/page')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        expect(_server.lastHeaders['/page']!['user-agent'], 'U10-UA/1.0');
-        // Language: navigator and Accept-Language agree.
-        final navLanguage = jsonDecode(
-          (await a.evaluate('navigator.language')).valueOrNull!,
-        ) as String;
-        final String acceptLanguage =
-            _server.lastHeaders['/page']!['accept-language'] ?? '';
-        expect(
-          acceptLanguage.toLowerCase(),
-          startsWith(navLanguage.toLowerCase().split('-').first),
-        );
-        // Cookies: server-set and port-set cookies flow both ways, per source.
-        expect(
-          await a.loadUrl(_server.url('/set-cookie')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        await a.setCookie(
-          _server.url('/'),
-          const BrowserCookie(name: 'port', value: 'set-by-port'),
-        );
-        final names = <String>[
-          for (final BrowserCookie c in (await a.getCookies(
-            _server.url('/page'),
-          )).valueOrNull!)
-            c.name,
-        ];
-        expect(names, containsAll(<String>['srv', 'port']));
-        final seen = jsonDecode(
-          (await a.evaluate(
-            'fetch("/echo-cookie").then(function (r) { return r.text(); })',
-          )).valueOrNull!,
-        ) as String;
-        expect(
-          seen,
-          allOf(contains('srv=from-server'), contains('port=set-by-port')),
-        );
-        expect((await b.getCookies(_server.url('/page'))).valueOrNull, isEmpty);
-        // Binary: a page fetch of all 256 byte values arrives intact.
-        final b64 = jsonDecode(
-          (await a.evaluate(
-            'fetch("/bytes").then(function (r) { return r.arrayBuffer(); }).then(function (buf) {'
-            ' var s = ""; new Uint8Array(buf).forEach(function (x) { s += String.fromCharCode(x); }); return btoa(s); })',
-          )).valueOrNull!,
-        ) as String;
-        expect(base64.decode(b64), List<int>.generate(256, (int i) => i));
-        // UTF-8: page text, evaluate results and channel messages.
-        expect(
-          await a.loadUrl(_server.url('/utf8')),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        expect(
-          jsonDecode((await a.evaluate('document.title')).valueOrNull!),
-          'Onimai — お兄ちゃんはおしまい！',
-        );
-        expect(
-          jsonDecode(
-            (await a.evaluate('document.body.textContent')).valueOrNull!,
-          ),
-          'ÄÖÜ 漢字 🙂',
-        );
-        final utf = <String>[];
-        await a.setMessageHandler('bridge', utf.add);
-        await a.evaluate(
-          BrowserMessageChannel.postScript('bridge', 'ÄÖÜ 漢字 🙂'),
-        );
-        await _waitUntil(() => utf.isNotEmpty, 'the UTF-8 message');
-        expect(utf.single, 'ÄÖÜ 漢字 🙂');
-        await a.loadData(
-          '<html><body>データ ✓</body></html>',
-          baseUrl: Uri.parse('https://example.org/'),
-        );
-        expect(
-          jsonDecode(
-            (await a.evaluate('document.body.textContent')).valueOrNull!,
-          ),
-          'データ ✓',
-        );
-        _record('consistency', <String, Object?>{
-          'navigatorLanguage': navLanguage,
-          'acceptLanguage': acceptLanguage,
-          'cookieNames': names,
-        });
+        _record('consistency', data);
         await a.close();
         await b.close();
       } finally {

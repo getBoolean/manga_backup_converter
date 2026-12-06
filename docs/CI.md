@@ -21,7 +21,7 @@ inside a package fails with "Flutter SDK required".
 
 | Former check | Host | Local commands |
 |---|---|---|
-| Analyze | any | `melos run verify_format`; `dart analyze --fatal-infos` (root; covers every workspace package — `melos run analyze` is the per-package `lib/` variant); `dart run tool/generate_android_aidoku_fixtures.dart --check`; jsoup JNI drift: `melos run jnigen`, then `git status --porcelain -- packages/jsoup_jni/lib/src/bindings` must print nothing |
+| Analyze | any | `melos run verify_format`; `dart analyze --fatal-infos` (root; covers every workspace package — `melos run analyze` is the per-package `lib/` variant); jsoup JNI drift: `melos run jnigen`, then `git status --porcelain -- packages/jsoup_jni/lib/src/bindings` must print nothing |
 | Test (windows-latest) | Windows | `flutter test test --no-pub` and `flutter test packages/<pkg>/test --no-pub` for every package with a `test/` directory (`desktop_webview` with `--concurrency 1`; `wasmer_runner` from inside its package — `cd packages/wasmer_runner && flutter test` — because the root does not depend on it and its native asset is not found from the root); not from the root: `jsoup_jni` (its `dart_test.yaml` skips the `jni` tag, which a root run bypasses; the JNI backend is optional and CI never ran it — when needed, `melos run jni_setup`, then `dart test -t jni --run-skipped <file>` one file per run from `packages/jsoup_jni`), `swiftsoup` (macOS/iOS only) and `web_wasm_runner` (browser-only, covered by Test (Web)) — elsewhere both exit 79 "No tests ran"; first `cd tools/tachi-source-runner && ./gradlew --offline test installDist fixtureJar_prefs fixtureJar_cloudflare` so the Tachi loader and e2e tests run instead of skipping |
 | Test (ubuntu-latest) | Linux | the same suites; CI also ran the Gradle `test` task here. Coverage (`melos run test`) is optional — Codecov uploads stopped with CI |
 | Test (macos-14) | macOS arm64 | the same suites (CI used `melos run flutter_test && melos run dart_test_no_coverage`), plus `flutter test packages/swiftsoup/test --no-pub` from the root (macOS only: the root depends on `swiftsoup`, so its build hook's CodeAsset is built and `swiftsoup_init()` loads it; elsewhere the file is `@TestOn('mac-os')` and nothing runs) |
@@ -29,8 +29,8 @@ inside a package fails with "Flutter SDK required".
 | Build CLI for Windows x64 | Windows | `dart run scripts/package_cli.dart` (set `TACHI_JAVA_HOME`); `dart run scripts/smoke_packaged_cli.dart --receipt build/package-smoke-windows.json`; `dart run tool/check_evidence_receipts.dart build/package-smoke-windows.json`; `dart run tool/check_evidence_receipts.dart`; installer (release only): Inno Setup `ISCC /DBundleDir=<repo>\build\package\windows-x64 /DAppVersion=<version> packages/mangabackupconverter_cli/installer/windows_setup.iss` |
 | Build CLI for Linux x64 | Linux | `cd packages/mangabackupconverter_cli && dart build cli`; `dart run scripts/package_cli.dart`; `xvfb-run -a dart run scripts/smoke_packaged_cli.dart --receipt build/package-smoke-linux-x64.json` (CI gated packaging and smoke only on tags); the smoke's scrubbed-PATH check fails on a host with a distro `java` in `/usr/bin` (the scrubbed PATH keeps the OS directories) — use a host without one, or record it |
 | Build CLI for macOS arm64 | macOS | `cd packages/mangabackupconverter_cli && dart build cli`; `dart run scripts/package_cli.dart`; `dart run scripts/smoke_packaged_cli.dart --receipt build/package-smoke-macos-arm64.json` (gating only on tags) |
-| Build Flutter for Android | Windows or macOS | `flutter build apk --debug`; `dart run scripts/generate_notices.dart android` (needs the `android/gradlew` the debug build creates; notices JSON is git-ignored and generated at release time); `flutter build apk --release`; `melos run jnigen:android`, then `git status --porcelain -- packages/source_runtime_android/lib/src/bindings` must print nothing; `python -I scripts/android_package_check.py build/app/outputs/flutter-apk/app-release.apk build/android-package-check.json --build-dir build`; release artefact: `flutter build appbundle --release` |
-| Build Flutter for iOS (Without Signing) | macOS | `dart run scripts/generate_notices.dart ios` (git-ignored, generated at release time); `flutter build ios --release --no-codesign`; `scripts/ios_package_check.sh build/ios/iphoneos/Runner.app build/ios-package-check.json` (never in CI; required here). Revert Flutter's `ios/` migrations before committing |
+| Build Flutter for Android | Windows or macOS | `flutter build apk --debug`; `flutter build apk --release`; `melos run jnigen:android`, then `git status --porcelain -- packages/source_runtime_android/lib/src/bindings` must print nothing; `python -I scripts/android_package_check.py build/app/outputs/flutter-apk/app-release.apk build/android-package-check.json --build-dir build`; release artefact: `flutter build appbundle --release` |
+| Build Flutter for iOS (Without Signing) | macOS | `flutter build ios --release --no-codesign`; `scripts/ios_package_check.sh build/ios/iphoneos/Runner.app build/ios-package-check.json` (never in CI; required here). Revert Flutter's `ios/` migrations before committing |
 | Build Flutter for MacOS | macOS | `flutter build macos --release` (DMG for releases: `create-dmg … build/macos/Build/Products/Release/mangabackupconverter.app`) |
 | Build Flutter for Linux | Linux | `flutter build linux --release` (AppImage for releases: `appimagetool` over `build/linux/x64/release/bundle/` plus `linux/appimage/*`) |
 | Build Flutter for Windows x64 | Windows | `flutter build windows --release` (MSIX for releases: `dart run msix:create --build-windows false`) |
@@ -41,9 +41,7 @@ inside a package fails with "Flutter SDK required".
 | Gate | Command |
 |---|---|
 | Rust crates | `cargo test` in `packages/desktop_webview/helper` and in `packages/scraper/rust` (desktop hosts) |
-| Third-party notices | Generated at release time (git-ignored): `dart run scripts/generate_notices.dart android` (after an APK build) and `… ios` |
 | Evidence receipts | `dart run tool/check_evidence_receipts.dart` (plus each new smoke receipt) |
-| Benchmark results | `dart run tool/check_benchmark_results.dart` (was part of the non-gating `benchmarks` job; the benchmarks themselves are re-run by hand when the sizing rules, worker libraries or QuickJS pin change — see below) |
 | Packaging smoke | `scripts/smoke_packaged_cli.dart` on each desktop OS (above) |
 
 Hosts: Windows covers the Windows rows, Android and Web; WSL2 (Ubuntu, WSLg) covers the Linux rows — work from a
@@ -248,33 +246,12 @@ records what each job did; run the same commands locally (see *Former required c
 |---|---|---|
 | `build_cli_windows` | `dart run scripts/package_cli.dart` (the `dart build cli` bundle, the JVM worker, a JRE jlinked from the Corretto archive pinned in `tools/tachi-source-runner/runtime/jre-pins.json`, the WebView helper, licences, `runtime/runtime-manifest.json`), then `dart run scripts/smoke_packaged_cli.dart --receipt build/package-smoke-windows.json` and `tool/check_evidence_receipts.dart` on the receipt; the installer is compiled from the package | yes |
 | `build_cli_linux`, `build_cli_macos` | the plain `dart build cli` bundle (gating, as before), then the same packaging and smoke steps with `continue-on-error` (Linux installs WebKitGTK 4.1 and runs the smoke under `xvfb-run`) | packaging and smoke are non-gating until the WebView helper has been built and run on those hosts |
-| `benchmarks` | the KTD25 benchmarks per desktop OS (Ubuntu, Windows, macOS arm64): the Paperback real-bundle benchmark under JIT and AOT, and the Tachi worker benchmark in `--quick` mode; then `tool/check_benchmark_results.dart`; results are uploaded as `ktd25-benchmarks-<os>` | non-gating report (`continue-on-error`); timing is never asserted |
 
 The JDK archive is cached by the hash of `jre-pins.json` (`build/runtime-cache/`). Raising the JRE pin means editing
 that file (version and every SHA-256) and `JRE_FLOOR` in the worker together.
 
-**Comparing benchmark reports.** `tool/check_benchmark_results.dart` (in the `benchmarks` job, non-gating) checks
-that the committed results still match the committed rules and workers: the Tachi sizing rule's cited results exist
-with the cited timestamps and derive every coefficient, a result that records its worker (`worker`, written by the
-Tachi benchmark since U8b) names the current worker version and host compatibility, and the Paperback plan's
-profile constants and QuickJS engine match its cited result. It checks only the results the rules cite (not, for
-example, the macOS results), and the committed Tachi results predate the recorded worker identity, so their
-worker version is reported rather than checked. Timings themselves are still compared by hand with the uploaded
-report; re-run the full benchmark when the rule, the worker's host libraries or the QuickJS pin changes.
-
-The benchmark commands the job ran (from the repository root, Corretto 21 on the path):
-
-```bash
-mkdir -p build/benchmarks
-QJS_BENCH_OUT=build/benchmarks/paperback-bundles-jit.json flutter test packages/paperback_plugin_loader/benchmark/paperback_bundles_benchmark_test.dart
-(cd packages/paperback_plugin_loader && dart build cli -t benchmark/bundle_benchmark_main.dart -o ../../build/bench-aot \
-  && ../../build/bench-aot/bundle/bin/bundle_benchmark_main ../../fixtures/source_captures/paperback ../../build/benchmarks/paperback-bundles-aot.json)
-(cd tools/tachi-source-runner && ./gradlew --quiet benchmark -PbenchmarkArgs="--quick" > ../../build/benchmarks/tachi-worker-quick.json)
-dart run tool/check_benchmark_results.dart
-```
-
-None of these jobs contacts a source site: the benchmarks and the smoke test replay committed captures or run
-offline. The packaging step downloads only the pinned JDK archive (checked against its SHA-256).
+None of these jobs contacts a source site: the smoke test replays committed captures or runs offline. The packaging
+step downloads only the pinned JDK archive (checked against its SHA-256).
 
 ## Android release APK check (`ci.yml`, `build_android`)
 

@@ -28,11 +28,11 @@ Directory wireVectorsDir() {
 }
 
 /// Compares [content] with the committed vector file [name], or rewrites the
-/// file when `UPDATE_WIRE_VECTORS=1`. Files are pretty-printed JSON with a
+/// file when `UPDATE_WIRE_VECTORS=1`. Files are compact JSON with a
 /// trailing newline; the comparison is on parsed JSON.
 Future<void> checkWireVectors(String name, Map<String, Object?> content) async {
   final file = File('${wireVectorsDir().path}${Platform.pathSeparator}$name');
-  final encoded = '${const JsonEncoder.withIndent('  ').convert(content)}\n';
+  final encoded = '${jsonEncode(content)}\n';
   if (Platform.environment[updateWireVectorsVariable] == '1') {
     await file.parent.create(recursive: true);
     await file.writeAsString(encoded);

@@ -80,6 +80,14 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sharedBodies: DirectoryProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val aidokuCaptures: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val aidokuAix: DirectoryProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -92,6 +100,13 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
             into(outputDir)
             from(fixtures) {
                 into("source_captures/paperback")
+            }
+            from(aidokuCaptures) {
+                into("source_captures/aidoku/captures")
+            }
+            from(aidokuAix) {
+                include("multi.mangadex-v12.aix", "multi.mangafire-v8.aix", "en.weebcentral-v6.aix")
+                into("source_captures/aidoku/aix")
             }
             from(sharedBodies) {
                 into("source_captures/_shared_bodies")
@@ -106,6 +121,8 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
 val paperbackFixtureAssets = tasks.register<PaperbackFixtureAssets>("paperbackFixtureAssets") {
     fixtures.set(layout.projectDirectory.dir("../../../fixtures/source_captures/paperback"))
     sharedBodies.set(layout.projectDirectory.dir("../../../fixtures/source_captures/_shared_bodies"))
+    aidokuCaptures.set(layout.projectDirectory.dir("../../../fixtures/source_captures/aidoku"))
+    aidokuAix.set(layout.projectDirectory.dir("../../../packages/aidoku_plugin_loader/test/aidoku/fixtures"))
     outputDir.set(layout.buildDirectory.dir("generated/srtPaperbackFixtures"))
 }
 

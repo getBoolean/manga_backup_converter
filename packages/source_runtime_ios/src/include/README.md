@@ -1,7 +1,11 @@
-# JNI headers
+# JNI header subset
 
-`jni.h`, `jni_md.h` and `jvmti.h` are copied unmodified from the pinned runtime
-build (openjdk/mobile `ad8bb1b0`, configuration `ios-aarch64-zero-release`,
-`support/modules_include/java.base/`). They are licensed under GPLv2 with the
-Classpath exception, as stated in each file header. Refresh them when the
-runtime pin changes, then rerun `dart run tool/ffigen.dart`.
+`jni_invoke.h` declares only the ABI-stable JNI Invocation Interface subset
+consumed by `tool/ffigen.dart` (`JavaVM`, `JNIInvokeInterface_`,
+`JavaVMInitArgs`, `JavaVMOption`, `JNI_CreateJavaVM`, `JNI_GetCreatedJavaVMs`,
+`JNI_GetDefaultJavaVMInitArgs`).
+
+When building with the embedded Zero JVM (`SRT_HAS_JVM=1`), `hook/build.dart`
+includes the full `jni.h` and `jni_md.h` emitted by
+`tools/tachi-source-runner/ios/scripts/build_runtime.sh` under
+`tools/tachi-source-runner/ios/build/out/<sdk>/include/`.

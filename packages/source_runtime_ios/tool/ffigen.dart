@@ -2,14 +2,12 @@
 //
 //   dart run tool/ffigen.dart        (from packages/source_runtime_ios)
 //
-// 1. lib/src/runtime_bindings.g.dart: the JNI invocation interface (jni.h:
-//    JNI_CreateJavaVM, JNI_GetCreatedJavaVMs, JavaVM's invoke table) and the
-//    native dispatcher's C API (src/source_runtime_ios.h).
+// 1. lib/src/runtime_bindings.g.dart: the JNI invocation interface
+//    (src/include/jni_invoke.h: JNI_CreateJavaVM, JNI_GetCreatedJavaVMs,
+//    JavaVM's invoke table) and the native dispatcher's C API
+//    (src/source_runtime_ios.h).
 // 2. lib/src/webkit_bindings.g.dart + src/webkit_bindings.g.m: the WebKit
 //    classes and protocols the WKWebView probe drives, against the iOS SDK.
-//
-// jni.h/jni_md.h are the headers produced by the pinned runtime build
-// (tools/tachi-source-runner/ios), committed under src/include/.
 import 'dart:io';
 
 import 'package:ffigen/ffigen.dart';
@@ -140,7 +138,7 @@ void main() {
 
   FfiGenerator(
     headers: Headers(
-      entryPoints: [root.resolve('src/include/jni.h'), root.resolve('src/source_runtime_ios.h')],
+      entryPoints: [root.resolve('src/include/jni_invoke.h'), root.resolve('src/source_runtime_ios.h')],
       compilerOptions: [
         '-resource-dir',
         resourceDir,
