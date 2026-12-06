@@ -1,8 +1,8 @@
 {
   "unit": "Mihon restore check: Paperback -> Mihon backup in a fresh Mihon",
   "evidence": "EMULATOR EVIDENCE, manual (T3 device tools / agent-device on the disposable U14_API28_x86_64 AVD; adb for installs, file push and a read-only copy of Mihon's database); not a physical-device receipt",
-  "hostCommit": "875bb9dc3f402c4c2f67309d1240f2c39b22d229",
-  "date": "2026-12-01",
+  "hostCommit": "28efeb6fc0d576672bcd8a57fa91d6a2bf7f2a22",
+  "date": "2026-12-05",
   "device": {
     "avd": "U14_API28_x86_64",
     "android": "9",
@@ -30,19 +30,17 @@
   },
   "input": {
     "file": "Paperback-to-Mihon.tachibk",
-    "bytes": 3149,
-    "sha256": "a5b3351e22708d11e9e2f9f4b66161dfc6912d4d56ce7ebceaaa37df65c25443",
-    "producedBy": "regenerated restore inputs at hostCommit (fixture-derived library: one manga in category 'Reading', Step 1 completed, Step 2 saved on displayed page 5); hash checked against the inputs' SHA256SUMS and again on the device after push; the file is not committed"
+    "bytes": 3155,
+    "sha256": "5be4467678e989490e1a65339e184e6aa4002e0df6e700620b7e2c498ca3390f",
+    "producedBy": "MBC_EXPORT_RESTORE_INPUTS with packages/mangabackupconverter_cli/test/pipeline/six_directions_replay_test.dart at hostCommit (replay only; fixture-derived library: one manga in category 'Reading', Step 1 completed, Step 2 saved on displayed page 5); hash checked against the inputs' SHA256SUMS and again on the device after push; the file is not committed"
   },
   "steps": [
-    "uninstall Mihon and the extension, install both fresh, push the input to Download",
-    "Mihon onboarding (storage folder through the system picker)",
+    "uninstall Mihon and the extension (no app data directory left), install both fresh, push the input to Download",
+    "Mihon onboarding (storage folder through the system picker; optional permissions skipped)",
     "Browse > Extensions: trust Weeb Central",
     "More > Data and storage > Restore backup > pick the input > Restore (all options left at defaults)",
-    "read the restore notification; copy tachiyomi.db (+ WAL) to /data/local/tmp and query the copy",
-    "Library: open the entry (Mihon fetched details and chapters), then pull to refresh",
-    "query a fresh copy of the database again",
-    "Resume: the reader opens the next unread chapter"
+    "read the restore notification; copy tachiyomi.db (+ WAL, SHM) to /data/local/tmp and query the copy",
+    "History: tap the entry (resume) so the reader opens the last-read chapter, without opening the entry's details page"
   ],
   "observed": {
     "restoreNotification": "Restore completed. Done in 00 min, 00 sec with 0 errors",
@@ -62,26 +60,15 @@
         "Step 3": "user_read 0, user_last_page_read 0, no bookmark"
       },
       "historyRows": {
-        "Step 1": "read_at 1704067200000"
-      }
+        "Step 1": "read_at 1704067200000",
+        "Step 2": "read_at 1704067201000"
+      },
+      "historyStep2MinusStep1Ms": 1000
     },
-    "afterRefresh": {
-      "sourceShown": "Weeb Central",
-      "chapterRows": 124,
-      "distinctChapterUrls": 124,
-      "distinctChapterNames": 124,
-      "duplicateChapterNames": 0,
-      "addedChapters": "Step 101 to Step 110, new upstream chapters with their own URLs (published after the fixture capture)",
-      "restoredChapterUrlsKept": true,
-      "chapterState": {
-        "Step 1": "user_read 1",
-        "Step 2": "user_read 0, user_last_page_read 4",
-        "Step 3": "user_read 0"
-      }
-    },
-    "reader": "Resume opened Step 2 at page 5 of 14 (pages loaded through the extension)"
+    "refresh": "skipped: the live refresh was proven at hostCommit 875bb9dc with the same chapter data (no duplicate chapters, restored chapter URLs kept); this run re-checks the restore on the final writers",
+    "reader": "History resume opened Step 2 at page 5 of 14 (pages loaded through the extension)"
   },
-  "networkNote": "Mihon fetched the entry details, chapter list, cover and Step 2's pages from weebcentral.com itself (its own network use for this manual check, as authorised); the converter made no request.",
-  "result": "pass: 0 restore errors, entry in 'Reading', Step 1 read, Step 2 last_page_read 4 and opened on page 5 of 14, refresh added no duplicate chapters",
-  "supersedes": "the earlier receipt in this file (input 0c1dfb7a..., checkout d4da60cb), which left post-refresh identity and the reader page unverified"
+  "networkNote": "Mihon fetched only Step 2's page list and pages from weebcentral.com itself when the reader opened (its own network use for this manual check); the entry's details page and chapter refresh were not opened; the converter made no request.",
+  "result": "pass: 0 restore errors, entry in 'Reading', Step 1 read, Step 2 last_page_read 4 and opened on page 5 of 14, Step 2 history read_at one second after Step 1's",
+  "supersedes": "the receipt at hostCommit 875bb9dc (input a5b3351e...), whose live refresh result still stands"
 }
