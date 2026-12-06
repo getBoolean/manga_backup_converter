@@ -29,6 +29,8 @@ Results and the derived limits are in `docs/source-runners.md` (Paperback host, 
 - AOT is 2.6-5× faster than the Windows AOT run (calibration 27.7 ms against 122.2 ms; Weeb Central details median 232-237 ms against 1.14-1.21 s). Slowest operation: numby-0.8 Weeb Central details (p95 244 ms). Worst deadline overshoot 36.3 ms (numby load), Windows 214 ms.
 - Synthetic interrupt overshoot past a 50 ms deadline: median 0.20 ms, max 0.44 ms.
 
+2026-12-05, same Mac, **idle** (Spotlight not indexing, load average below 4; host commit 28efeb6f): `results/2026-12-05-macos-arm64-bundles-aot.json`, `...-bundles-jit.json`, `...-worker-startup-aot.json` and the synthetic `results/2026-12-05-macos-arm64.json`. The idle run confirms the loaded one: calibration 27.5 ms AOT (27.7 ms before), the same frame size (1011 B AOT, 1008 B JIT) and recursion depth (523 / 4143), peak heaps within 0.2%, every AOT median within 4% (slowest operation: inkdex-0.9 Weeb Central details, p95 242 ms) and worst deadline overshoot 35.3 ms (numby load). Synthetic interrupt overshoot: median 0.06 ms, max 0.15 ms. Worker start-up (first macOS measurement): the desktop process had a median of 16 ms and a maximum of 271 ms (the cold first launch); the isolate a median of 0.07 ms and a maximum of 0.31 ms, well inside the Windows reference. The committed sizing rules are unchanged.
+
 ## Worker start-up (handshake deadline)
 
 The supervisor needs a handshake deadline before the worker reports anything, so it cannot come from the handshake's own limits. `worker_startup_benchmark.dart` measures launch → handshake reply for both launchers the hosts use: the CLI executable re-launched with `__paperback-worker`, and the in-app worker isolate. Build it and the CLI as AOT executables, then run it:
