@@ -19,71 +19,50 @@ const _preamble = '''
 // ignore_for_file: type=lint, unused_import, unused_element
 ''';
 
-// The WebKit/UIKit surface the WKWebView probe (U16) and U10's
-// `WKWebViewBrowserPort` use.
+// The WebKit/Foundation surface `WKWebViewBrowserPort` uses.
 const _webkitMembers = <String, Set<String>>{
   'WKWebView': {
     'alloc',
     'initWithFrame:configuration:',
     'loadRequest:',
     'loadData:MIMEType:characterEncodingName:baseURL:',
-    'loadHTMLString:baseURL:',
-    'customUserAgent',
     'setCustomUserAgent:',
-    'navigationDelegate',
     'setNavigationDelegate:',
     'evaluateJavaScript:completionHandler:',
     'callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:',
     'stopLoading',
     'URL',
-    'title',
-    'isLoading',
-    'configuration',
-    'isInspectable',
     'setInspectable:',
   },
-  'WKWebViewConfiguration': {
-    'alloc',
-    'new',
-    'init',
-    'userContentController',
-    'setUserContentController:',
-    'websiteDataStore',
-    'setWebsiteDataStore:',
-  },
+  'WKWebViewConfiguration': {'new', 'setUserContentController:', 'setWebsiteDataStore:'},
   'WKUserContentController': {
-    'alloc',
     'new',
-    'init',
     'addUserScript:',
     'addScriptMessageHandler:name:',
     'removeScriptMessageHandlerForName:',
     'removeAllUserScripts',
     'addContentRuleList:',
-    'removeAllContentRuleLists',
   },
   'WKUserScript': {'alloc', 'initWithSource:injectionTime:forMainFrameOnly:'},
   'WKWebsiteDataStore': {
     'nonPersistentDataStore',
     'httpCookieStore',
-    'isPersistent',
     'allWebsiteDataTypes',
     'removeDataOfTypes:modifiedSince:completionHandler:',
     'fetchDataRecordsOfTypes:completionHandler:',
   },
-  'WKWebsiteDataRecord': {'displayName', 'dataTypes'},
-  'WKScriptMessage': {'body', 'name', 'frameInfo'},
+  'WKScriptMessage': {'body', 'frameInfo'},
   'WKHTTPCookieStore': {'getAllCookies:', 'setCookie:completionHandler:'},
-  'WKFrameInfo': {'isMainFrame', 'securityOrigin', 'request'},
+  'WKFrameInfo': {'isMainFrame', 'securityOrigin'},
   'WKSecurityOrigin': {'protocol', 'host', 'port'},
   'WKContentWorld': {'pageWorld'},
   'WKContentRuleListStore': {
     'defaultStore',
     'compileContentRuleListForIdentifier:encodedContentRuleList:completionHandler:',
   },
-  'WKContentRuleList': {'identifier'},
+  'WKContentRuleList': <String>{},
   'WKNavigation': <String>{},
-  'WKNavigationAction': {'request', 'targetFrame', 'sourceFrame', 'navigationType'},
+  'WKNavigationAction': {'request', 'targetFrame'},
   'WKNavigationResponse': {'response', 'isForMainFrame'},
   'NSHTTPCookie': {
     'cookieWithProperties:',
@@ -97,16 +76,12 @@ const _webkitMembers = <String, Set<String>>{
   },
   'NSURLRequest': {'URL'},
   'NSMutableURLRequest': {'requestWithURL:'},
-  'NSURLResponse': {'URL'},
-  'NSURLCredential': <String>{},
-  'NSURLAuthenticationChallenge': <String>{},
+  'NSURLResponse': <String>{},
   'NSHTTPURLResponse': {'statusCode'},
 };
 
-// Foundation declares the HTTP members of NSURLRequest/NSMutableURLRequest in
-// categories.
+// Foundation declares the HTTP header setter of NSMutableURLRequest in a category.
 const _categoryMembers = <String, Set<String>>{
-  'NSHTTPURLRequest': {'HTTPMethod', 'allHTTPHeaderFields', 'HTTPBody'},
   'NSMutableHTTPURLRequest': {'setValue:forHTTPHeaderField:'},
 };
 
@@ -115,8 +90,6 @@ const _protocolMembers = <String, Set<String>>{
   'WKNavigationDelegate': {
     'webView:decidePolicyForNavigationAction:decisionHandler:',
     'webView:decidePolicyForNavigationResponse:decisionHandler:',
-    'webView:didStartProvisionalNavigation:',
-    'webView:didReceiveServerRedirectForProvisionalNavigation:',
     'webView:didCommitNavigation:',
     'webView:didFinishNavigation:',
     'webView:didFailNavigation:withError:',
@@ -150,11 +123,8 @@ void main() {
       ],
     ),
     functions: Functions.includeSet({
-      'JNI_CreateJavaVM',
       'JNI_GetCreatedJavaVMs',
-      'JNI_GetDefaultJavaVMInitArgs',
       'srt_runtime_linked',
-      'srt_runtime_state',
       'srt_runtime_start',
       'srt_set_backedge_poll',
       'srt_global_ref_count',
@@ -173,21 +143,14 @@ void main() {
       'srt_webview_present',
       'srt_webview_dismiss',
     }),
-    structs: Structs.includeSet({'JavaVMInitArgs', 'JavaVMOption', 'JNIInvokeInterface_', 'JavaVM_'}),
+    structs: Structs.includeSet({'JNIInvokeInterface_', 'JavaVM_'}),
     typedefs: Typedefs.includeSet({'JavaVM', 'srt_event_callback', 'srt_stream_callback', 'srt_dismiss_callback'}),
     macros: Macros.includeSet({
       'JNI_OK',
       'JNI_EDETACHED',
       'JNI_VERSION_21',
-      'SRT_STATUS_OK',
-      'SRT_STATUS_JAVA_EXCEPTION',
-      'SRT_STATUS_DEADLINE',
-      'SRT_STATUS_RUNTIME_ERROR',
       'SRT_OK',
       'SRT_ERR_NOT_LINKED',
-      'SRT_ERR_STATE',
-      'SRT_ERR_THREAD',
-      'SRT_ERR_ARGUMENT',
       'SRT_STREAM_STDOUT',
       'SRT_STREAM_STDERR',
       'SRT_STREAM_EXIT',
@@ -235,7 +198,6 @@ void main() {
       'WKUserScriptInjectionTime',
       'WKNavigationActionPolicy',
       'WKNavigationResponsePolicy',
-      'WKNavigationType',
     }),
     output: Output(
       dartFile: root.resolve('lib/src/webkit_bindings.g.dart'),
