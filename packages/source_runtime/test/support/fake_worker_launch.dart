@@ -48,44 +48,43 @@ Future<String>? _compiled;
 /// Compiles the fake worker to a native executable once per source revision,
 /// so the supervised PID is the worker itself (no launcher child process).
 ///
-/// Test files run in parallel processes that share the output path. One
-/// process at a time holds an exclusive lock on `compile.lock` while it
-/// checks for, compiles and publishes the executable, so the shared path is
-/// written once and never replaced: it holds nothing or a complete build (a
-/// process that started a partly written or just-replaced file failed with
-/// "Text file busy" or the bare runtime's usage text). The build goes to a
-/// temporary name first, so an interrupted compile leaves no partial file.
+/// Test files share the output path, as separate processes (`flutter test`)
+/// or as isolates of one process (`dart test`). Each build goes to its own
+/// temporary directory, which is then renamed to `bin/`: a directory rename
+/// onto a non-empty directory fails instead of replacing it, so `bin/` is
+/// published once, complete, and never replaced while another test file
+/// starts it (a partly written or just-replaced file failed with "Text file
+/// busy" or the bare runtime's usage text).
 Future<String> compileFakeWorker() => _compiled ??= () async {
   final File source = _fakeWorkerSource();
   final String digest = sha256.convert(source.readAsBytesSync()).toString().substring(0, 16);
   final dir = Directory(p.join(Directory.systemTemp.path, 'source_runtime_fake_worker', digest));
-  final exe = Platform.isWindows ? '.exe' : '';
-  final out = File(p.join(dir.path, 'fake_worker$exe'));
+  final name = Platform.isWindows ? 'fake_worker.exe' : 'fake_worker';
+  final out = File(p.join(dir.path, 'bin', name));
+  if (out.existsSync()) return out.path;
   dir.createSync(recursive: true);
-  final RandomAccessFile lock = await File(p.join(dir.path, 'compile.lock')).open(mode: FileMode.append);
+  final Directory build = dir.createTempSync('build.');
   try {
-    await lock.lock(FileLock.blockingExclusive);
-    if (out.existsSync()) return out.path;
-    final temp = File(p.join(dir.path, 'fake_worker.$pid$exe'));
-    try {
-      final ProcessResult result = await Process.run(resolveDartExecutable(), <String>[
-        'compile',
-        'exe',
-        source.absolute.path,
-        '-o',
-        temp.path,
-      ]);
-      if (result.exitCode != 0) {
-        throw StateError('Compiling the fake worker failed:\n${result.stdout}\n${result.stderr}');
-      }
-      temp.renameSync(out.path);
-    } finally {
-      if (temp.existsSync()) temp.deleteSync();
+    final ProcessResult result = await Process.run(resolveDartExecutable(), <String>[
+      'compile',
+      'exe',
+      source.absolute.path,
+      '-o',
+      p.join(build.path, name),
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError('Compiling the fake worker failed:\n${result.stdout}\n${result.stderr}');
     }
-    return out.path;
+    try {
+      build.renameSync(out.parent.path);
+    } on FileSystemException {
+      // Another test file published first; its build is used.
+      if (!out.existsSync()) rethrow;
+    }
   } finally {
-    await lock.close();
+    if (build.existsSync()) build.deleteSync(recursive: true);
   }
+  return out.path;
 }();
 
 /// A worker process observed by a [RecordingLauncher].
