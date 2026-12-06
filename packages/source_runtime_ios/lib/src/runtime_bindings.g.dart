@@ -47,25 +47,6 @@ external int srt_runtime_start(
   srt_event_callback callback,
 );
 
-@ffi.Native<
-  ffi.Int32 Function(
-    ffi.Int64,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Int64,
-    ffi.Int32,
-  )
->()
-external int srt_call(
-  int job_id,
-  ffi.Pointer<ffi.Char> class_name,
-  ffi.Pointer<ffi.Char> method_name,
-  ffi.Pointer<ffi.Char> argument,
-  int deadline_ms,
-  int mechanism,
-);
-
 @ffi.Native<ffi.Int32 Function(ffi.Int32)>()
 external int srt_set_backedge_poll(
   int enabled,
@@ -73,9 +54,6 @@ external int srt_set_backedge_poll(
 
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_global_ref_count();
-
-@ffi.Native<ffi.Int64 Function()>()
-external int srt_active_jobs();
 
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
 external void srt_free(
@@ -121,6 +99,28 @@ external int srt_fired_deadlines();
 
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_loaded_image_count();
+
+@ffi.Native<ffi.Int32 Function(ffi.Pointer<ffi.Void>)>()
+external int srt_webview_park(
+  ffi.Pointer<ffi.Void> web_view,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
+external void srt_webview_detach(
+  ffi.Pointer<ffi.Void> web_view,
+);
+
+@ffi.Native<ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, srt_dismiss_callback, ffi.Int64)>()
+external ffi.Pointer<ffi.Void> srt_webview_present(
+  ffi.Pointer<ffi.Void> web_view,
+  srt_dismiss_callback on_dismiss,
+  int token,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
+external void srt_webview_dismiss(
+  ffi.Pointer<ffi.Void> presenter,
+);
 
 typedef JavaVM$1 = ffi.Pointer<JNIInvokeInterface_>;
 
@@ -192,6 +192,7 @@ typedef srt_stream_callback =
         ffi.Void Function(ffi.Int64 worker_id, ffi.Int32 stream, ffi.Pointer<ffi.Uint8> data, ffi.Int64 length)
       >
     >;
+typedef srt_dismiss_callback = ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Int64 token)>>;
 
 const int JNI_OK = 0;
 
@@ -206,12 +207,6 @@ const int SRT_STATUS_JAVA_EXCEPTION = 1;
 const int SRT_STATUS_DEADLINE = 2;
 
 const int SRT_STATUS_RUNTIME_ERROR = 3;
-
-const int SRT_MECHANISM_NONE = 0;
-
-const int SRT_MECHANISM_INJECTED = 1;
-
-const int SRT_MECHANISM_STOP_THREAD = 2;
 
 const int SRT_OK = 0;
 

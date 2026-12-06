@@ -97,12 +97,19 @@ const _webkitMembers = <String, Set<String>>{
     'isSecure',
     'isHTTPOnly',
   },
-  'NSURLRequest': {'URL', 'HTTPMethod', 'allHTTPHeaderFields', 'HTTPBody'},
-  'NSMutableURLRequest': {'requestWithURL:', 'setValue:forHTTPHeaderField:'},
+  'NSURLRequest': {'URL'},
+  'NSMutableURLRequest': {'requestWithURL:'},
   'NSURLResponse': {'URL'},
   'NSURLCredential': <String>{},
   'NSURLAuthenticationChallenge': <String>{},
   'NSHTTPURLResponse': {'statusCode'},
+};
+
+// Foundation declares the HTTP members of NSURLRequest/NSMutableURLRequest in
+// categories.
+const _categoryMembers = <String, Set<String>>{
+  'NSHTTPURLRequest': {'HTTPMethod', 'allHTTPHeaderFields', 'HTTPBody'},
+  'NSMutableHTTPURLRequest': {'setValue:forHTTPHeaderField:'},
 };
 
 const _protocolMembers = <String, Set<String>>{
@@ -126,11 +133,17 @@ void main() {
     ..onRecord.listen((r) => stderr.writeln('${r.level.name}: ${r.message}'));
   final Uri root = Platform.script.resolve('../');
   const iosTarget = 'arm64-apple-ios15.0';
+  // The libclang ffigen loads does not always find its own builtin headers
+  // (stdarg.h) on its own; point it at Xcode's clang resource directory.
+  final String resourceDir =
+      (Process.runSync('xcrun', ['--sdk', 'iphoneos', 'clang', '-print-resource-dir']).stdout as String).trim();
 
   FfiGenerator(
     headers: Headers(
       entryPoints: [root.resolve('src/include/jni.h'), root.resolve('src/source_runtime_ios.h')],
       compilerOptions: [
+        '-resource-dir',
+        resourceDir,
         '-isysroot',
         iosSdkPath,
         '-target',
@@ -191,7 +204,16 @@ void main() {
   FfiGenerator(
     headers: Headers(
       entryPoints: [root.resolve('src/webkit_probe.h')],
-      compilerOptions: ['-isysroot', iosSdkPath, '-target', iosTarget, '-x', 'objective-c'],
+      compilerOptions: [
+        '-resource-dir',
+        resourceDir,
+        '-isysroot',
+        iosSdkPath,
+        '-target',
+        iosTarget,
+        '-x',
+        'objective-c',
+      ],
     ),
     objectiveC: ObjectiveC(
       interfaces: Interfaces(
@@ -202,7 +224,14 @@ void main() {
         include: (d) => _protocolMembers.containsKey(d.originalName),
         includeMember: (d, member) => _protocolMembers[d.originalName]?.contains(member) ?? false,
       ),
-      categories: Categories.excludeAll,
+      // Only the named categories: transitive inclusion would also generate
+      // every category on included interfaces (UIView's, through WKWebView's
+      // superclass).
+      categories: Categories(
+        include: (d) => _categoryMembers.containsKey(d.originalName),
+        includeMember: (d, member) => _categoryMembers[d.originalName]?.contains(member) ?? false,
+        includeTransitive: false,
+      ),
     ),
     enums: Enums.includeSet({
       'WKUserScriptInjectionTime',
