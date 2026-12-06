@@ -308,26 +308,30 @@ void main() {
     check(output.publishes).equals(0);
   });
 
-  test('forceMigration takes the plugin path for a direct-conversion pair', testOn: vmOnlyForMihon(Mihon()), () async {
-    final calls = <String>[];
-    final runtimes = RuntimeRegistry(<DestinationRuntime>[_runtime('tachi', calls)]);
-    final ConvertableBackup mihon = await FormatRegistry.portable().codecFor(const Mihon())!(
-      await _input(const Mihon()),
-    );
-    final formats = FormatRegistry.portable()
-      ..registerCodec(const Tachimanga(), (Uint8List bytes, {String? name}) async => mihon);
-    final ConversionResult result = await _job(runtimes, formats: formats).run(
-      ConversionRequest(
-        input: Uint8List(1),
-        sourceFormat: const Tachimanga(),
-        targetFormat: const Mihon(),
-        forceMigration: true,
-      ),
-      MemoryOutput(),
-    );
-    check(calls).deepEquals(<String>['tachi']);
-    check(result.draft.backup).isA<TachiBackup>();
-  });
+  test(
+    'forceMigration takes the plugin path for a direct-conversion pair',
+    testOn: vmOnlyForMihon(const Mihon()),
+    () async {
+      final calls = <String>[];
+      final runtimes = RuntimeRegistry(<DestinationRuntime>[_runtime('tachi', calls)]);
+      final ConvertableBackup mihon = await FormatRegistry.portable().codecFor(const Mihon())!(
+        await _input(const Mihon()),
+      );
+      final formats = FormatRegistry.portable()
+        ..registerCodec(const Tachimanga(), (Uint8List bytes, {String? name}) async => mihon);
+      final ConversionResult result = await _job(runtimes, formats: formats).run(
+        ConversionRequest(
+          input: Uint8List(1),
+          sourceFormat: const Tachimanga(),
+          targetFormat: const Mihon(),
+          forceMigration: true,
+        ),
+        MemoryOutput(),
+      );
+      check(calls).deepEquals(<String>['tachi']);
+      check(result.draft.backup).isA<TachiBackup>();
+    },
+  );
 
   test('forcing migration onto a format with no writer is a typed failure before any source work', () async {
     final calls = <String>[];
