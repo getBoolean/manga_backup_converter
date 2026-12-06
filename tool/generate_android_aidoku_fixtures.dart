@@ -69,7 +69,7 @@ String _generate() {
               as String?;
       if (body != null) {
         final local = File(p.join(dir, body));
-        final File resolved = local.existsSync()
+        final resolved = local.existsSync()
             ? local
             : File(
                 p.join(
