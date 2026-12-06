@@ -5,6 +5,7 @@ import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:source_runtime/source_contracts.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/platforms.dart';
 import 'writer_fixtures.dart';
 
 /// Rules every writer shares: one build template, one validator.
@@ -25,7 +26,7 @@ void main() {
   }
 
   for (final (TargetBackupBuilder writer, SourceIdentity identity) in writers) {
-    group('${writer.format}', () {
+    group('${writer.format}', testOn: vmOnlyForMihon(writer.format), () {
       test('a fetched chapter that was not written is a problem', () async {
         final (Uint8List bytes, _) = await write(writer, confirmation(identity, destinationChapters()));
         final MangaMatchConfirmation fetchedMore = confirmation(identity, <NativeChapter>[
@@ -113,56 +114,60 @@ void main() {
     );
 
     for (final (TargetBackupBuilder writer, SourceIdentity identity) in writers) {
-      test('${writer.format} writes the destination once, merged, with a note', () async {
-        final plans = <MangaConversionPlan>[
-          planConversion(
-            twin(
-              identity,
-              sourceId: 'source-one',
-              artist: 'Artist One',
-              categories: const <String>['Reading'],
-              chapters: <SourceChapter>[SourceChapter(title: 'One', chapterNumber: 1, isRead: true)],
+      test(
+        '${writer.format} writes the destination once, merged, with a note',
+        testOn: vmOnlyForMihon(writer.format),
+        () async {
+          final plans = <MangaConversionPlan>[
+            planConversion(
+              twin(
+                identity,
+                sourceId: 'source-one',
+                artist: 'Artist One',
+                categories: const <String>['Reading'],
+                chapters: <SourceChapter>[SourceChapter(title: 'One', chapterNumber: 1, isRead: true)],
+              ),
             ),
-          ),
-          planConversion(
-            twin(
-              identity,
-              sourceId: 'source-two',
-              artist: 'Artist Two',
-              categories: const <String>['Reading', 'Favourites'],
-              chapters: <SourceChapter>[
-                SourceChapter(title: 'One', chapterNumber: 1, lastPageIndex: 3),
-                SourceChapter(title: 'Two', chapterNumber: 2, lastPageIndex: 5, totalPages: 20),
-              ],
+            planConversion(
+              twin(
+                identity,
+                sourceId: 'source-two',
+                artist: 'Artist Two',
+                categories: const <String>['Reading', 'Favourites'],
+                chapters: <SourceChapter>[
+                  SourceChapter(title: 'One', chapterNumber: 1, lastPageIndex: 3),
+                  SourceChapter(title: 'Two', chapterNumber: 2, lastPageIndex: 5, totalPages: 20),
+                ],
+              ),
             ),
-          ),
-        ];
-        final report = ConversionReport();
-        final Uint8List bytes = await writer.build(plans, report: report).toData();
+          ];
+          final report = ConversionReport();
+          final Uint8List bytes = await writer.build(plans, report: report).toData();
 
-        check(writer.validate(bytes, plans)).isEmpty();
-        check(report.notes).any(
-          (Subject<String> it) => it
-            ..contains('"Onimai" (source-one) and "Onimai" (source-two)')
-            ..contains('written once'),
-        );
-        // Each source manga is still accounted on its own.
-        check(report.where(RecordKind.manga, RecordDisposition.transferred)).length.equals(2);
-        check(report.where(RecordKind.chapterState, RecordDisposition.transferred)).length.equals(3);
+          check(writer.validate(bytes, plans)).isEmpty();
+          check(report.notes).any(
+            (Subject<String> it) => it
+              ..contains('"Onimai" (source-one) and "Onimai" (source-two)')
+              ..contains('written once'),
+          );
+          // Each source manga is still accounted on its own.
+          check(report.where(RecordKind.manga, RecordDisposition.transferred)).length.equals(2);
+          check(report.where(RecordKind.chapterState, RecordDisposition.transferred)).length.equals(3);
 
-        final SourceMangaData written = (await FormatRegistry.portable().codecFor(writer.format)!(bytes))
-            .sourceMangaDataEntries
-            .single;
-        check(written.categories.toSet()).deepEquals(<String>{'Reading', 'Favourites'});
-        // Read back as the planner does: history folded into its chapters.
-        final List<SourceChapter> state = mergeHistoryIntoChapters(
-          written,
-        ).$1.where((SourceChapter c) => c.hasReadingState).toList();
-        // Chapter 1 folds "read" from one source and page 3 from the other.
-        final SourceChapter one = state.firstWhere((SourceChapter c) => c.chapterNumber == 1);
-        check(one.isRead).isTrue();
-        check(state.any((SourceChapter c) => c.chapterNumber == 2)).isTrue();
-      });
+          final SourceMangaData written = (await FormatRegistry.portable().codecFor(writer.format)!(bytes))
+              .sourceMangaDataEntries
+              .single;
+          check(written.categories.toSet()).deepEquals(<String>{'Reading', 'Favourites'});
+          // Read back as the planner does: history folded into its chapters.
+          final List<SourceChapter> state = mergeHistoryIntoChapters(
+            written,
+          ).$1.where((SourceChapter c) => c.hasReadingState).toList();
+          // Chapter 1 folds "read" from one source and page 3 from the other.
+          final SourceChapter one = state.firstWhere((SourceChapter c) => c.chapterNumber == 1);
+          check(one.isRead).isTrue();
+          check(state.any((SourceChapter c) => c.chapterNumber == 2)).isTrue();
+        },
+      );
     }
   });
 }

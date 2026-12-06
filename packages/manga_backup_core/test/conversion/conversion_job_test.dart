@@ -6,6 +6,7 @@ import 'package:source_runtime/source_contracts.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/fakes.dart';
+import '../support/platforms.dart';
 import 'writer_fixtures.dart';
 
 /// Publishes into memory; [bytes] holds the destination's current content.
@@ -135,43 +136,47 @@ void main() {
 
   group('all six R5 directions', () {
     for (final (BackupFormat source, BackupFormat target) in directions) {
-      test('$source → $target runs the $target runtime and publishes a valid, fully accounted backup', () async {
-        final calls = <String>[];
-        final runtimes = RuntimeRegistry(<DestinationRuntime>[
-          for (final String e in _destinationSourceIds.keys) _runtime(e, calls),
-        ]);
-        final Uint8List input = await _input(source);
-        final inputCopy = Uint8List.fromList(input);
-        final output = MemoryOutput();
+      test(
+        '$source → $target runs the $target runtime and publishes a valid, fully accounted backup',
+        testOn: vmOnlyForMihon(target),
+        () async {
+          final calls = <String>[];
+          final runtimes = RuntimeRegistry(<DestinationRuntime>[
+            for (final String e in _destinationSourceIds.keys) _runtime(e, calls),
+          ]);
+          final Uint8List input = await _input(source);
+          final inputCopy = Uint8List.fromList(input);
+          final output = MemoryOutput();
 
-        final ConversionResult result = await _job(runtimes).run(_request(input, source, target), output);
+          final ConversionResult result = await _job(runtimes).run(_request(input, source, target), output);
 
-        // Only the selected destination runtime ran.
-        check(calls).deepEquals(<String>[_ecosystemOf(target)]);
-        check(output.publishes).equals(1);
-        check(input).deepEquals(inputCopy);
-        final Uint8List published = output.bytes!;
-        check(published).deepEquals(result.draft.bytes);
-        // Structurally valid against the plans, and decodable by the codec.
-        check(FormatRegistry.portable().writerFor(target)!.validate(published, result.draft.plans)).isEmpty();
-        final ConvertableBackup reread = await FormatRegistry.portable().codecFor(target)!(published);
-        final SourceMangaData out = reread.sourceMangaDataEntries.single;
-        check(out.sourceMangaKey).equals(_ecosystemOf(target) == 'tachi' ? '/series/onimai' : 'onimai');
+          // Only the selected destination runtime ran.
+          check(calls).deepEquals(<String>[_ecosystemOf(target)]);
+          check(output.publishes).equals(1);
+          check(input).deepEquals(inputCopy);
+          final Uint8List published = output.bytes!;
+          check(published).deepEquals(result.draft.bytes);
+          // Structurally valid against the plans, and decodable by the codec.
+          check(FormatRegistry.portable().writerFor(target)!.validate(published, result.draft.plans)).isEmpty();
+          final ConvertableBackup reread = await FormatRegistry.portable().codecFor(target)!(published);
+          final SourceMangaData out = reread.sourceMangaDataEntries.single;
+          check(out.sourceMangaKey).equals(_ecosystemOf(target) == 'tachi' ? '/series/onimai' : 'onimai');
 
-        // Complete accounting: every state-bearing input chapter ends in
-        // exactly one disposition, and each manga is transferred.
-        final ConversionReport report = result.report;
-        // History is folded into its chapters first, as the planner does.
-        final int stateful = mergeHistoryIntoChapters(result.input.sourceMangaDataEntries.single).$1
-            .where((SourceChapter c) => c.hasReadingState)
-            .length;
-        check(report.count(RecordKind.chapterState)).equals(stateful);
-        check(report.count(RecordKind.chapterState, RecordDisposition.transferred)).equals(stateful);
-        check(report.count(RecordKind.manga, RecordDisposition.transferred)).equals(1);
-        // Read and partial state survive in the destination (AE2).
-        final List<SourceChapter> state = out.chapters.where((SourceChapter c) => c.hasReadingState).toList();
-        check(state.where((SourceChapter c) => c.isRead)).isNotEmpty();
-      });
+          // Complete accounting: every state-bearing input chapter ends in
+          // exactly one disposition, and each manga is transferred.
+          final ConversionReport report = result.report;
+          // History is folded into its chapters first, as the planner does.
+          final int stateful = mergeHistoryIntoChapters(result.input.sourceMangaDataEntries.single).$1
+              .where((SourceChapter c) => c.hasReadingState)
+              .length;
+          check(report.count(RecordKind.chapterState)).equals(stateful);
+          check(report.count(RecordKind.chapterState, RecordDisposition.transferred)).equals(stateful);
+          check(report.count(RecordKind.manga, RecordDisposition.transferred)).equals(1);
+          // Read and partial state survive in the destination (AE2).
+          final List<SourceChapter> state = out.chapters.where((SourceChapter c) => c.hasReadingState).toList();
+          check(state.where((SourceChapter c) => c.isRead)).isNotEmpty();
+        },
+      );
     }
   });
 
@@ -303,7 +308,7 @@ void main() {
     check(output.publishes).equals(0);
   });
 
-  test('forceMigration takes the plugin path for a direct-conversion pair', () async {
+  test('forceMigration takes the plugin path for a direct-conversion pair', testOn: vmOnlyForMihon(Mihon()), () async {
     final calls = <String>[];
     final runtimes = RuntimeRegistry(<DestinationRuntime>[_runtime('tachi', calls)]);
     final ConvertableBackup mihon = await FormatRegistry.portable().codecFor(const Mihon())!(

@@ -202,7 +202,14 @@ List<_Step> _steps(String os) {
       '--build-dir',
       'build',
     ], os: 'windows'),
-    const _Step('test:web', <String>['melos', 'run', 'web_test']),
+    // `web_test` split in two, so a stalled Flutter half (seen with some
+    // Windows Chrome installs) does not hide the Dart half's result.
+    const _Step('test:web-dart', <String>['melos', 'run', 'dart_web_test']),
+    const _Step('test:web-flutter', <String>[
+      'melos',
+      'run',
+      'flutter_web_test',
+    ]),
   ].where((s) => s.os == null || s.os == os).toList();
 }
 

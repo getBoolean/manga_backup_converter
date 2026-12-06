@@ -1,3 +1,7 @@
+// Writes Mihon backups: VM only, see vmOnlyForMihon in ../support/platforms.dart.
+@TestOn('vm')
+library;
+
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';

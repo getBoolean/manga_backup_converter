@@ -3,6 +3,9 @@
 // challenges in the helper's window); unattended runs and runs without a
 // browser never pass it. No worker is started: a recording launcher captures
 // the spec and refuses to launch.
+@TestOn('vm')
+library;
+
 import 'dart:io';
 import 'dart:typed_data';
 

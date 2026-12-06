@@ -123,7 +123,9 @@ void main() {
       check(aidokuProgressFromPageIndex(null)).isNull();
     });
 
-    test('the Aidoku codec reads history progress as a page number', () async {
+    // VM only: under dart2js the pinned propertylistserialization fork's binary
+    // reader builds integers with 32-bit bitwise ops, so -1 reads as 4294967295.
+    test('the Aidoku codec reads history progress as a page number', testOn: 'vm', () async {
       final backup = AidokuBackup(
         library: <AidokuBackupLibraryManga>{
           AidokuBackupLibraryManga(

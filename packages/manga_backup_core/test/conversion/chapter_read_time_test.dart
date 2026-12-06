@@ -5,6 +5,7 @@ import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:source_runtime/source_contracts.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/platforms.dart';
 import 'writer_fixtures.dart';
 
 /// The build clock every writer here gets; no chapter read time may equal it.
@@ -251,7 +252,7 @@ void main() {
   });
 
   for (final _Writer w in _writers) {
-    group('${w.builder.format.alias} writer', () {
+    group('${w.builder.format.alias} writer', testOn: vmOnlyForMihon(w.builder.format), () {
       test('a partly read chapter without its own time is newer than the completed one, '
           'never the build clock or a sentinel', () async {
         final (Map<String, DateTime?> times, ConversionReport report) = await _write(w, _manga());

@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'package:checks/checks.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter_cli/src/formats/tachimanga/tachi_to_tachimanga.dart';

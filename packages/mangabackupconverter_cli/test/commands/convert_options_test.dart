@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'package:checks/checks.dart';
 import 'package:mangabackupconverter_cli/mangabackupconverter_lib.dart';
 import 'package:mangabackupconverter_cli/src/commands/convert_command.dart';

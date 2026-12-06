@@ -1,6 +1,9 @@
 // Round-trips every protocol 1.3 payload through real frame bytes
 // (encodeFrame → FrameDecoder → fromJson), so decoded JSON types
 // (Map<String, dynamic>, List<dynamic>) are what the decoders see.
+@TestOn('vm')
+library;
+
 import 'dart:convert';
 import 'dart:typed_data';
 

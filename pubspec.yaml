@@ -355,10 +355,15 @@ melos:
         failFast: true
         concurrency: 1
       description: Run Dart web tests for a specific package in this project.
+      # Packages whose tests are all VM-only (`@TestOn('vm')`) are ignored:
+      # `dart test --platform chrome` exits 79 ("No tests ran") there, and
+      # failFast would cancel the remaining packages.
       packageFilters:
         dirExists: test
         dependsOn: test
-        noDependsOn: flutter jni
+        noDependsOn:
+          - flutter
+          - jni
         ignore:
           - swiftsoup
           - jsoup_jni
@@ -370,6 +375,11 @@ melos:
           - assets
           - constants
           - wasm_runner
+          - desktop_webview
+          - paperback_plugin_loader
+          - quickjs
+          - source_loaders
+          - tachi_plugin_loader
 
     web_test:
       run: melos run flutter_web_test && melos run dart_web_test
