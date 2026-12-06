@@ -1,9 +1,6 @@
 @TestOn('mac-os')
 library;
 
-import 'dart:ffi';
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:objective_c/objective_c.dart' as objc;
 import 'package:swiftsoup/swiftsoup.dart';
@@ -22,30 +19,11 @@ List<int> _handleList(objc.NSArray arr) {
   return handles;
 }
 
-/// Locate and load the SwiftSoupWrapper dylib so ObjC classes are registered
-/// before any getClass call.
-void _loadSwiftSoupDylib() {
-  // The hooks runner places the built dylib at .dart_tool/lib/ relative to the
-  // package root. Walk upward from cwd to find it.
-  Directory dir = Directory.current;
-  for (var i = 0; i < 5; i++) {
-    final dylib = File(
-      '${dir.path}/.dart_tool/lib/libSwiftSoupWrapper.dylib',
-    );
-    if (dylib.existsSync()) {
-      DynamicLibrary.open(dylib.path);
-      return;
-    }
-    dir = dir.parent;
-  }
-  throw StateError(
-    'Could not find libSwiftSoupWrapper.dylib — '
-    'run `dart test` from the swiftsoup package directory',
-  );
-}
-
 void main() {
-  setUpAll(_loadSwiftSoupDylib);
+  // Load the bridge through its native asset (the build hook's CodeAsset)
+  // before any ObjC class lookup: `objc.getClass` resolves before an
+  // `@Native` call would load the dylib (see `SwiftSoupParser`).
+  setUpAll(swiftsoup_init);
   tearDown(SwiftSoupBridge.dispose);
 
   group('parsing', () {
