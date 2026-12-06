@@ -295,6 +295,29 @@ also failed the start-up wipe test below. macOS cells come from runs on 2026-11-
 | Typed failures: missing WebView runtime, no display | pass via `--simulate-fatal`, mapped to capability-unavailable; a real missing runtime is not reproduced | pass via `--simulate-fatal`; a real missing runtime cannot happen (WKWebView is part of the OS) | `no-display` check written, not run |
 | MangaFire browser-behaviour replay | pass (below), through `BrowserCaptureReplay.serve` (method, URL and body hash); a desktop test serves a recorded POST body and answers a different body with 599 | pass on a loopback copy (below): WKWebView has no replace tier to answer `https://mangafire.to`, so the page's origin and OpenCV URL are rewritten to a loopback server serving the same fixture | not run |
 
+**Linux known failures (WebKitGTK 2.50, WSL2 Ubuntu with WSLg, 2026-12-06).** The helper builds and runs on
+Linux, and the desktop suite (`flutter test packages/desktop_webview/test --concurrency 1`) is green by declaration:
+these three cases are declared for the Linux engine only (the contract suite's `knownFailures` in
+`browser_port_contract_test.dart`, `webKitGtkKnownFailures`; a Linux `skip` with the same reason for the
+non-contract case) and still run on WebView2 and WKWebView:
+
+- *refuses a redirect to file://* (contract): WebKitGTK stalls an http redirect to `file:` with no signal at all
+  (no `decide-policy` for the target, no `load-failed`, no `REDIRECTED` load event, no resource `sent-request` or
+  `failed`), so the helper cannot report the refusal; the file is not loaded, and the load ends cancelled when the
+  session closes instead of capability-unavailable.
+- *page-start scripts run at document start in the top frame and a same-origin child frame* (contract): WebKitGTK's
+  script message signal does not identify the posting frame, so every start script, page-start scripts included,
+  is injected into the top frame only (L1); a same-origin child frame gets none.
+- *neither a cross-origin frame nor the page can read the session key (L1)* (desktop suite): wry's WebKitGTK
+  navigation handler is also asked about child-frame navigations and cannot tell them from the top frame, so the
+  sandboxed `about:srcdoc` frame is refused and fails the `loadData`. The same limitation fails any page load whose
+  child frame navigates to a scheme outside the policy; a frame-aware policy hook would fix both.
+
+Fixed in the same run: thrown scripts and rejected promises are reported as `script-error` on WebKitGTK as on the
+other engines (`scriptErrors` is now available), and `webkit` is refused as a channel name with its reason, as on
+WKWebView (`window.webkit` is a non-configurable, non-writable WebKitGTK global; measured). Offline replay is still
+`offline-unsupported`, so the offline and replay cases skip with that reason.
+
 **MangaFire replay (Windows).** `mangafire_solver_replay_test.dart` loads the real `assets/solver.html` from the
 committed `all.mangafire` 1.6.38 JAR with base URL `https://mangafire.to/@waf/solver`. It does what keiyoushi's
 fallback does: Android Chrome user agent, a cookie pushed before load, a page-start script, and channel `bridge`.
@@ -329,11 +352,10 @@ it. 10 consecutive runs on 2026-11-20 all passed (40-143 s per run including the
 release wait was about 105 s). The test is bounded rather than deterministic: how long the OS takes to finish
 terminating that process is outside the helper's control.
 
-**Still needed.** macOS x64 (not built). Linux with WebKitGTK 4.1 has never been built or type-checked: the WebKitGTK
-script message handler and the `javascriptcore-rs` dependency are written blind, and its offline replay is still
-`offline-unsupported` (a content-filter equivalent is `WebKitUserContentFilterStore`, untested). Re-check MangaFire on
-both WebKit engines with a live capture. The WSL Ubuntu on the Windows host has WSLg (`DISPLAY=:0`) but no
-`webkit2gtk-4.1`/`gtk+-3.0` development packages and no Rust; nothing was installed. Done on macOS (U8 macOS lane):
+**Still needed.** macOS x64 (not built). Linux with WebKitGTK 4.1 now builds and runs the desktop suite on WSL2 (see
+*Linux known failures* above; the per-behaviour Linux cells of the table are not yet filled in), and its offline
+replay is still `offline-unsupported` (a content-filter equivalent is `WebKitUserContentFilterStore`, untested). Re-check MangaFire on
+both WebKit engines with a live capture. Done on macOS (U8 macOS lane):
 the script message handler transport (and an `ipc` channel), the bootstrap capture of the post function, thrown-script
 reporting (`scriptErrors` now reported available), offline replay (content rules) and failed-navigation detection
 (the helper's own navigation delegate).

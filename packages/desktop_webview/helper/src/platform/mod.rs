@@ -58,8 +58,9 @@ pub fn generic_navigation_hooks<'a>(
 #[cfg(not(target_os = "macos"))]
 pub const DRAIN_EVALS_ON_COMMIT: bool = false;
 
-/// Channel names the engine reserves, with the reason (WKWebView only).
-#[cfg(not(target_os = "macos"))]
+/// Channel names the engine reserves, with the reason (the WebKit engines
+/// define their own; WebView2 reserves none).
+#[cfg(target_os = "windows")]
 pub const RESERVED_CHANNELS: &[(&str, &str)] = &[];
 
 /// Cookies sent to [url], as the engine reports them.

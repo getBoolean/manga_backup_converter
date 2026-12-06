@@ -1,6 +1,6 @@
-//! WebKitGTK (Linux). UNVERIFIED: written against webkit2gtk 2.0 (4.1 API)
-//! and wry 0.57 but not yet built or run (no WebKitGTK development files on
-//! the Windows host; see docs/source-runners.md).
+//! WebKitGTK (Linux): webkit2gtk 2.0 (4.1 API) and wry 0.57, built and run
+//! on WebKitGTK 2.50 (WSL2); the engine's known failures are listed in
+//! docs/source-runners.md (*Linux known failures*).
 //!
 //! Isolation: wry's incognito mode gives each WebView an ephemeral
 //! `WebContext`, so sessions share nothing and nothing reaches disk.
@@ -39,6 +39,13 @@ pub const IPC_URI_IS_POSTING_FRAME: bool = false;
 /// `window` global.
 const HOST_HANDLER: &str = "dwvHost";
 
+/// Channel names WebKitGTK itself defines as non-configurable `window`
+/// properties (measured on WebKitGTK 2.50: `window.webkit`, which holds the
+/// script message handlers); a channel cannot replace them, so the helper
+/// refuses them by name, as on WKWebView.
+pub const RESERVED_CHANNELS: &[(&str, &str)] =
+  &[("webkit", "window.webkit is a non-configurable WebKitGTK global that a page channel cannot replace")];
+
 /// The engine's post function, captured at document start.
 pub const POST_EXPR: &str = "(function(){var m=window.webkit&&window.webkit.messageHandlers;var h=m&&m.dwvHost;return h&&typeof h.postMessage==='function'?h.postMessage.bind(h):null})()";
 
@@ -58,7 +65,7 @@ pub static CAPS: Caps = Caps {
     ("observeClientHints", Some("WebKit engines do not send Chromium client hints")),
     ("observeRequestBodies", Some("WebKitGTK exposes no request bodies to the helper (no request observation)")),
     ("replaceRequests", Some("WebKitGTK cannot substitute http(s) responses")),
-    ("scriptErrors", Some("thrown-script reporting is not yet verified on WebKitGTK (Linux runtime verification pending)")),
+    ("scriptErrors", None),
   ],
 };
 

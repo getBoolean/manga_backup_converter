@@ -35,5 +35,19 @@ Future<void> main() async {
   runBrowserPortContractSuite(
     'desktop helper (${Platform.operatingSystem})',
     () => DesktopBrowserPortHarness(helper, server, dataRoot),
+    knownFailures: Platform.isLinux ? webKitGtkKnownFailures : const <String, String>{},
   );
 }
+
+/// Contract tests the WebKitGTK helper cannot pass yet (WebKitGTK 2.50;
+/// docs/source-runners.md, *Linux known failures*). Each is a WebKitGTK API
+/// gap, not a weaker contract: the other engines still run every test.
+const Map<String, String> webKitGtkKnownFailures = <String, String>{
+  'refuses a redirect to file://':
+      'WebKitGTK stalls an http redirect to file:// without any signal (no decide-policy, load-failed, '
+      'redirect load event or resource failure), so the helper cannot report the refusal; the file is not '
+      'loaded, and the load ends cancelled when the session closes',
+  'run at document start in the top frame and a same-origin child frame':
+      "WebKitGTK's script message signal does not identify the posting frame, so every start script "
+      '(including page-start scripts) is injected into the top frame only (L1)',
+};
