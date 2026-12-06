@@ -1,11 +1,8 @@
-/// Test and tooling support: the in-process worker launcher and a yes/no
-/// trust adapter. Not for production composition roots.
+/// Test and tooling support: a yes/no trust adapter.
 library;
 
 import 'package:paperback_plugin_loader/src/provider.dart';
 import 'package:source_runtime/source_contracts.dart';
-
-export 'src/in_process_worker.dart';
 
 /// A [PaperbackTrustCheck] from a yes/no decision (pinned digests in tests
 /// and capture tools). A refusal cannot say whether the bundle was new or

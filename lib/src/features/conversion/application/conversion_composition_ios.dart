@@ -13,9 +13,6 @@
 
 part of 'conversion_composition.dart';
 
-/// The worker spec of the in-app Paperback isolate on iOS.
-const WorkerSpec iosPaperbackWorkerSpec = inAppPaperbackWorkerSpec;
-
 /// Tachi limits on iOS. There is no iOS sizing rule until the KTD25
 /// benchmark runs on physical iPhones, so every value is the app's explicit
 /// choice; none is invented here.
@@ -47,7 +44,7 @@ final class IosConversionConfig extends LocalRuntimeConfig {
     this.tachiReplay = const <String>[],
     this.tachiReplayHang = const <String>[],
     this.browser = const WKWebViewBrowserConfig(),
-    super.paperbackPlan,
+    super.paperbackLimits,
     super.onLog,
     super.redactor,
   });
@@ -71,7 +68,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
     required SourceOutcome<IosAidokuBackend> aidoku,
     required this._jvm,
     required WKWebViewBrowserPort? browserPort,
-    required super.paperbackPlan,
+    required super.paperbackLimits,
   }) : _aidoku = aidoku,
        _port = browserPort,
        super._(aidoku: _providerOf(aidoku), browserPort: browserPort);
@@ -93,16 +90,16 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
         WKWebViewBrowserPort.unavailableReason == null
         ? WKWebViewBrowserPort(config: config.browser)
         : null;
-    final PaperbackWorkerPlan plan =
-        config.paperbackPlan ?? await planPaperbackIsolateWorker();
-    config.onLog?.call('[paperback] sizing ${plan.sizing.toJson()}');
+    final PaperbackRuntimeLimits limits =
+        config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
+    config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<IosSourceRuntimes>(
       IosSourceRuntimes._(
         config: config,
         aidoku: aidoku,
         jvm: await _startJvm(config),
         browserPort: port,
-        paperbackPlan: plan,
+        paperbackLimits: limits,
       ),
     );
   }

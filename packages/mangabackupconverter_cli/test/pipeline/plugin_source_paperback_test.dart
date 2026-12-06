@@ -16,7 +16,6 @@ import 'package:http/testing.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_loader.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:paperback_plugin_loader/testing.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:test/scaffolding.dart';
 
@@ -54,7 +53,6 @@ void main() {
   late List<RepositoryTrustRequest> asked;
   late TrustDecision answer;
   late InMemoryTrustStore store;
-  late WorkerSupervisor supervisor;
 
   RepositoryTrustGate gate() => RepositoryTrustGate(
     store: store,
@@ -66,8 +64,14 @@ void main() {
 
   PaperbackPluginLoader loader() => PaperbackPluginLoader(
     client: _catalogClient(fixtures),
+    siteClient: MultiReplayHttpClient.load(<Directory>[Directory('${fixtures.path}/weebcentral')]),
     artifacts: ArtifactCache(Directory('${temp.path}/cache')),
-    worker: (ConversionOwner? owner) async => (await supervisor.start()).map((_) => supervisor),
+    limits: PaperbackRuntimeLimits(
+      memoryLimitBytes: 256 << 20,
+      maxStackBytes: 512 << 10,
+      operationDeadline: const Duration(minutes: 15),
+      jobSlice: const Duration(milliseconds: 20),
+    ),
   );
 
   setUp(() {
@@ -75,28 +79,8 @@ void main() {
     asked = <RepositoryTrustRequest>[];
     answer = TrustDecision.trustAndRemember;
     store = InMemoryTrustStore();
-    supervisor = WorkerSupervisor(
-      spec: const WorkerSpec(label: 'paperback', executable: 'in-process'),
-      limits: const SupervisorLimits(
-        maxConcurrentPackages: 1,
-        operationDeadline: Duration(minutes: 15),
-        cancelGrace: Duration(seconds: 5),
-        interactionTimeout: Duration(seconds: 5),
-        shutdownGrace: Duration(seconds: 5),
-      ),
-      launcher: inProcessPaperbackLauncher(
-        client: MultiReplayHttpClient.load(<Directory>[Directory('${fixtures.path}/weebcentral')]),
-        limits: PaperbackRuntimeLimits(
-          memoryLimitBytes: 256 << 20,
-          maxStackBytes: 512 << 10,
-          operationDeadline: const Duration(minutes: 15),
-          jobSlice: const Duration(milliseconds: 20),
-        ),
-      ),
-    );
   });
   tearDown(() async {
-    await supervisor.close();
     temp.deleteSync(recursive: true);
   });
 
@@ -219,7 +203,6 @@ void main() {
         .isA<TrustFailure>()
         .has((TrustFailure f) => f.reason, 'reason')
         .equals(TrustFailureReason.refused);
-    check(supervisor.state).equals(WorkerState.idle);
 
     answer = TrustDecision.trustAndRemember;
     final owner = ConversionOwner();

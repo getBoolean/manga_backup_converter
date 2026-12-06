@@ -52,7 +52,6 @@ void _expectBaseline(AndroidConversionHarness h) {
   final Map<String, Object?> r = h.resources();
   expect(r['browserSessions'], anyOf(isNull, 0), reason: '$r');
   expect(r['tachiScopeOpen'], isFalse, reason: '$r');
-  expect(r['paperbackScopeOpen'], isFalse, reason: '$r');
 }
 
 /// Service processes that earlier cases of the same file left bound (U11
@@ -121,7 +120,6 @@ void registerU14Cases() {
         reason: 'starting the runtimes binds no service',
       );
       _receipt('start', <String, Object?>{
-        'paperbackSizing': h.runtimes.paperbackPlan.sizing.toJson(),
         'aidokuRegistered': h.runtimes.aidoku != null,
         'browserPort': h.runtimes.browserPort?.info,
         'browserUnavailable': h.runtimes.browserUnavailable?.message,

@@ -29,43 +29,73 @@ final class PaperbackLoadedSource {
 }
 
 /// How long a Cloudflare bypass waits for a challenge to clear on its own
-/// (most clear in a few seconds without input) before it shows the page to
-/// the user.
+/// before showing the page to the user.
 const Duration paperbackCloudflareAutoSolveWait = Duration(seconds: 8);
 
-/// One Paperback bundle running in its own [SourceJsRuntime] (KTD2, KTD6):
-/// the host primitives, the shared prelude, the pinned host library, the
-/// family's API adapter, the original bundle and the operation glue are
-/// evaluated in that order. Host behaviour is in `assets/*.js`; this class
-/// supplies the Dart primitives and maps results to the source contracts.
-///
-/// Settings and secure state live in the runtime's memory only (KTD9):
-/// [load] seeds them from the settings snapshot, and nothing is persisted.
+/// Host-provided browser hooks for one [PaperbackSourceHost].
+final class PaperbackHostBrowser {
+  const PaperbackHostBrowser({required this.executeInWebView, required this.bypassCloudflare});
+
+  /// Convenience adapter over an in-process [BrowserPort] (used by unit tests
+  /// and host-isolate callbacks).
+  factory PaperbackHostBrowser.overPort(
+    BrowserPort port, {
+    required SourceIdentity Function(String sourceId) identityFor,
+    required Duration resultTimeout,
+    Duration? interactionTimeout,
+    Duration cloudflareAutoSolveWait = paperbackCloudflareAutoSolveWait,
+    void Function()? pauseDeadline,
+    void Function()? resumeDeadline,
+  }) => PaperbackHostBrowser(
+    executeInWebView: (String sourceId, Map<String, Object?> spec, CancellationToken cancel) => PaperbackBrowser(
+      port,
+      source: identityFor(sourceId),
+      resultTimeout: resultTimeout,
+      interactionTimeout: interactionTimeout,
+      pauseDeadline: pauseDeadline,
+      resumeDeadline: resumeDeadline,
+    ).execute(WebViewExecution.fromJs(spec), cancel),
+    bypassCloudflare: (String sourceId, Map<String, Object?> spec, CancellationToken cancel) => PaperbackBrowser(
+      port,
+      source: identityFor(sourceId),
+      resultTimeout: resultTimeout,
+      interactionTimeout: interactionTimeout,
+      pauseDeadline: pauseDeadline,
+      resumeDeadline: resumeDeadline,
+    ).bypassCloudflare(CloudflareBypass.fromJs(spec), cancel, autoSolveWait: cloudflareAutoSolveWait),
+  );
+
+  final Future<Map<String, Object?>> Function(String sourceId, Map<String, Object?> spec, CancellationToken cancel)
+  executeInWebView;
+  final Future<Map<String, Object?>> Function(String sourceId, Map<String, Object?> spec, CancellationToken cancel)
+  bypassCloudflare;
+}
+
+/// One Paperback bundle running in its own [SourceJsRuntime]: the host
+/// primitives, the shared prelude, the pinned host library, the family's API
+/// adapter, the bundle, and the operation glue are evaluated in that order.
 final class PaperbackSourceHost {
   PaperbackSourceHost({
     required this.runtime,
-    required this.http,
+    PaperbackHttp? http,
+    Future<Map<String, Object?>> Function(Map<String, Object?> wire, int maxBodyBytes)? fetch,
     this.browser,
     this.userAgent = paperbackDefaultUserAgent,
-    this.cloudflareAutoSolveWait = paperbackCloudflareAutoSolveWait,
     void Function(String line)? log,
-  }) : _log = log ?? ((String _) {});
-
-  /// How long a Cloudflare bypass waits for a challenge to clear on its own
-  /// before showing the page to the user.
-  final Duration cloudflareAutoSolveWait;
+  }) : _http = http,
+       _fetch = fetch ?? ((Map<String, Object?> wire, int maxBodyBytes) => http!.exchange(wire, maxBodyBytes: maxBodyBytes)),
+       _log = log ?? ((String _) {});
 
   final SourceJsRuntime runtime;
-  final PaperbackHttp http;
-
-  /// Browser channel for `executeInWebView`; `null` makes it a named
-  /// capability failure.
-  final PaperbackBrowserChannel? browser;
+  final PaperbackHttp? _http;
+  final Future<Map<String, Object?>> Function(Map<String, Object?> wire, int maxBodyBytes) _fetch;
+  final PaperbackHostBrowser? browser;
   final String userAgent;
   final void Function(String line) _log;
 
   PaperbackApiFamily? _family;
   final Map<String, PaperbackLoadedSource> _sources = <String, PaperbackLoadedSource>{};
+  CancellationToken? _currentCancel;
 
   /// The family admitted at [load].
   PaperbackApiFamily get family => _family ?? (throw StateError('No bundle loaded'));
@@ -73,9 +103,7 @@ final class PaperbackSourceHost {
   Map<String, PaperbackLoadedSource> get sources => Map<String, PaperbackLoadedSource>.unmodifiable(_sources);
 
   /// Admits [bytes] against [binding] (digest, family, shape) and only then
-  /// evaluates anything. Seeds state from [settings] per source. [apiFamily]
-  /// is the protocol 1.3 `package.load` family; without it the family comes
-  /// from the artifact kind ([admitBundle]).
+  /// evaluates anything. Seeds state from [settings] per source.
   Future<List<PaperbackLoadedSource>> load(
     Uint8List bytes,
     ArtifactBinding binding,
@@ -99,15 +127,11 @@ final class PaperbackSourceHost {
       cancel: cancel,
     );
     await runtime.evaluate(
-      // The script's completion value (often the exported module) is not
-      // data; discard it. The bundle text itself is evaluated unchanged.
       '${utf8.decode(bytes, allowMalformed: true)}\n;void 0;',
       filename: 'bundle/${binding.sha256.substring(0, 12)}.js',
       cancel: cancel,
     );
     await runtime.evaluate(opsJs, filename: 'paperback/ops.js', cancel: cancel);
-    // Every source of a package sees its own effective settings; a Paperback
-    // bundle hosts one source, so the package scope and its source coincide.
     await _seed(settings, cancel);
     final Object? loaded = await _op('__pbOpsLoad', const <Object?>[], cancel);
     _sources.clear();
@@ -130,13 +154,10 @@ final class PaperbackSourceHost {
     return _sources.values.toList();
   }
 
-  /// Replaces the seeded state with [settings] (protocol `settings.update`).
+  /// Replaces the seeded state with [settings].
   Future<void> updateSettings(SettingsPayload settings, {CancellationToken? cancel}) => _seed(settings, cancel);
 
   Future<void> _seed(SettingsPayload settings, CancellationToken? cancel) async {
-    // A Paperback bundle hosts one source. Before enumeration (the seed must
-    // precede 0.9 `initialise`, which may read state) its ID is the one the
-    // settings scope names.
     final String? only = _sources.length == 1
         ? _sources.keys.single
         : (settings.sources.length == 1 ? settings.sources.keys.single : null);
@@ -147,7 +168,7 @@ final class PaperbackSourceHost {
   }
 
   /// Searches [sourceId]. [cursor] is the source's own pagination metadata
-  /// from a previous page, JSON-encoded; `null` asks for the first page.
+  /// JSON, or `null` for the first page.
   Future<PaperbackSearchPage> search(String sourceId, String query, String? cursor, {CancellationToken? cancel}) async {
     final ok = (await _op('__pbOpsSearch', <Object?>[sourceId, query, cursor], cancel))! as Map<String, Object?>;
     return PaperbackSearchPage(
@@ -164,12 +185,11 @@ final class PaperbackSourceHost {
       (await _op('__pbOpsDetails', <Object?>[sourceId, mangaId], cancel))! as Map<String, Object?>;
 
   Future<Object?> _op(String function, List<Object?> args, CancellationToken? cancel) async {
-    final int misses = http.captureMisses.length;
+    final int misses = _http?.captureMisses.length ?? 0;
     final Object? reply = await runtime.call(function, args, cancel: cancel);
-    if (http.captureMisses.length > misses) {
-      // A capture miss must fail loudly even when the source caught it.
+    if (_http != null && _http.captureMisses.length > misses) {
       throw PaperbackRuntimeException(
-        SourceErrorFailure('No committed capture for: ${http.captureMisses.sublist(misses).join(', ')}'),
+        SourceErrorFailure('No committed capture for: ${_http.captureMisses.sublist(misses).join(', ')}'),
         reason: PaperbackFailureReason.sourceError,
       );
     }
@@ -177,8 +197,6 @@ final class PaperbackSourceHost {
     final failure = map['failure'] as Map<String, Object?>?;
     if (failure != null) {
       final String message = failure['message'] as String? ?? 'unknown failure';
-      // `fromJson` keeps every field the glue reported (a trust reason, an
-      // operation); a capability failure without one names it from the text.
       throw PaperbackRuntimeException(
         SourceFailure.fromJson(<String, Object?>{
           'code': 'source-error',
@@ -204,7 +222,7 @@ final class PaperbackSourceHost {
     runtime.bridge.registerAsync('__pbHost.fetch', (List<Object?> args) {
       final Object? wire = args.isEmpty ? null : args.first;
       if (wire is! Map<String, Object?>) throw const HostCallError('fetch expects an object');
-      return http.exchange(wire, maxBodyBytes: runtime.limits.memoryLimitBytes);
+      return _fetch(wire, runtime.limits.memoryLimitBytes);
     });
     runtime.bridge.registerAsync('__pbHost.wake', (List<Object?> args) async {
       final num ms = args.isEmpty ? 0 : (args.first as num? ?? 0);
@@ -212,21 +230,15 @@ final class PaperbackSourceHost {
       return null;
     });
     runtime.bridge.registerAsync('__pbHost.webview', (List<Object?> args) async {
-      final PaperbackBrowserChannel? channel = browser;
-      if (channel == null) {
+      final PaperbackHostBrowser? b = browser;
+      if (b == null) {
         throw const HostCallError('[capability-unavailable] executeInWebView: no browser port on this host');
       }
       final Object? spec = args.isEmpty ? null : args.first;
       if (spec is! Map<String, Object?>) throw const HostCallError('executeInWebView expects an object');
       final String sourceId = _sources.length == 1 ? _sources.keys.single : '';
       try {
-        return await PaperbackBrowser(
-          channel,
-          sourceId: sourceId,
-          resultTimeout: runtime.limits.operationDeadline,
-          pauseDeadline: runtime.pauseDeadline,
-          resumeDeadline: runtime.resumeDeadline,
-        ).execute(WebViewExecution.fromJs(spec), _currentCancel ?? CancellationToken.none);
+        return await b.executeInWebView(sourceId, spec, _currentCancel ?? CancellationToken.none);
       } on PaperbackBrowserException catch (e) {
         final SourceFailure f = e.failure;
         final String tag = f is CapabilityUnavailableFailure ? 'capability-unavailable' : f.code;
@@ -235,8 +247,8 @@ final class PaperbackSourceHost {
     });
     runtime.installGlobal('__pbHost.hasBrowser', c.boolean(browser != null));
     runtime.bridge.registerAsync('__pbHost.cloudflareBypass', (List<Object?> args) async {
-      final PaperbackBrowserChannel? channel = browser;
-      if (channel == null) {
+      final PaperbackHostBrowser? b = browser;
+      if (b == null) {
         throw const HostCallError(
           '[interaction-required] The source needs a Cloudflare bypass and this host has no browser',
         );
@@ -245,21 +257,9 @@ final class PaperbackSourceHost {
       if (spec is! Map<String, Object?>) throw const HostCallError('cloudflareBypass expects an object');
       final String sourceId = _sources.length == 1 ? _sources.keys.single : '';
       try {
-        return await PaperbackBrowser(
-          channel,
-          sourceId: sourceId,
-          resultTimeout: runtime.limits.operationDeadline,
-          pauseDeadline: runtime.pauseDeadline,
-          resumeDeadline: runtime.resumeDeadline,
-        ).bypassCloudflare(
-          CloudflareBypass.fromJs(spec),
-          _currentCancel ?? CancellationToken.none,
-          autoSolveWait: cloudflareAutoSolveWait,
-        );
+        return await b.bypassCloudflare(sourceId, spec, _currentCancel ?? CancellationToken.none);
       } on PaperbackBrowserException catch (e) {
         final SourceFailure f = e.failure;
-        // A browser that cannot run the bypass leaves the challenge for the
-        // user: the operation still needs an interaction, not a capability.
         final String tag = f is CapabilityUnavailableFailure ? 'interaction-required' : f.code;
         throw HostCallError('[$tag] Cloudflare bypass: ${f.message}');
       }
@@ -288,8 +288,6 @@ final class PaperbackSourceHost {
     _sync('__pbHost.md5', (JsContext c, List<JsValue> a) => c.string(crypto.md5.convert(_bytes(a)).toString()));
     _sync('__pbHost.hostOf', (JsContext c, List<JsValue> a) => c.string(Uri.tryParse(_string(a))?.host ?? ''));
   }
-
-  CancellationToken? _currentCancel;
 
   void _sync(String name, JsValue Function(JsContext c, List<JsValue> args) fn) {
     runtime.installGlobal(
@@ -328,10 +326,56 @@ final class PaperbackSourceHost {
 final class PaperbackSearchPage {
   const PaperbackSearchPage({required this.items, this.nextCursor});
 
-  /// `{mangaId, title, imageUrl?, subtitle?, contentRating?}` per item.
   final List<Map<String, Object?>> items;
-
-  /// The source's own `PagedResults.metadata`, JSON-encoded; `null` when the
-  /// source returned none.
   final String? nextCursor;
 }
+
+/// Maps adapter details output to [MangaMetadata].
+MangaMetadata metadataOf(Map<String, Object?> details) {
+  final m = details['metadata']! as Map<String, Object?>;
+  return MangaMetadata.fromJson(<String, Object?>{
+    ...m,
+    'status': publishingStatusOf(m['status'] as String?).name,
+    for (final String key in const <String>['altTitles', 'authors', 'artists', 'tags']) key: _strings(m[key]),
+  });
+}
+
+/// Maps adapter details output to [NativeChapter]s, keeping the source's
+/// chapter IDs and order exactly.
+List<NativeChapter> chaptersOf(Map<String, Object?> details, PaperbackApiFamily family) => <NativeChapter>[
+  for (final Object? c in details['chapters'] as List<Object?>? ?? const <Object?>[])
+    if (c is Map<String, Object?> && c['chapterId'] is String)
+      NativeChapter(
+        chapterId: c['chapterId']! as String,
+        sourceOrder: c['sourceOrder']! as int,
+        context: <String, Object?>{
+          'apiFamily': family.wire,
+          for (final MapEntry<String, Object?> e
+              in (c['context'] as Map<String, Object?>? ?? const <String, Object?>{}).entries)
+            if (e.value != null) e.key: e.value,
+        },
+        title: c['title'] as String?,
+        chapterNumber: (c['chapterNumber'] as num?)?.toDouble(),
+        volumeNumber: (c['volumeNumber'] as num?)?.toDouble(),
+        scanlators: _strings(c['scanlators']),
+        language: c['language'] as String?,
+        dateUploaded: c['dateUploaded'] is String ? DateTime.tryParse(c['dateUploaded']! as String)?.toUtc() : null,
+      ),
+];
+
+/// Paperback status strings are free text; map the common spellings.
+PublishingStatus publishingStatusOf(String? status) {
+  final String s = (status ?? '').toLowerCase();
+  if (s.contains('ongoing') || s.contains('releasing') || s.contains('publishing')) return PublishingStatus.ongoing;
+  if (s.contains('complete') || s.contains('finished') || s.contains('ended')) return PublishingStatus.completed;
+  if (s.contains('hiatus')) return PublishingStatus.hiatus;
+  if (s.contains('cancel') || s.contains('dropped') || s.contains('abandon')) return PublishingStatus.cancelled;
+  return PublishingStatus.unknown;
+}
+
+List<String> _strings(Object? v) => v is List<Object?>
+    ? <String>[
+        for (final Object? s in v)
+          if (s is String) s,
+      ]
+    : const <String>[];

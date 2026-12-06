@@ -74,3 +74,22 @@ Future<PaperbackRuntimeException> caught(Future<Object?> op) async {
   }
   throw StateError('expected the operation to fail');
 }
+
+/// Installs `__paperbackHost.request` onto [runtime] backed by [client],
+/// matching the body-size limit of [PaperbackSourceHost] (half the JS heap).
+void installHttpHost(SourceJsRuntime runtime, http.Client client) {
+  final pbHttp = PaperbackHttp(client);
+  final int maxBodyBytes = runtime.limits.memoryLimitBytes ~/ 2;
+  runtime.bridge.registerAsync('__paperbackHostRequest', (List<Object?> args) async {
+    final wire = args.isNotEmpty && args.first is Map<Object?, Object?>
+        ? Map<String, Object?>.from(args.first! as Map<Object?, Object?>)
+        : const <String, Object?>{};
+    final Map<String, Object?> res = await pbHttp.exchange(wire, maxBodyBytes: maxBodyBytes);
+    final Object? body = res['body'];
+    return <String, Object?>{
+      ...res,
+      'text': body is List<int> ? utf8.decode(body, allowMalformed: true) : '',
+    };
+  });
+  runtime.context.eval('globalThis.__paperbackHost = { request: (r) => __paperbackHostRequest(r) };').dispose();
+}

@@ -1,7 +1,6 @@
 // Shared Paperback in-app QuickJS worker isolate test cases for mobile device
 // suites (U10 iOS, U12 Android).
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -56,20 +55,16 @@ Future<Map<String, Object?>> verifyQuickJsRootAndWorker() async {
 /// root-isolate kill, and host-call deadline + protocol 1.3 interaction pause.
 void registerPaperbackIsolateCoreCases({
   required PaperbackRuntimeLimits Function() siteLimits,
-  required Duration? Function() deadlineHeadroom,
-  required SupervisorLimits supervisorLimits,
   required void Function(String scenario, Map<String, Object?> data) record,
   bool includeMangahub = false,
   bool includeMemoryExhaustion = false,
 }) {
   test(
-    'AE4: WeebCentral 0.9 and 0.8 bundles search, fetch details and chapters (KTD25 limits)',
+    'AE4: WeebCentral 0.9 and 0.8 bundles search, fetch details and chapters',
     () async {
       final InAppSiteRun run = await runSiteInIsolate(
         'weebcentral',
         limits: siteLimits(),
-        deadlineHeadroom: deadlineHeadroom() ?? Duration.zero,
-        supervisorLimits: supervisorLimits,
       );
       record('paperback-weebcentral', <String, Object?>{
         'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
@@ -100,8 +95,6 @@ void registerPaperbackIsolateCoreCases({
       final InAppSiteRun run = await runSiteInIsolate(
         'mangadex',
         limits: siteLimits(),
-        deadlineHeadroom: deadlineHeadroom() ?? Duration.zero,
-        supervisorLimits: supervisorLimits,
       );
       record('paperback-mangadex', <String, Object?>{
         'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
@@ -133,8 +126,6 @@ void registerPaperbackIsolateCoreCases({
         final InAppSiteRun run = await runSiteInIsolate(
           'mangahub',
           limits: siteLimits(),
-          deadlineHeadroom: deadlineHeadroom() ?? Duration.zero,
-          supervisorLimits: supervisorLimits,
         );
         record('paperback-mangahub', <String, Object?>{
           'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
@@ -159,35 +150,32 @@ void registerPaperbackIsolateCoreCases({
     test(
       'a $mode JS loop ends at the native deadline while the worker isolate is blocked',
       () async {
-        final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-          PaperbackIsolateWorkerConfig(
-            limits: paperbackLoopLimits(const Duration(milliseconds: 400)),
-            clientFactory: () => LoggingReplayClient(const <String>[]),
-            adapterFactory: (_, _, _) => const LoopingAdapter(),
-          ),
+        final PaperbackIsolateHost h = await startLoopIsolate(
+          limits: paperbackLoopLimits(const Duration(milliseconds: 400)),
         );
-        await h.handshake();
-        expect((await h.loadLoopPackage()).error, isNull);
-        final watch = Stopwatch()..start();
-        final String id = h.search(mode);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        h.cancel(id);
-        final ProtocolFrame reply = await h
-            .reply(id)
-            .timeout(const Duration(seconds: 10));
-        watch.stop();
-        final code = reply.error!['code']! as String;
-        record('loop-$mode', <String, Object?>{
-          'code': code,
-          'elapsedMs': watch.elapsedMilliseconds,
-        });
-        if (mode == 'sync') expect(code, 'timeout');
-        expect(<String>{'timeout', 'cancelled'}, contains(code));
-        final ProtocolFrame next = await h
-            .reply(h.search('again'))
-            .timeout(const Duration(seconds: 10));
-        expect(next.ok!['warnings'], <String>['ok:again']);
-        expect(await h.shutdown(), 0);
+        try {
+          final watch = Stopwatch()..start();
+          final SourceOutcome<PaperbackSearchPage> res = await h.search(
+            'Loop',
+            mode,
+            null,
+            cancel: CancellationToken.none,
+          );
+          watch.stop();
+          expect(res.failureOrNull, isA<TimeoutFailure>());
+          record('loop-$mode', <String, Object?>{
+            'elapsedMs': watch.elapsedMilliseconds,
+          });
+          final SourceOutcome<PaperbackSearchPage> next = await h.search(
+            'Loop',
+            'again',
+            null,
+            cancel: CancellationToken.none,
+          );
+          expect(next.valueOrNull?.items.single['mangaId'], 'ok:again');
+        } finally {
+          await h.close();
+        }
       },
     );
   }
@@ -196,31 +184,31 @@ void registerPaperbackIsolateCoreCases({
     test(
       'memory exhaustion in one JS call stops at the native memory limit while the isolate is blocked',
       () async {
-        final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-          PaperbackIsolateWorkerConfig(
-            limits: paperbackLoopLimits(
-              const Duration(minutes: 5),
-              memory: 16 * 1024 * 1024,
-            ),
-            clientFactory: () => LoggingReplayClient(const <String>[]),
-            adapterFactory: (_, _, _) => const LoopingAdapter(),
+        final PaperbackIsolateHost h = await startLoopIsolate(
+          limits: paperbackLoopLimits(
+            const Duration(minutes: 5),
+            memory: 16 * 1024 * 1024,
           ),
         );
-        await h.handshake();
-        expect((await h.loadLoopPackage()).error, isNull);
-        final watch = Stopwatch()..start();
-        final ProtocolFrame reply = await h
-            .reply(h.search('memory'))
-            .timeout(const Duration(seconds: 30));
-        watch.stop();
-        record('memory-exhaustion', <String, Object?>{
-          'code': reply.error!['code'],
-          'message': reply.error!['message'],
-          'elapsedMs': watch.elapsedMilliseconds,
-        });
-        expect(reply.error!['code'], 'source-error');
-        expect(reply.error!['message']! as String, contains('memory limit'));
-        expect(await h.shutdown(), 0);
+        try {
+          final watch = Stopwatch()..start();
+          final SourceOutcome<PaperbackSearchPage> res = await h.search(
+            'Loop',
+            'memory',
+            null,
+            cancel: CancellationToken.none,
+          );
+          watch.stop();
+          final SourceFailure? failure = res.failureOrNull;
+          expect(failure, isA<SourceErrorFailure>());
+          expect((failure! as SourceErrorFailure).message, contains('memory limit'));
+          record('memory-exhaustion', <String, Object?>{
+            'message': failure.message,
+            'elapsedMs': watch.elapsedMilliseconds,
+          });
+        } finally {
+          await h.close();
+        }
       },
     );
   }
@@ -228,75 +216,52 @@ void registerPaperbackIsolateCoreCases({
   test(
     'kill stops a JS loop from the root isolate through the adopted interrupt token',
     () async {
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: paperbackLoopLimits(const Duration(minutes: 5)),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
+      final PaperbackIsolateHost h = await startLoopIsolate(
+        limits: paperbackLoopLimits(const Duration(minutes: 5)),
       );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      h.search('sync');
+      final Future<SourceOutcome<PaperbackSearchPage>> inFlight = h.search(
+        'Loop',
+        'sync',
+        null,
+        cancel: CancellationToken.none,
+      );
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final watch = Stopwatch()..start();
-      expect(h.process.kill(), isTrue);
-      final int exit = await h.process.exitCode.timeout(
+      await h.close();
+      final SourceOutcome<PaperbackSearchPage> res = await inFlight.timeout(
         const Duration(seconds: 10),
       );
       watch.stop();
       record('kill', <String, Object?>{
-        'exit': exit,
+        'outcome': '${res.failureOrNull}',
         'elapsedMs': watch.elapsedMilliseconds,
       });
-      expect(exit, -9);
+      expect(res.failureOrNull, isNotNull);
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     },
   );
 
   test(
-    'a host call that never completes is bounded by the deadline; interaction events pause it',
+    'a host call that never completes is bounded by the deadline',
     () async {
       const deadline = Duration(milliseconds: 300);
-      final IsolateWorkerHarness h = await IsolateWorkerHarness.start(
-        PaperbackIsolateWorkerConfig(
-          limits: paperbackLoopLimits(deadline),
-          clientFactory: () => LoggingReplayClient(const <String>[]),
-          adapterFactory: (_, _, _) => const LoopingAdapter(),
-        ),
+      final PaperbackIsolateHost h = await startLoopIsolate(
+        limits: paperbackLoopLimits(deadline),
       );
-      await h.handshake();
-      expect((await h.loadLoopPackage()).error, isNull);
-      expect(
-        (await h.reply(h.search('host')).timeout(const Duration(seconds: 10)))
-            .error!['code'],
-        'timeout',
-      );
-      final String id = h.search('host');
-      ProtocolFrame? early;
-      final Future<ProtocolFrame> reply = h.reply(id);
-      unawaited(reply.then((ProtocolFrame f) => early = f));
-      h.event(
-        WorkerInteractionStarted.op,
-        WorkerInteractionStarted(of: id, timeout: deadline * 10).toJson(),
-      );
-      await Future<void>.delayed(deadline * 4);
-      expect(early, isNull);
-      h.event(
-        WorkerInteractionEnded.op,
-        WorkerInteractionEnded(of: id, paused: deadline * 4).toJson(),
-      );
-      final watch = Stopwatch()..start();
-      final ProtocolFrame done = await reply.timeout(
-        const Duration(seconds: 10),
-      );
-      expect(done.error!['code'], 'timeout');
-      expect(await h.shutdown(), 0);
-      record('host-call-deadline-and-pause', <String, Object?>{
-        'deadlineMs': deadline.inMilliseconds,
-        'pausedMs': (deadline * 4).inMilliseconds,
-        'resumedToTimeoutMs': watch.elapsedMilliseconds,
-      });
+      try {
+        final SourceOutcome<PaperbackSearchPage> res = await h.search(
+          'Loop',
+          'host',
+          null,
+          cancel: CancellationToken.none,
+        );
+        expect(res.failureOrNull, isA<TimeoutFailure>());
+        record('host-call-deadline', <String, Object?>{
+          'deadlineMs': deadline.inMilliseconds,
+        });
+      } finally {
+        await h.close();
+      }
     },
   );
 }

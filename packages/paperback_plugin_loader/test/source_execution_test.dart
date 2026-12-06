@@ -16,7 +16,6 @@ import 'package:checks/checks.dart';
 import 'package:desktop_webview/desktop_webview.dart';
 import 'package:http/http.dart' as http;
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:paperback_plugin_loader/testing.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:test/scaffolding.dart';
 
@@ -25,7 +24,7 @@ import 'support/paperback_scenarios.dart';
 import 'support/scripted_browser_port.dart';
 
 /// Runs [site]'s scenario against its committed capture. [port] serves
-/// browser reverse requests when given.
+/// browser calls when given.
 Future<(List<BundleRun>, MultiReplayHttpClient)> _replay(
   String site, {
   BrowserPort? port,
@@ -33,59 +32,20 @@ Future<(List<BundleRun>, MultiReplayHttpClient)> _replay(
 }) async {
   final client = MultiReplayHttpClient.load(<Directory>[Directory('${paperbackFixtures().path}/$site')]);
   final repos = <PinnedRepository>[for (final PinnedBundle b in captureSites[site]!) PinnedRepository.load(b.repoDir)];
-  final BrowserReverseBridge? bridge = port == null
-      ? null
-      : BrowserReverseBridge(
-          port: port,
-          resolveSource: (String? packageId, String sourceId) {
-            for (final r in repos) {
-              for (final MapEntry<String, Map<String, Object?>> pin in r.pins.entries) {
-                final PaperbackCatalogEntry e = r.entry(pin.key);
-                if (e.packageId == packageId && e.sourceId == sourceId) {
-                  return SourceIdentity(
-                    ecosystem: 'paperback',
-                    packageId: e.packageId,
-                    sourceId: sourceId,
-                    artifact: ArtifactBinding(
-                      sha256: pin.value['sha256']! as String,
-                      kind: e.family.artifactKind,
-                      version: e.version,
-                    ),
-                  );
-                }
-              }
-            }
-            return null;
-          },
-        );
-  final supervisor = WorkerSupervisor(
-    spec: const WorkerSpec(label: 'paperback', executable: 'in-process'),
-    limits: const SupervisorLimits(
-      maxConcurrentPackages: 1,
-      operationDeadline: Duration(minutes: 15),
-      cancelGrace: Duration(seconds: 5),
-      interactionTimeout: Duration(seconds: 5),
-      shutdownGrace: Duration(seconds: 5),
-    ),
-    launcher: inProcessPaperbackLauncher(
-      client: wrap == null ? client : wrap(client),
-      limits: testLimits(deadline: const Duration(minutes: 15)),
-    ),
-    onReverseRequest: bridge?.handle,
-  );
-  bridge?.emitEvent = supervisor.sendEvent;
   final Directory cache = Directory.systemTemp.createTempSync('paperback_exec');
   final provider = PaperbackSourceProvider(
     client: client,
+    siteClient: wrap == null ? client : wrap(client),
     cache: ArtifactCache(cache),
     trust: PinnedRepository.pinnedTrust(repos),
-    worker: () async => (await supervisor.start()).map((_) => supervisor),
+    browserPort: port,
+    interactionTimeout: const Duration(seconds: 5),
+    limits: testLimits(deadline: const Duration(minutes: 5)),
+    cloudflareAutoSolveWait: Duration.zero,
   );
   try {
     return (await runSiteScenario(provider, site), client);
   } finally {
-    await supervisor.close();
-    await bridge?.close();
     cache.deleteSync(recursive: true);
   }
 }
@@ -292,26 +252,13 @@ void main() {
           return const BrowserCompleted<void>(null);
         },
       );
-      final channel = InProcessBrowserChannel(
-        port: port,
-        source: SourceIdentity(
-          ecosystem: 'paperback',
-          packageId: 'kittycatgit',
-          sourceId: 'Mangahub',
-          artifact: ArtifactBinding(
-            sha256: repo.pinnedSha256('Mangahub'),
-            kind: PaperbackApiFamily.v08.artifactKind,
-            version: '4.0.0',
-          ),
-        ),
-        interactionTimeout: const Duration(seconds: 5),
-      );
       final client = _Gate(replay(), challengeUntilCleared: true, browserUserAgent: browserUa);
       final HostUnderTest h = await HostUnderTest.load(
         repo.bundle('Mangahub'),
         PaperbackApiFamily.v08,
         client: client,
-        browser: channel,
+        port: port,
+        interactionTimeout: const Duration(seconds: 5),
       );
       try {
         final PaperbackSearchPage page = await h.search('Oshimai');
@@ -337,7 +284,6 @@ void main() {
         }
       } finally {
         h.dispose();
-        await channel.close();
       }
     });
 

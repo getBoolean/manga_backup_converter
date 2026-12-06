@@ -50,14 +50,6 @@ void _record(String key, Object? value) {
   print('SRT_U10 $key ${jsonEncode(value)}');
 }
 
-const SupervisorLimits _supervisorLimits = SupervisorLimits(
-  maxConcurrentPackages: 1,
-  operationDeadline: Duration(minutes: 15),
-  cancelGrace: Duration(seconds: 5),
-  interactionTimeout: Duration(seconds: 5),
-  shutdownGrace: Duration(seconds: 5),
-);
-
 PaperbackRuntimeLimits _limits({
   Duration deadline = const Duration(minutes: 15),
 }) => paperbackLoopLimits(deadline);
@@ -209,23 +201,6 @@ void main() {
     test('the vendored QuickJS-ng library loads and evaluates on the root and a worker isolate', () async {
       _record('quickjsSmoke', await verifyQuickJsRootAndWorker());
     });
-
-    test(
-      'KTD25: limits derived on this device from a worker isolate measurement',
-      () async {
-        final PaperbackWorkerPlan plan = await planPaperbackIsolateWorker();
-        _record('sizing', <String, Object?>{
-          ...plan.sizing.toJson(),
-          'deadlineHeadroomMicros': plan.deadlineHeadroom.inMicroseconds,
-          'cancelGraceMicros': plan.cancelGrace.inMicroseconds,
-        });
-        expect(
-          plan.sizing.limits.maxStackBytes,
-          lessThan(plan.sizing.device.threadStackBytes ?? 1 << 40),
-        );
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
   });
 
   group('Paperback in an in-app worker isolate (AE4, AE7)', () {
@@ -240,8 +215,6 @@ void main() {
 
     registerPaperbackIsolateCoreCases(
       siteLimits: _limits,
-      deadlineHeadroom: () => null,
-      supervisorLimits: _supervisorLimits,
       record: _record,
     );
 
@@ -260,7 +233,6 @@ void main() {
         final InAppSiteRun run = await runSiteInIsolate(
           'mangafire',
           limits: _limits(deadline: const Duration(minutes: 2)),
-          supervisorLimits: _supervisorLimits,
           port: port,
         );
         final BundleRun r = run.runs.single;

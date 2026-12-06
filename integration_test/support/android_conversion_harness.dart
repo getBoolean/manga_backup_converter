@@ -25,7 +25,6 @@ import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
-import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:tachi_plugin_loader/testing.dart';
@@ -214,7 +213,7 @@ final class AndroidConversionHarness extends ConversionHarness {
         inkdex: Directory('$paperback/inkdex-0.9'),
       ),
       aidokuSiteClient: aidokuSite,
-      paperbackSiteClient: () => FileHoldClient(
+      paperbackSiteClient: FileHoldClient(
         MultiReplayHttpClient.load(<Directory>[
           Directory('$paperback/weebcentral'),
           Directory('$paperback/mangafire'),
@@ -264,7 +263,6 @@ final class AndroidConversionHarness extends ConversionHarness {
     'browserSessions': runtimes.browserPort?.sessions.length,
     'gatedCalls': runtimes.backgroundGate.pendingCalls,
     'tachiScopeOpen': runtimes.tachiScope != null,
-    'paperbackScopeOpen': runtimes.paperbackScope != null,
     'servicePids': servicePids(),
   };
 

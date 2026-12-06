@@ -90,28 +90,23 @@ void main() {
             .isA<ArtifactIncompatibleFailure>();
       });
 
-      test('the adapter hosts the package as the family package.load names', () async {
-        final Directory temp = Directory.systemTemp.createTempSync('pb_family_');
+      test('the host loads the package as the family explicitly named', () async {
         final runtime = SourceJsRuntime(limits: testLimits());
         try {
-          final file = File('${temp.path}/bundle.bin')..writeAsBytesSync(mangadex09);
-          final PackageLoadResponse loaded =
-              await PaperbackApiAdapter(
-                http: PaperbackHttp(MockClient((_) async => http.Response('', 404))),
-              ).load(
-                runtime,
-                PackageLoadRequest(
-                  artifact: generic(mangadex09),
-                  path: file.path,
-                  settings: emptySettings(),
-                  apiFamily: 'paperback-0.9',
-                ),
-                CancellationToken.none,
-              );
-          check(loaded.sources.single.capabilities.apiFamilies).deepEquals(<String>{'paperback-0.9'});
+          final host = PaperbackSourceHost(
+            runtime: runtime,
+            http: PaperbackHttp(MockClient((_) async => http.Response('', 404))),
+          );
+          final List<PaperbackLoadedSource> loaded = await host.load(
+            mangadex09,
+            generic(mangadex09),
+            emptySettings(),
+            apiFamily: 'paperback-0.9',
+          );
+          check(loaded).length.equals(1);
+          check(host.family).equals(PaperbackApiFamily.v09);
         } finally {
           runtime.dispose();
-          temp.deleteSync(recursive: true);
         }
       });
     });
@@ -180,7 +175,6 @@ void main() {
           asked.add((key, fingerprint));
           return answer;
         }),
-        worker: () async => const SourceFailed<WorkerSupervisor>(RuntimeUnavailableFailure('no worker in this test')),
       );
     });
     tearDown(() => cacheDir.deleteSync(recursive: true));
@@ -259,22 +253,12 @@ void main() {
         requests.add(r);
         return http.Response('', 404);
       });
-      final supervisor = WorkerSupervisor(
-        spec: const WorkerSpec(label: 'paperback', executable: 'in-process'),
-        limits: const SupervisorLimits(
-          maxConcurrentPackages: 1,
-          operationDeadline: Duration(seconds: 20),
-          cancelGrace: Duration(seconds: 2),
-          interactionTimeout: Duration(seconds: 2),
-          shutdownGrace: Duration(seconds: 2),
-        ),
-        launcher: inProcessPaperbackLauncher(client: client, limits: testLimits()),
-      );
       final p = PaperbackSourceProvider(
         client: client,
+        siteClient: client,
         cache: ArtifactCache(cacheDir),
         trust: (_, _) async => null,
-        worker: () async => (await supervisor.start()).map((_) => supervisor),
+        limits: testLimits(),
       );
       try {
         final ArtifactLease lease =
@@ -282,18 +266,13 @@ void main() {
         final Uint8List bytes = File(lease.path).readAsBytesSync()..[10] ^= 1;
         File(lease.path).writeAsBytesSync(bytes);
         final SourceOutcome<SourcePackage> opened = await p.openPackage(lease, SettingsSnapshot());
-        // The supervisor's staged-artifact re-hash refuses it first; the
-        // worker's own re-hash (a `changed` trust failure) is covered in
-        // runtime/worker_test.dart.
         check(opened)
             .isA<SourceFailed<SourcePackage>>()
             .has((SourceFailed<SourcePackage> f) => f.failure, 'failure')
             .isA<ArtifactIncompatibleFailure>();
         check(requests).isEmpty();
         lease.release();
-      } finally {
-        await supervisor.close();
-      }
+      } finally {}
     });
 
     test('an artifact not admitted by the provider is refused as first-seen', () async {

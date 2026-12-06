@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:desktop_webview/desktop_webview.dart';
 import 'package:mangabackupconverter_cli/src/commands/desktop_runtime.dart';
-import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_paperback.dart';
-import 'package:paperback_plugin_loader/paperback_plugin_loader.dart' show planPaperbackWorker, PaperbackWorkerPlan;
+import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart' show TachiWorkerLocation;
 
@@ -63,24 +63,22 @@ Future<void> runRuntimeCheck(List<String> args) async {
         ok = ok && started is SourceSuccess<WorkerSupervisor>;
     }
 
-    // Paperback worker: this executable re-launched.
-    final PaperbackWorkerPlan plan = planPaperbackWorker();
-    final paperback = ConversionRuntimeScope(
-      workers: <WorkerKind, WorkerSpec>{
-        WorkerKind.paperback: desktopPaperbackWorkerSpec(plan),
-      },
-      limits: plan.adoptLimits(interactionTimeout: CliBrowserPolicy.interactionTimeout),
-    );
-    scopes.add(paperback);
-    final SourceOutcome<WorkerSupervisor> pb = await paperback.worker(WorkerKind.paperback);
-    report['paperback'] = switch (pb) {
-      SourceSuccess<WorkerSupervisor>(value: final WorkerSupervisor s) => <String, Object?>{
-        'pid': s.handshake?.pid,
-        'protocol': '${s.handshake?.protocolVersion}.${s.handshake?.protocolMinor}',
-      },
-      SourceFailed<WorkerSupervisor>(:final SourceFailure failure) => <String, Object?>{'error': '$failure'},
-    };
-    ok = ok && pb is SourceSuccess<WorkerSupervisor>;
+    // Paperback QuickJS runtime in a worker isolate.
+    try {
+      final Object? evaluated = await Isolate.run(() async {
+        final r = SourceJsRuntime(limits: PaperbackRuntimeLimits.defaults(), name: 'runtime-check');
+        try {
+          return await r.evaluate('6 * 7');
+        } finally {
+          r.dispose();
+        }
+      });
+      report['paperback'] = <String, Object?>{'quickjs': true, 'evaluated': evaluated};
+      ok = ok && evaluated == 42;
+    } on Object catch (e) {
+      report['paperback'] = <String, Object?>{'error': '$e'};
+      ok = false;
+    }
 
     // Exercise the normal browser configuration with a self-contained HTML document.
     final Directory dataRoot = await Directory.systemTemp.createTemp('mbc-runtime-check-');

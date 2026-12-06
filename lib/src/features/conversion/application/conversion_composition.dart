@@ -41,12 +41,6 @@ import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 part 'conversion_composition_android.dart';
 part 'conversion_composition_ios.dart';
 
-/// The worker spec of the in-app Paperback isolate (no executable runs).
-const WorkerSpec inAppPaperbackWorkerSpec = WorkerSpec(
-  label: 'paperback',
-  executable: 'in-app-isolate',
-);
-
 /// What every platform's local runtimes run with. Production passes live
 /// clients; the integration harnesses pass replaying ones, so no test
 /// reaches a server.
@@ -56,10 +50,10 @@ abstract base class LocalRuntimeConfig {
     required this.interactionTimeout,
     http.Client? client,
     this.aidokuSiteClient,
-    this.paperbackSiteClient = _liveClient,
+    this.paperbackSiteClient,
     TachiFetch? tachiFetch,
     this.tachiPolicy = const TachiArtifactPolicy(),
-    this.paperbackPlan,
+    this.paperbackLimits,
     this.onLog,
     Redactor? redactor,
   }) : client = client ?? http.Client(),
@@ -70,7 +64,7 @@ abstract base class LocalRuntimeConfig {
   /// App-private directory for artifact caches and worker state.
   final Directory storageRoot;
 
-  /// Bound on a visible browser interaction (`host.browser.show`).
+  /// Bound on a visible browser interaction.
   final Duration interactionTimeout;
 
   /// Catalogs, Paperback bundles and `.aix` downloads (root isolate).
@@ -79,16 +73,15 @@ abstract base class LocalRuntimeConfig {
   /// Aidoku source traffic; a new live client per plugin when `null`.
   final http.Client? aidokuSiteClient;
 
-  /// Paperback source traffic, created inside the worker isolate. It must
-  /// capture only sendable state.
-  final PaperbackClientFactory paperbackSiteClient;
+  /// Paperback source traffic; defaults to [client] when `null`.
+  final http.Client? paperbackSiteClient;
 
   /// Tachi `repo.json`/`index.json` and artifact downloads.
   late final TachiFetch tachiFetch;
   final TachiArtifactPolicy tachiPolicy;
 
-  /// The Paperback worker plan; measured on this device when `null`.
-  final PaperbackWorkerPlan? paperbackPlan;
+  /// QuickJS limits for Paperback worker isolates; probed when `null`.
+  final PaperbackRuntimeLimits? paperbackLimits;
 
   /// Diagnostic lines, already redacted.
   final void Function(String line)? onLog;
@@ -96,8 +89,6 @@ abstract base class LocalRuntimeConfig {
   /// Every log line and failure message passes through it; settings secrets
   /// are registered as sources open (KTD9).
   final Redactor redactor;
-
-  static http.Client _liveClient() => http.Client();
 
   static TachiFetch _httpFetch(http.Client client) => (Uri url) async {
     final http.Response response = await client.get(url);
@@ -109,15 +100,13 @@ abstract base class LocalRuntimeConfig {
 }
 
 /// The device's local source runtimes, created once per app process and
-/// shared by every conversion. Per-conversion scopes (the Paperback worker
-/// isolate, the Tachi worker, their browser bridges) are created on first
-/// use and closed by the conversion's owner ([attach]).
+/// shared by every conversion.
 abstract base class LocalSourceRuntimes {
   LocalSourceRuntimes._({
     required this.config,
     required SourceOutcome<SourceProvider> aidoku,
     required this.browserPort,
-    required this.paperbackPlan,
+    required this.paperbackLimits,
     this.browserUnavailable,
     this.workerGate,
   }) : _aidokuProvider = aidoku;
@@ -132,17 +121,13 @@ abstract base class LocalSourceRuntimes {
   /// Why [browserPort] is `null`, when it is.
   final SourceFailure? browserUnavailable;
 
-  final PaperbackWorkerPlan paperbackPlan;
+  final PaperbackRuntimeLimits paperbackLimits;
 
-  /// The app-lifecycle gate the conversion's workers (Paperback isolate,
-  /// Tachi worker) pass through, or `null` where the platform gates only
-  /// Aidoku (iOS).
+  /// The app-lifecycle gate in front of Aidoku, Paperback, and Tachi, or
+  /// `null` where the platform gates only Aidoku (iOS).
   final BackgroundGate? workerGate;
 
   _ConversionScope? _current;
-
-  /// The current conversion's Paperback worker scope, once started.
-  ConversionRuntimeScope? get paperbackScope => _current?.paperback;
 
   /// Why Paperback cannot run on this device, or `null`.
   SourceFailure? _paperbackProbe() => null;
@@ -171,10 +156,15 @@ abstract base class LocalSourceRuntimes {
       probe: _paperbackProbe,
       createLoader: (RuntimeContext context) => PaperbackPluginLoader(
         client: config.client,
+        siteClient: config.paperbackSiteClient,
         artifacts: ArtifactCache(
           Directory('${config.storageRoot.path}/paperback_artifacts'),
         ),
-        worker: _paperbackWorker,
+        browserPort: browserPort,
+        interactionTimeout: config.interactionTimeout,
+        limits: paperbackLimits,
+        gate: workerGate,
+        onLog: _log,
         onSettings: _registerSecrets,
         settingsFor: context.settingsFor,
       ),
@@ -236,57 +226,6 @@ abstract base class LocalSourceRuntimes {
     return opened;
   }
 
-  Future<SourceOutcome<WorkerSupervisor>> _paperbackWorker(
-    ConversionOwner? owner,
-  ) async {
-    final _ConversionScope? scope = _attached();
-    if (scope == null) return _notAttached<WorkerSupervisor>('Paperback');
-    final PaperbackWorkerPlan plan = paperbackPlan;
-    final ConversionRuntimeScope
-    workers = scope.paperback ??= ConversionRuntimeScope(
-      workers: const <WorkerKind, WorkerSpec>{
-        WorkerKind.paperback: inAppPaperbackWorkerSpec,
-      },
-      limits: plan.adoptLimits(interactionTimeout: config.interactionTimeout),
-      launcher: isolatePaperbackLauncher(
-        PaperbackIsolateWorkerConfig(
-          limits: plan.sizing.limits,
-          deadlineHeadroom: plan.deadlineHeadroom,
-          clientFactory: config.paperbackSiteClient,
-          browserEnabled: browserPort != null,
-        ),
-      ),
-      browserPort: browserPort,
-      resolveBrowserSource: (WorkerKind kind, String? packageId, String id) =>
-          _hostedIdentity(scope.paperback, kind, 'paperback', packageId, id),
-      onLog: _log,
-      redactor: config.redactor,
-      gate: workerGate,
-    );
-    return workers.worker(WorkerKind.paperback);
-  }
-
-  /// The identity of [sourceId] in a package the scope's worker hosts now.
-  static SourceIdentity? _hostedIdentity(
-    ConversionRuntimeScope? scope,
-    WorkerKind kind,
-    String ecosystem,
-    String? packageId,
-    String sourceId,
-  ) {
-    if (scope == null || packageId == null) return null;
-    final ArtifactBinding? artifact = scope.supervisors[kind]?.artifactOf(
-      packageId,
-    );
-    if (artifact == null) return null;
-    return SourceIdentity(
-      ecosystem: ecosystem,
-      packageId: packageId,
-      sourceId: sourceId,
-      artifact: artifact,
-    );
-  }
-
   static SourceFailed<T> _notAttached<T>(String runtime) => SourceFailed<T>(
     RuntimeUnavailableFailure(
       'No conversion owns the $runtime runtime (attach it before loading)',
@@ -299,7 +238,6 @@ final class _ConversionScope {
   _ConversionScope(this.owner);
 
   final ConversionOwner owner;
-  ConversionRuntimeScope? paperback;
   TachiRuntime? tachiRuntime;
 
   /// Closes the platform's Tachi worker scope.
@@ -307,7 +245,6 @@ final class _ConversionScope {
   Future<void>? _closing;
 
   Future<void> close() => _closing ??= () async {
-    await paperback?.close();
     await closeTachi?.call();
   }();
 }

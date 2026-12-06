@@ -271,7 +271,6 @@ void registerBackgroundCases() {
             h.checkRun(await h.convert(hold.source, hold.target));
             expect(h.outDir.listSync(), hasLength(1));
             expect(h.resources()['tachiScopeOpen'], isFalse);
-            expect(h.resources()['paperbackScopeOpen'], isFalse);
             _receipt('programmatic-declined', <String, Object?>{
               'ecosystem': hold.ecosystem,
               'events': events,

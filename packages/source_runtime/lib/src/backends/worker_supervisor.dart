@@ -1444,8 +1444,8 @@ class WorkerSupervisor {
   }
 }
 
-/// Worker processes a desktop conversion may own.
-enum WorkerKind { jvm, paperback }
+/// Worker processes a conversion may own.
+enum WorkerKind { jvm }
 
 /// Conversion-scoped owner of the desktop workers (KTD4 ownership): created
 /// before loading, registers each worker as soon as it is requested, and is

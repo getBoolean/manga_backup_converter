@@ -5,55 +5,50 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:paperback_plugin_loader/src/admission.dart';
 import 'package:paperback_plugin_loader/src/catalog.dart';
+import 'package:paperback_plugin_loader/src/host/network.dart';
+import 'package:paperback_plugin_loader/src/paperback_runtime.dart';
+import 'package:paperback_plugin_loader/src/runtime/paperback_isolate.dart';
+import 'package:paperback_plugin_loader/src/runtime/runtime_limits.dart';
 import 'package:source_runtime/source_runtime.dart';
 
 /// Decides whether a bundle may run, asked for its `(trustKey, fingerprint)`
-/// pair (KTD6): `null` admits it, a [TrustFailure] refuses it with its
-/// reason (first-seen, changed or refused). The composition root answers it
-/// with the core `RepositoryTrustGate.check('paperback', …)`.
+/// pair (KTD6): `null` admits it, a [TrustFailure] refuses it with its reason.
 typedef PaperbackTrustCheck = Future<TrustFailure?> Function(Uri trustKey, String fingerprint);
 
-/// The cache profile of admitted Paperback bundles. The API family is part
-/// of the host compatibility, so one digest admitted for 0.8 is never served
-/// to a 0.9 load.
+/// The cache profile of admitted Paperback bundles.
 ArtifactProfile paperbackArtifactProfile(PaperbackApiFamily family) =>
     ArtifactProfile(producer: 'paperback-bundle', converterVersion: '1', hostCompatibility: family.wire);
 
-/// Paperback [SourceProvider] (U6): discovers repository catalogs, admits
-/// bundles through trust and digest checks into the artifact cache, and
-/// opens them in the supervised Paperback worker.
-///
-/// Trust (KTD6): Paperback repositories are unsigned, so each bundle's trust
-/// decision binds its exact SHA-256 and API family
-/// ([bundleTrustFingerprint]) under a per-bundle key ([bundleTrustKey]).
-/// The decision is re-checked on every admission, cache hits included; the
-/// cache re-hashes staged bytes on every read; and the worker re-hashes and
-/// re-checks the family before evaluating anything.
+/// Paperback [SourceProvider]: discovers repository catalogs, admits bundles
+/// through trust and digest checks into the artifact cache, and runs each
+/// opened bundle in a dedicated QuickJS worker isolate (like Aidoku).
 final class PaperbackSourceProvider implements SourceProvider {
   PaperbackSourceProvider({
     required this.client,
     required this.cache,
     required this.trust,
-    required this.worker,
-  });
+    http.Client? siteClient,
+    this.browserPort,
+    this.interactionTimeout,
+    PaperbackRuntimeLimits? limits,
+    this.cloudflareAutoSolveWait = paperbackCloudflareAutoSolveWait,
+    this.onLog,
+  }) : _siteClient = siteClient ?? client,
+       limits = limits ?? PaperbackRuntimeLimits.defaults();
 
-  /// Fetches catalogs and bundles (live in production; replay in tests).
+  /// Fetches catalogs and bundles.
   final http.Client client;
+  final http.Client _siteClient;
   final ArtifactCache cache;
   final PaperbackTrustCheck trust;
-
-  /// The started Paperback worker supervisor, created on first use
-  /// (`ConversionRuntimeScope.worker(WorkerKind.paperback)` on desktop).
-  final Future<SourceOutcome<WorkerSupervisor>> Function() worker;
+  final BrowserPort? browserPort;
+  final Duration? interactionTimeout;
+  final PaperbackRuntimeLimits limits;
+  final Duration cloudflareAutoSolveWait;
+  final void Function(String line)? onLog;
 
   final Map<String, PaperbackCatalogEntry> _admitted = <String, PaperbackCatalogEntry>{};
   final Map<String, PaperbackCatalogEntry> _entries = <String, PaperbackCatalogEntry>{};
-  final Map<String, SourceIdentity> _identities = <String, SourceIdentity>{};
-
-  /// The identity a worker package may open a browser session for: a source
-  /// of a package this provider opened, or `null` (refused). The conversion
-  /// scope's `resolveBrowserSource` (KTD20).
-  SourceIdentity? browserIdentity(String? packageId, String sourceId) => _identities['$packageId|$sourceId'];
 
   @override
   String get ecosystem => 'paperback';
@@ -96,9 +91,8 @@ final class PaperbackSourceProvider implements SourceProvider {
     }
   }
 
-  /// Admits [bytes] as [entry]'s bundle: the trust decision for this exact
-  /// digest and family, then the static family check, then staging in the
-  /// cache. Nothing is evaluated.
+  /// Admits [bytes] as [entry]'s bundle: trust check, static family check, and
+  /// staging in the cache. Nothing is evaluated.
   Future<SourceOutcome<ArtifactLease>> admit(PaperbackCatalogEntry entry, Uint8List bytes) async {
     final binding = ArtifactBinding(
       sha256: bundleDigest(bytes),
@@ -141,7 +135,6 @@ final class PaperbackSourceProvider implements SourceProvider {
   }) async {
     final PaperbackCatalogEntry? entry = _admitted[artifact.binding.sha256];
     if (artifact is! ArtifactLease || entry == null) {
-      // Nothing approved this artifact in this run.
       return const SourceFailed<SourcePackage>(
         TrustFailure(
           TrustFailureReason.firstSeen,
@@ -149,63 +142,220 @@ final class PaperbackSourceProvider implements SourceProvider {
         ),
       );
     }
-    return worker().andThen((WorkerSupervisor supervisor) async {
-      final SourceOutcome<PackageLoadResponse> loaded = await supervisor.loadPackage(
-        WorkerPackage(
-          packageId: entry.packageId,
-          artifact: artifact,
-          settings: settings,
-          // The family the trust decision bound (KTD6); a 1.3 worker hosts
-          // the package as this family.
+    final Uint8List bytes;
+    try {
+      bytes = await artifact.readVerified();
+    } on Object catch (e) {
+      return SourceFailed<SourcePackage>(ArtifactIncompatibleFailure('Could not read verified bundle: $e'));
+    }
+    final BrowserPort? port = browserPort;
+    final PaperbackHostBrowser? browser = port == null
+        ? null
+        : PaperbackHostBrowser.overPort(
+            port,
+            identityFor: (String sourceId) => SourceIdentity(
+              ecosystem: ecosystem,
+              packageId: entry.packageId,
+              sourceId: sourceId,
+              artifact: artifact.binding,
+            ),
+            resultTimeout: limits.operationDeadline,
+            interactionTimeout: interactionTimeout,
+            cloudflareAutoSolveWait: cloudflareAutoSolveWait,
+          );
+    final PaperbackIsolateHost isolateHost = await PaperbackIsolateHost.spawn(
+      limits: limits,
+      http: PaperbackHttp(_siteClient),
+      browser: browser,
+      onLog: onLog,
+    );
+    final SourceOutcome<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})> loaded =
+        await isolateHost.load(
+          bytes: bytes,
+          binding: artifact.binding,
+          settings: SettingsPayload.fromSnapshot(settings),
           apiFamily: entry.family.wire,
-        ),
-        cancel: cancel,
-      );
-      return loaded.map(
-        (PackageLoadResponse r) => _PaperbackPackage(
-          supervisor,
+          cancel: cancel,
+        );
+    switch (loaded) {
+      case SourceFailed<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>(:final SourceFailure failure):
+        await isolateHost.close();
+        return SourceFailed<SourcePackage>(failure);
+      case SourceSuccess<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>(:final value):
+        final bool usesBrowser = _mentions(bytes, 'executeInWebView');
+        final bool bypasses = _mentions(bytes, 'getCloudflareBypassRequestAsync');
+        final pkg = _PaperbackPackage(
+          isolateHost,
           entry.packageId,
-          <SourceSession>[
-            for (final LoadedSource s in r.sources)
-              WorkerSourceSession(
-                supervisor: supervisor,
-                identity: _identities['${entry.packageId}|${s.sourceId}'] = SourceIdentity(
-                  ecosystem: ecosystem,
-                  packageId: entry.packageId,
-                  sourceId: s.sourceId,
-                  artifact: artifact.binding,
-                ),
-                displayName: entry.name,
-                capabilities: s.capabilities,
-                settingsRevision: settings.revision,
+          value.family,
+          settings.revision,
+        );
+        pkg.sessions.addAll(<SourceSession>[
+          for (final PaperbackLoadedSource s in value.sources)
+            _PaperbackSession(
+              package: pkg,
+              identity: SourceIdentity(
+                ecosystem: ecosystem,
+                packageId: entry.packageId,
+                sourceId: s.sourceId,
+                artifact: artifact.binding,
               ),
-          ],
-        ),
-      );
-    });
+              displayName: entry.name,
+              capabilities: SourceCapabilities(
+                operations: <SourceOperation>{
+                  SourceOperation.search,
+                  SourceOperation.mangaDetails,
+                  SourceOperation.chapterList,
+                  SourceOperation.settings,
+                  if ((usesBrowser || bypasses) && port != null) SourceOperation.browser,
+                },
+                apiFamilies: <String>{value.family.wire},
+                requiresBrowser: usesBrowser,
+              ),
+            ),
+        ]);
+        return SourceSuccess<SourcePackage>(pkg);
+    }
+  }
+
+  static bool _mentions(Uint8List bytes, String needle) {
+    final List<int> n = needle.codeUnits;
+    outer:
+    for (var i = 0; i + n.length <= bytes.length; i++) {
+      for (var j = 0; j < n.length; j++) {
+        if (bytes[i + j] != n[j]) continue outer;
+      }
+      return true;
+    }
+    return false;
   }
 }
 
 final class _PaperbackPackage implements SourcePackage {
-  _PaperbackPackage(this._supervisor, this.packageId, this.sessions);
+  _PaperbackPackage(this.host, this.packageId, this.family, this.settingsRevision);
 
-  final WorkerSupervisor _supervisor;
+  final PaperbackIsolateHost host;
 
   @override
   final String packageId;
 
+  final PaperbackApiFamily family;
+  String settingsRevision;
+
   @override
-  final List<SourceSession> sessions;
+  final List<SourceSession> sessions = <SourceSession>[];
 
   bool _closed = false;
+  bool get isClosed => _closed;
 
   @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    for (final SourceSession s in sessions) {
-      await s.close();
+    await host.close();
+  }
+}
+
+final class _PaperbackSession implements SourceSession {
+  _PaperbackSession({
+    required this.package,
+    required this.identity,
+    required this.displayName,
+    required this.capabilities,
+  });
+
+  final _PaperbackPackage package;
+
+  @override
+  final SourceIdentity identity;
+
+  @override
+  final String displayName;
+
+  @override
+  final SourceCapabilities capabilities;
+
+  @override
+  String get settingsRevision => package.settingsRevision;
+
+  bool _closed = false;
+
+  SourceFailed<T>? _checkOpen<T>() => _closed || package.isClosed
+      ? SourceFailed<T>(const CancelledFailure('Paperback session is closed'))
+      : null;
+
+  Future<SourceOutcome<void>> updateSettings(SettingsSnapshot settings, {CancellationToken? cancel}) async {
+    if (_checkOpen<void>() case final SourceFailed<void> closed) return closed;
+    final SourceOutcome<void> updated = await package.host.updateSettings(
+      SettingsPayload.fromSnapshot(settings),
+      cancel: cancel,
+    );
+    if (updated is SourceSuccess<void>) package.settingsRevision = settings.revision;
+    return updated;
+  }
+
+  @override
+  Future<SourceOutcome<SearchPage>> search(SearchRequest request, {CancellationToken? cancel}) async {
+    if (_checkOpen<SearchPage>() case final SourceFailed<SearchPage> closed) return closed;
+    final String rev = package.settingsRevision;
+    final SourceOutcome<PaperbackSearchPage> page = await package.host.search(
+      identity.sourceId,
+      request.query,
+      request.cursor,
+      cancel: cancel,
+    );
+    return page.map(
+      (PaperbackSearchPage p) => SearchPage(
+        hits: <SearchHit>[
+          for (final Map<String, Object?> item in p.items)
+            SearchHit(
+              ref: NativeMangaRef(
+                source: identity,
+                mangaId: item['mangaId']! as String,
+                settingsRevision: rev,
+                context: <String, Object?>{
+                  'apiFamily': package.family.wire,
+                  if (item['subtitle'] != null) 'subtitle': item['subtitle'],
+                },
+              ),
+              title: item['title'] as String? ?? item['mangaId']! as String,
+              coverUrl: item['imageUrl'] as String?,
+            ),
+        ],
+        nextCursor: p.items.isEmpty ? null : p.nextCursor,
+      ),
+    );
+  }
+
+  @override
+  Future<SourceOutcome<MangaSnapshot>> fetchManga(NativeMangaRef ref, {CancellationToken? cancel}) async {
+    if (_checkOpen<MangaSnapshot>() case final SourceFailed<MangaSnapshot> closed) return closed;
+    if (ref.source != identity) {
+      return SourceFailed<MangaSnapshot>(
+        StaleReferenceFailure('Reference is bound to ${ref.source}, session is for $identity'),
+      );
     }
-    if (_supervisor.state == WorkerState.ready) await _supervisor.unloadPackage(packageId);
+    if (ref.settingsRevision != package.settingsRevision) {
+      return const SourceFailed<MangaSnapshot>(
+        StaleReferenceFailure('Reference was created under a different settings revision'),
+      );
+    }
+    final SourceOutcome<Map<String, Object?>> details = await package.host.details(
+      identity.sourceId,
+      ref.mangaId,
+      cancel: cancel,
+    );
+    return details.map(
+      (Map<String, Object?> d) => MangaSnapshot(
+        ref: ref,
+        metadata: metadataOf(d),
+        chapters: chaptersOf(d, package.family),
+      ),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    _closed = true;
   }
 }

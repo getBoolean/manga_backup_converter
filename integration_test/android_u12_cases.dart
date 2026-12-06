@@ -50,14 +50,6 @@ final String _evidence = () {
   }
 }();
 
-const SupervisorLimits _supervisorLimits = SupervisorLimits(
-  maxConcurrentPackages: 1,
-  operationDeadline: Duration(minutes: 15),
-  cancelGrace: Duration(seconds: 5),
-  interactionTimeout: Duration(seconds: 30),
-  shutdownGrace: Duration(seconds: 5),
-);
-
 late MobileBrowserTestServer _server;
 
 Future<AndroidWebViewBrowserPort> _startPort({
@@ -170,23 +162,13 @@ Future<void> _waitUntil(
 }) => waitUntil(condition, what, bound: bound);
 
 PaperbackBrowser _paperbackBrowser(
-  InProcessBrowserChannel channel,
-  String sourceId,
-) => PaperbackBrowser(
-  channel,
-  sourceId: sourceId,
-  resultTimeout: const Duration(seconds: 30),
-);
-
-InProcessBrowserChannel _channel(
   AndroidWebViewBrowserPort port,
-  SourceIdentity source, {
-  List<String>? log,
-}) => InProcessBrowserChannel(
-  port: port,
+  SourceIdentity source,
+) => PaperbackBrowser(
+  port,
   source: source,
   interactionTimeout: const Duration(seconds: 30),
-  onLog: (String l) => log?.add(l),
+  resultTimeout: const Duration(seconds: 30),
 );
 
 /// Registers the U12 cases. The Paperback group copies the fixtures from the
@@ -194,7 +176,7 @@ InProcessBrowserChannel _channel(
 void registerU12Cases() {
   group('U12 Paperback in an app worker isolate', () {
     late Directory previous;
-    late PaperbackWorkerPlan plan;
+    late PaperbackRuntimeLimits limits;
 
     setUpAll(() async {
       previous = Directory.current;
@@ -205,7 +187,7 @@ void registerU12Cases() {
       // <cache>/fixtures/source_captures/paperback → <cache>
       Directory.current = Directory(copied).parent.parent.parent;
       expect(paperbackFixtures().existsSync(), isTrue);
-      plan = await planPaperbackIsolateWorker();
+      limits = await PaperbackRuntimeLimits.forCurrentDevice();
     });
 
     tearDownAll(() => Directory.current = previous);
@@ -226,26 +208,8 @@ void registerU12Cases() {
       });
     });
 
-    test(
-      'KTD25: limits derived on this device from a worker isolate measurement',
-      () async {
-        _receipt('sizing', <String, Object?>{
-          ...plan.sizing.toJson(),
-          'deadlineHeadroomMicros': plan.deadlineHeadroom.inMicroseconds,
-          'cancelGraceMicros': plan.cancelGrace.inMicroseconds,
-          'handshakeDeadlineMicros': plan.handshakeDeadline.inMicroseconds,
-        });
-        expect(
-          plan.sizing.limits.maxStackBytes,
-          lessThan(plan.sizing.device.threadStackBytes ?? 1 << 40),
-        );
-      },
-    );
-
     registerPaperbackIsolateCoreCases(
-      siteLimits: () => plan.sizing.limits,
-      deadlineHeadroom: () => plan.deadlineHeadroom,
-      supervisorLimits: _supervisorLimits,
+      siteLimits: () => limits,
       record: _receipt,
       includeMangahub: true,
       includeMemoryExhaustion: true,
@@ -257,9 +221,7 @@ void registerU12Cases() {
       try {
         final InAppSiteRun run = await runSiteInIsolate(
           'mangafire',
-          limits: plan.sizing.limits,
-          deadlineHeadroom: plan.deadlineHeadroom,
-          supervisorLimits: _supervisorLimits,
+          limits: limits,
           port: port,
         );
         final BundleRun r = run.runs.single;
@@ -600,11 +562,10 @@ void registerU12Cases() {
         allowInteraction: true,
       );
       final SourceIdentity source = _source('pb');
-      final InProcessBrowserChannel channel = _channel(port, source);
       try {
         final PaperbackBrowser browser = _paperbackBrowser(
-          channel,
-          source.sourceId,
+          port,
+          source,
         );
         final Map<String, Object?> done = await browser.execute(
           WebViewExecution(
@@ -682,7 +643,6 @@ void registerU12Cases() {
         });
       } finally {
         _server.release();
-        await channel.close();
         await port.dispose();
       }
     }, timeout: const Timeout(Duration(minutes: 3)));
@@ -692,11 +652,10 @@ void registerU12Cases() {
       () async {
         final AndroidWebViewBrowserPort port = await _startPort();
         final SourceIdentity source = _source('late');
-        final InProcessBrowserChannel channel = _channel(port, source);
         try {
           final PaperbackBrowser browser = _paperbackBrowser(
-            channel,
-            source.sourceId,
+            port,
+            source,
           );
           _server.hold();
           Object? failure;
@@ -734,7 +693,6 @@ void registerU12Cases() {
           expect(port.sessions, isEmpty);
         } finally {
           _server.release();
-          await channel.close();
           await port.dispose();
         }
       },
@@ -745,10 +703,9 @@ void registerU12Cases() {
       final Uri url = _server.url('/cf');
       // Unattended: the challenge is not shown and the bypass fails by name.
       final AndroidWebViewBrowserPort unattended = await _startPort();
-      final InProcessBrowserChannel quiet = _channel(unattended, source);
       Object? unattendedFailure;
       try {
-        await _paperbackBrowser(quiet, source.sourceId).bypassCloudflare(
+        await _paperbackBrowser(unattended, source).bypassCloudflare(
           CloudflareBypass(url: url.toString()),
           CancellationToken.none,
           autoSolveWait: const Duration(seconds: 1),
@@ -756,7 +713,6 @@ void registerU12Cases() {
       } on PaperbackBrowserException catch (e) {
         unattendedFailure = e.failure;
       } finally {
-        await quiet.close();
         await unattended.dispose();
       }
       expect(unattendedFailure, isA<InteractionRequiredFailure>());
@@ -765,10 +721,9 @@ void registerU12Cases() {
       final AndroidWebViewBrowserPort port = await _startPort(
         allowInteraction: true,
       );
-      final InProcessBrowserChannel channel = _channel(port, source);
       try {
         final Future<Map<String, Object?>> bypass =
-            _paperbackBrowser(channel, source.sourceId).bypassCloudflare(
+            _paperbackBrowser(port, source).bypassCloudflare(
               CloudflareBypass(url: url.toString()),
               CancellationToken.none,
               autoSolveWait: const Duration(seconds: 1),
@@ -799,7 +754,6 @@ void registerU12Cases() {
         expect(cookieNames, contains('cf_clearance'));
         expect(port.sessions, isEmpty);
       } finally {
-        await channel.close();
         await port.dispose();
       }
     }, timeout: const Timeout(Duration(minutes: 3)));

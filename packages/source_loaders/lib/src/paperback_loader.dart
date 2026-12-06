@@ -7,44 +7,43 @@ import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_loaders/src/provider_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
 
-/// Paperback loader (U6): lists repository catalogs and opens each bundle
-/// through [PaperbackSourceProvider], reaching the pipeline through
-/// [SessionPluginSource] (KTD15).
-///
-/// Trust (KTD6): every bundle load, including a cache hit, re-admits the
-/// bytes: the core
-/// [RepositoryTrustGate] decides the bundle's digest-and-family fingerprint
-/// under a per-bundle key, before any JavaScript runs. Without a gate no
-/// bundle is trusted.
+/// Paperback loader: lists repository catalogs and opens each bundle through
+/// [PaperbackSourceProvider] (running QuickJS in a dedicated worker isolate),
+/// reaching the pipeline through [SessionPluginSource].
 class PaperbackPluginLoader extends ProviderPluginLoader<PaperbackExtensionEntry> {
   PaperbackPluginLoader({
     required this.client,
     required ArtifactCache artifacts,
-    required Future<SourceOutcome<WorkerSupervisor>> Function(ConversionOwner? owner) worker,
+    http.Client? siteClient,
+    BrowserPort? browserPort,
+    Duration? interactionTimeout,
+    PaperbackRuntimeLimits? limits,
+    BackgroundGate? gate,
+    void Function(String line)? onLog,
     this._trust,
     super.onSettings,
     super.settingsFor,
     super.cache,
   }) {
-    _provider = PaperbackSourceProvider(
+    _rawProvider = PaperbackSourceProvider(
       client: client,
+      siteClient: siteClient,
       cache: artifacts,
+      browserPort: browserPort,
+      interactionTimeout: interactionTimeout,
+      limits: limits,
+      onLog: onLog,
       trust: (Uri key, String fingerprint) async =>
           await _trust?.check('paperback', key, fingerprint) ??
           (_trust == null ? const TrustFailure(TrustFailureReason.firstSeen, 'No trust gate in this run') : null),
-      worker: () => worker(_owner),
     );
+    _openProvider = gate == null ? _rawProvider : gate.provider(_rawProvider);
   }
 
   final http.Client client;
   RepositoryTrustGate? _trust;
-  late final PaperbackSourceProvider _provider;
-  ConversionOwner? _owner;
-
-  /// The identity a bundle may open a browser session for (a source of a
-  /// package this loader opened), or `null`; a conversion scope's
-  /// `resolveBrowserSource` (KTD20).
-  SourceIdentity? browserIdentity(String? packageId, String sourceId) => _provider.browserIdentity(packageId, sourceId);
+  late final PaperbackSourceProvider _rawProvider;
+  late final SourceProvider _openProvider;
 
   @override
   Future<List<ExtensionEntry>> fetchExtensionLists(
@@ -55,7 +54,7 @@ class PaperbackPluginLoader extends ProviderPluginLoader<PaperbackExtensionEntry
     _trust = trust ?? _trust;
     final entries = <ExtensionEntry>[];
     for (final url in repoUrls) {
-      final SourceOutcome<PaperbackCatalog> catalog = await _provider.fetchCatalog(Uri.parse(url));
+      final SourceOutcome<PaperbackCatalog> catalog = await _rawProvider.fetchCatalog(Uri.parse(url));
       switch (catalog) {
         case SourceFailed<PaperbackCatalog>(:final SourceFailure failure):
           onWarning?.call('Failed to fetch repo $url: ${failure.message}');
@@ -79,10 +78,8 @@ class PaperbackPluginLoader extends ProviderPluginLoader<PaperbackExtensionEntry
     contentRating: e.contentRating,
   );
 
-  /// The catalog entry behind [entry]: the one seen while listing, or one
-  /// rebuilt from the entry's own fields (a resumed conversion).
   PaperbackCatalogEntry _catalogEntry(PaperbackExtensionEntry entry) =>
-      _provider.entryFor(entry.id) ??
+      _rawProvider.entryFor(entry.id) ??
       PaperbackCatalogEntry(
         repository: Uri.parse(entry.repository),
         family: PaperbackApiFamily.fromWire(entry.apiFamily) ?? PaperbackApiFamily.v09,
@@ -96,30 +93,24 @@ class PaperbackPluginLoader extends ProviderPluginLoader<PaperbackExtensionEntry
 
   @override
   Future<SourceOutcome<Uint8List>> download(PaperbackExtensionEntry entry) =>
-      _provider.downloadBundle(_catalogEntry(entry));
+      _rawProvider.downloadBundle(_catalogEntry(entry));
 
-  /// Admits [bytes] (trust, digest, family) and opens them in the worker;
-  /// adopts the package into [owner] as soon as it is open.
   @override
   Future<SourceOutcome<List<PluginSource>>> open(
     PaperbackExtensionEntry entry,
     Uint8List bytes,
     SettingsSnapshot settings,
     ConversionOwner? owner,
-  ) {
-    _owner = owner ?? _owner;
-    return _provider
-        .admit(_catalogEntry(entry), bytes)
-        .andThen((ArtifactLease lease) => _openAdmitted(lease, settings, owner));
-  }
+  ) => _rawProvider
+      .admit(_catalogEntry(entry), bytes)
+      .andThen((ArtifactLease lease) => _openAdmitted(lease, settings, owner));
 
-  /// Opens the admitted [lease]; releases it if the package does not open.
   Future<SourceOutcome<List<PluginSource>>> _openAdmitted(
     ArtifactLease lease,
     SettingsSnapshot settings,
     ConversionOwner? owner,
   ) async {
-    switch (await _provider.openPackage(lease, settings)) {
+    switch (await _openProvider.openPackage(lease, settings)) {
       case SourceFailed<SourcePackage>(:final SourceFailure failure):
         lease.release();
         return SourceFailed<List<PluginSource>>(failure);
@@ -137,7 +128,6 @@ class PaperbackPluginLoader extends ProviderPluginLoader<PaperbackExtensionEntry
   }
 }
 
-/// Closes an opened package and releases its artifact lease, once.
 final class _PackageCloser {
   _PackageCloser(this._package, this._lease);
 

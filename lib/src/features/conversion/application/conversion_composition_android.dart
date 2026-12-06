@@ -45,7 +45,7 @@ final class AndroidConversionConfig extends LocalRuntimeConfig {
     this.tachiWorkerArguments = const <String>[],
     this.tachiHandshakeDeadline = androidTachiHandshakeDeadline,
     AndroidBrowserConfig? browser,
-    super.paperbackPlan,
+    super.paperbackLimits,
     super.onLog,
     super.redactor,
   }) : browser =
@@ -91,7 +91,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
     required SourceOutcome<AndroidAidokuBackend> aidoku,
     required this._paperback,
     required SourceOutcome<AndroidWebViewBrowserPort> browser,
-    required super.paperbackPlan,
+    required super.paperbackLimits,
     required this.appForeground,
     required BackgroundGate gate,
   }) : _aidoku = aidoku,
@@ -163,16 +163,16 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
         config.redactor.redact('[browser] unavailable: ${failure.message}'),
       );
     }
-    final PaperbackWorkerPlan plan =
-        config.paperbackPlan ?? await planPaperbackIsolateWorker();
-    config.onLog?.call('[paperback] sizing ${plan.sizing.toJson()}');
+    final PaperbackRuntimeLimits limits =
+        config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
+    config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<AndroidSourceRuntimes>(
       AndroidSourceRuntimes._(
         config: config,
         aidoku: aidoku,
         paperback: paperback,
         browser: browser,
-        paperbackPlan: plan,
+        paperbackLimits: limits,
         appForeground: foreground,
         gate: gate,
       ),

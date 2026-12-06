@@ -27,7 +27,6 @@ import 'package:mangabackupconverter_cli/src/commands/conversion_composition.dar
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_loader.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:paperback_plugin_loader/testing.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_testing/live_site_client.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
@@ -224,32 +223,12 @@ void main() {
 
   final Directory paperbackFixtures = _repoDir('fixtures/source_captures/paperback');
   late Directory temp;
-  late WorkerSupervisor paperbackSupervisor;
   late DesktopTachiRuntime tachi;
   late List<String> calls;
 
   setUp(() {
     temp = Directory.systemTemp.createTempSync('u7_six_');
     calls = <String>[];
-    paperbackSupervisor = WorkerSupervisor(
-      spec: const WorkerSpec(label: 'paperback', executable: 'in-process'),
-      limits: const SupervisorLimits(
-        maxConcurrentPackages: 1,
-        operationDeadline: Duration(minutes: 15),
-        cancelGrace: Duration(seconds: 5),
-        interactionTimeout: Duration(seconds: 5),
-        shutdownGrace: Duration(seconds: 5),
-      ),
-      launcher: inProcessPaperbackLauncher(
-        client: MultiReplayHttpClient.load(<Directory>[Directory('${paperbackFixtures.path}/weebcentral')]),
-        limits: PaperbackRuntimeLimits(
-          memoryLimitBytes: 256 << 20,
-          maxStackBytes: 512 << 10,
-          operationDeadline: const Duration(minutes: 15),
-          jobSlice: const Duration(milliseconds: 20),
-        ),
-      ),
-    );
     final fetch = FixtureFetch(<FixtureRepository>[
       FixtureRepository(baseUrl: keiyoushiRepository, captures: tachiCaptures()),
     ]);
@@ -265,7 +244,6 @@ void main() {
   });
 
   tearDown(() async {
-    await paperbackSupervisor.close();
     await deleteTestDirectory(temp);
   });
 
@@ -291,8 +269,14 @@ void main() {
         calls.add('paperback');
         return PaperbackPluginLoader(
           client: _catalogClient(paperbackFixtures),
+          siteClient: MultiReplayHttpClient.load(<Directory>[Directory('${paperbackFixtures.path}/weebcentral')]),
           artifacts: ArtifactCache(Directory('${temp.path}/pb-cache')),
-          worker: (ConversionOwner? owner) async => (await paperbackSupervisor.start()).map((_) => paperbackSupervisor),
+          limits: PaperbackRuntimeLimits(
+            memoryLimitBytes: 256 << 20,
+            maxStackBytes: 512 << 10,
+            operationDeadline: const Duration(minutes: 15),
+            jobSlice: const Duration(milliseconds: 20),
+          ),
         );
       },
     ),

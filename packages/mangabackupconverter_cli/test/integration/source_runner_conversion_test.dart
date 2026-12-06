@@ -20,8 +20,6 @@ import 'package:mangabackupconverter_cli/src/commands/conversion_composition.dar
 import 'package:mangabackupconverter_cli/src/commands/desktop_runtime.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
-import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
-import 'package:paperback_plugin_loader/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_runtime.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
@@ -171,19 +169,10 @@ void main() {
         cacheRoot: temp.path,
         interactionTimeout: CliBrowserPolicy.interactionTimeout,
         browserPort: browser,
-        browserReplacementTimeout: CliBrowserPolicy.replacementTimeout,
         paperbackClient: _catalogClient(paperbackFixtures),
-        paperbackLauncher: inProcessPaperbackLauncher(
-          client: MultiReplayHttpClient.load(<Directory>[
-            for (final String site in paperbackSites) Directory(p.join(paperbackFixtures.path, site)),
-          ]),
-          limits: PaperbackRuntimeLimits(
-            memoryLimitBytes: 256 << 20,
-            maxStackBytes: 512 << 10,
-            operationDeadline: const Duration(minutes: 5),
-            jobSlice: const Duration(milliseconds: 20),
-          ),
-        ),
+        paperbackSiteClient: MultiReplayHttpClient.load(<Directory>[
+          for (final String site in paperbackSites) Directory(p.join(paperbackFixtures.path, site)),
+        ]),
       );
 
   group('Tachi destination through the CLI composition', skip: _worker.skip, () {

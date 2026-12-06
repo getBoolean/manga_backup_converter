@@ -9,7 +9,6 @@ import 'package:checks/checks.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter_cli/src/commands/conversion_composition.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
-import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_paperback.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
@@ -106,10 +105,6 @@ void main() {
     check(
       conversionUnavailable(formats, registry(), const Mihon(), const Tachimanga(), forceMigration: true),
     ).isNotNull();
-  });
-
-  test('the desktop Paperback probe refuses `dart run` and the test runner', () {
-    check(paperbackWorkerUnavailable()).isA<RuntimeUnavailableFailure>();
   });
 
   test('Tachi CONTENT_WARNING_MIXED is suggestive and shown by default; NSFW stays hidden until --confirm-adult', () {

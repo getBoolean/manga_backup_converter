@@ -216,62 +216,13 @@ void main() {
     check(() => SourceJsRuntime(limits: testLimits(maxStackBytes: available + 1))).throws<ArgumentError>();
   });
 
-  group('sizing rule', () {
-    const profile = QuickJsWorkloadProfile(
-      source: 'test',
-      peakHeapBytes: 10 * 1024 * 1024,
-      peakStackBytes: 100 * 1024,
-      slowestOperation: Duration(milliseconds: 200),
-      referenceCalibration: Duration(milliseconds: 10),
-    );
-    const policy = QuickJsSizingPolicy(
-      heapHeadroom: 2,
-      stackHeadroom: 2,
-      deadlineHeadroom: 3,
-      maxMemoryShare: 0.25,
-      maxThreadStackShare: 0.5,
-      slicesPerDeadline: 50,
-    );
-
-    test('scales limits to the device', () {
-      final QuickJsSizing sizing = deriveQuickJsLimits(
-        device: const DeviceCapability(
-          physicalMemoryBytes: 8 * 1024 * 1024 * 1024,
-          threadStackBytes: 1024 * 1024,
-          processors: 8,
-          calibration: Duration(milliseconds: 20),
-        ),
-        profile: profile,
-        policy: policy,
-        concurrentRuntimes: 4,
-        hostWaitAllowance: const Duration(seconds: 10),
-      );
-      check(sizing.limits.memoryLimitBytes).equals(20 * 1024 * 1024);
-      check(sizing.limits.maxStackBytes).equals(200 * 1024);
-      // Twice as slow as the reference device: 200 ms × 2 × 3, plus host waits.
-      check(sizing.limits.operationDeadline).equals(const Duration(milliseconds: 11200));
-      check(sizing.limits.jobSlice).equals(const Duration(microseconds: 24000));
-      check(sizing.warnings).isEmpty();
-      check(sizing.toJson()).containsKey('rule');
-    });
-
-    test('caps at device resources and reports when the workload no longer fits', () {
-      final QuickJsSizing sizing = deriveQuickJsLimits(
-        device: const DeviceCapability(
-          physicalMemoryBytes: 64 * 1024 * 1024,
-          threadStackBytes: 128 * 1024,
-          processors: 2,
-          calibration: Duration(milliseconds: 10),
-        ),
-        profile: profile,
-        policy: policy,
-        concurrentRuntimes: 4,
-        hostWaitAllowance: Duration.zero,
-      );
-      check(sizing.limits.memoryLimitBytes).equals(4 * 1024 * 1024);
-      check(sizing.limits.maxStackBytes).equals(64 * 1024);
-      check(sizing.warnings).length.equals(2);
-    });
+  test('defaults and forCurrentDevice produce positive, valid limits', () async {
+    final d = PaperbackRuntimeLimits.defaults();
+    check(d.memoryLimitBytes).isGreaterThan(0);
+    check(d.maxStackBytes).isGreaterThan(0);
+    final PaperbackRuntimeLimits device = await PaperbackRuntimeLimits.forCurrentDevice();
+    check(device.memoryLimitBytes).isGreaterThan(0);
+    check(device.maxStackBytes).isGreaterThan(0);
   });
 }
 

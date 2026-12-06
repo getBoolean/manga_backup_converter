@@ -86,7 +86,6 @@ void main() {
               );
             };
         _receipt('start', <String, Object?>{
-          'paperbackSizing': h.runtimes.paperbackPlan.sizing.toJson(),
           'jvmStart': h.runtimes.jvm!.startEvent.payload,
           'aidokuRegistered': h.runtimes.aidoku != null,
           'browserPort': h.runtimes.browserPort != null,

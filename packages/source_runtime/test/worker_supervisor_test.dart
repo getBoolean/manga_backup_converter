@@ -708,24 +708,28 @@ void main() {
   group('conversion scope', () {
     test('owns at most one worker per kind and reports missing kinds as capability-unavailable', () async {
       final scope = ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{WorkerKind.paperback: fakeWorkerSpec(workerExe, label: 'paperback')},
+        workers: <WorkerKind, WorkerSpec>{WorkerKind.jvm: fakeWorkerSpec(workerExe, label: 'jvm')},
         limits: testLimits(),
         launcher: launcher.call,
       );
-      final WorkerSupervisor a = (await scope.worker(WorkerKind.paperback)).valueOrNull!;
-      final WorkerSupervisor b = (await scope.worker(WorkerKind.paperback)).valueOrNull!;
+      final WorkerSupervisor a = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
+      final WorkerSupervisor b = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
       check(identical(a, b)).isTrue();
-      final SourceOutcome<WorkerSupervisor> jvm = await scope.worker(WorkerKind.jvm);
-      check(jvm.failureOrNull)
-          .isA<CapabilityUnavailableFailure>()
-          .has((f) => f.operation, 'operation')
-          .equals(
-            'worker.jvm',
-          );
       await scope.close();
       check(launcher.launched).length.equals(1);
       check(launcher.allExited).isTrue();
-      check((await scope.worker(WorkerKind.paperback)).failureOrNull).isA<RuntimeUnavailableFailure>();
+      check((await scope.worker(WorkerKind.jvm)).failureOrNull).isA<RuntimeUnavailableFailure>();
+
+      final empty = ConversionRuntimeScope(
+        workers: const <WorkerKind, WorkerSpec>{},
+        limits: testLimits(),
+        launcher: launcher.call,
+      );
+      check((await empty.worker(WorkerKind.jvm)).failureOrNull)
+          .isA<CapabilityUnavailableFailure>()
+          .has((f) => f.operation, 'operation')
+          .equals('worker.jvm');
+      await empty.close();
     });
   });
 
@@ -1086,12 +1090,11 @@ void main() {
       check(scope.bridges[WorkerKind.jvm]!.heldRequests).equals(0);
     });
 
-    test('the conversion scope fences each worker separately and closes every session when it closes', () async {
+    test('the conversion scope fences the worker on restart and closes every session when it closes', () async {
       final port = FakeBrowserPort();
       final scope = ConversionRuntimeScope(
         workers: <WorkerKind, WorkerSpec>{
           WorkerKind.jvm: fakeWorkerSpec(workerExe, label: 'jvm'),
-          WorkerKind.paperback: fakeWorkerSpec(workerExe, label: 'paperback'),
         },
         limits: testLimits(),
         launcher: launcher.call,
@@ -1099,28 +1102,26 @@ void main() {
         resolveBrowserSource: (WorkerKind kind, String? pkg, String id) => identityFor(pkg, id),
       );
       final WorkerSupervisor jvm = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
-      final WorkerSupervisor paperback = (await scope.worker(WorkerKind.paperback)).valueOrNull!;
       await open(jvm, 'tachi.pkg');
-      await open(paperback, 'pb.pkg');
-      check(port.openSessions).equals(2);
+      check(port.openSessions).equals(1);
 
-      // Both workers are at generation 1; restarting the JVM worker must not
-      // close the Paperback worker's session.
       await jvm.call('other', 'echo', <String, Object?>{'fake': crashOnce()});
       check(jvm.generation).equals(2);
-      check(port.openSessions).equals(1);
+      check(port.openSessions).equals(0);
       check(scope.bridges[WorkerKind.jvm]!.openSessionIds).isEmpty();
-      check(scope.bridges[WorkerKind.paperback]!.openSessionIds).length.equals(1);
+
+      await open(jvm, 'tachi.pkg');
+      check(port.openSessions).equals(1);
 
       await scope.close();
       check(port.openSessions).equals(0);
       check(launcher.allExited).isTrue();
-      final SourceOutcome<Map<String, Object?>> late = await scope.bridges[WorkerKind.paperback]!.handle(
+      final SourceOutcome<Map<String, Object?>> late = await scope.bridges[WorkerKind.jvm]!.handle(
         ReverseRequest(
           op: 'host.browser.open',
           payload: const <String, Object?>{'sourceId': '42'},
-          packageId: 'pb.pkg',
-          generation: paperback.generation,
+          packageId: 'tachi.pkg',
+          generation: jvm.generation,
           cancel: CancellationToken.none,
         ),
       );

@@ -1,8 +1,8 @@
-/// QuickJS resource limits for one Paperback source runtime (KTD25).
-///
-/// Every field is required: no limit has a built-in default. Production
-/// values come from the sizing rule (`limit_sizing.dart`) applied to the
-/// device's measured capability; tests pass small explicit values.
+import 'dart:isolate';
+
+import 'package:quickjs/quickjs.dart';
+
+/// QuickJS resource limits for one Paperback source runtime.
 final class PaperbackRuntimeLimits {
   PaperbackRuntimeLimits({
     required this.memoryLimitBytes,
@@ -18,12 +18,33 @@ final class PaperbackRuntimeLimits {
     if (jobSlice <= Duration.zero) throw ArgumentError.value(jobSlice, 'jobSlice', 'must be positive');
   }
 
-  factory PaperbackRuntimeLimits.fromJson(Map<String, Object?> json) => PaperbackRuntimeLimits(
-    memoryLimitBytes: json['memoryLimitBytes']! as int,
-    maxStackBytes: json['maxStackBytes']! as int,
-    operationDeadline: Duration(microseconds: json['operationDeadlineMicros']! as int),
-    jobSlice: Duration(microseconds: json['jobSliceMicros']! as int),
+  /// Conservative defaults safe for both desktop and mobile worker isolates.
+  factory PaperbackRuntimeLimits.defaults({
+    int memoryLimitBytes = 64 * 1024 * 1024,
+    int maxStackBytes = 256 * 1024,
+    Duration operationDeadline = const Duration(seconds: 60),
+    Duration jobSlice = const Duration(milliseconds: 5),
+  }) => PaperbackRuntimeLimits(
+    memoryLimitBytes: memoryLimitBytes,
+    maxStackBytes: maxStackBytes,
+    operationDeadline: operationDeadline,
+    jobSlice: jobSlice,
   );
+
+  /// Probes the worker isolate's available native thread stack once and picks
+  /// a safe JS stack cap below it.
+  static Future<PaperbackRuntimeLimits> forCurrentDevice({
+    Duration operationDeadline = const Duration(seconds: 60),
+  }) async {
+    final int? available = await Isolate.run(QuickJs.threadStackAvailable);
+    final int stack = available == null
+        ? 256 * 1024
+        : (available ~/ 2).clamp(128 * 1024, 1024 * 1024);
+    return PaperbackRuntimeLimits.defaults(
+      maxStackBytes: stack,
+      operationDeadline: operationDeadline,
+    );
+  }
 
   /// QuickJS heap limit for the source's runtime.
   final int memoryLimitBytes;

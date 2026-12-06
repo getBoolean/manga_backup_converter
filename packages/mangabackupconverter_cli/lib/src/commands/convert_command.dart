@@ -375,7 +375,6 @@ class ConvertCommand extends Command<void> {
       onSettings: (SettingsSnapshot settings) => activeLog?.addSecrets(settings),
       onLog: (String line) => activeLog?.writeln(line),
       browserPort: browser,
-      browserReplacementTimeout: CliBrowserPolicy.replacementTimeout,
       interactionTimeout: CliBrowserPolicy.interactionTimeout,
       redactor: redactor,
     );

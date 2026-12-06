@@ -87,6 +87,44 @@ class ReplayHttpClient extends http.BaseClient {
   }
 }
 
+/// HTTP client that replays committed captures from multiple directories.
+class MultiReplayHttpClient extends http.BaseClient {
+  MultiReplayHttpClient(this.sets);
+
+  factory MultiReplayHttpClient.load(Iterable<Directory> dirs) =>
+      MultiReplayHttpClient(<CaptureSet>[for (final Directory d in dirs) loadCaptureSet(d)]);
+
+  final List<CaptureSet> sets;
+  final List<CaptureKey> misses = <CaptureKey>[];
+  final List<CaptureKey> served = <CaptureKey>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final Uint8List body = await request.finalize().toBytes();
+    CaptureKey? lastKey;
+    for (final CaptureSet set in sets) {
+      final CaptureKey key = set.manifest.keyFor(request.method, request.url, body);
+      lastKey = key;
+      try {
+        final CapturedResponse response = set.lookup(key);
+        served.add(key);
+        return http.StreamedResponse(
+          Stream<List<int>>.value(response.body),
+          response.status,
+          contentLength: response.body.length,
+          request: request,
+          headers: response.headers,
+        );
+      } on CaptureMissException {
+        continue;
+      }
+    }
+    final CaptureKey miss = lastKey ?? CaptureKey(method: request.method.toUpperCase(), url: request.url);
+    misses.add(miss);
+    throw CaptureMissException(miss);
+  }
+}
+
 /// HTTP client that forwards to a real client and records exchanges (record
 /// mode). Used only by `tool/capture_source_fixtures.dart`; no test uses it.
 ///

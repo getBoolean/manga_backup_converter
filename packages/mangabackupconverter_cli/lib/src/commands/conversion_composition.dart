@@ -12,8 +12,8 @@ import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_paperback.da
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:source_runtime/source_runtime.dart';
 
-/// The CLI composition root (KTD15): the portable codecs and writers plus
-/// the native-dependent Tachimanga (SQLite) and Mangayomi codecs and the
+/// The CLI composition root: the portable codecs and writers plus the
+/// native-dependent Tachimanga (SQLite) and Mangayomi codecs and the
 /// Tachimanga↔Tachi direct converter.
 FormatRegistry cliFormatRegistry() => FormatRegistry.portable()
   ..registerCodec(
@@ -24,22 +24,13 @@ FormatRegistry cliFormatRegistry() => FormatRegistry.portable()
     const Mangayomi(),
     (Uint8List bytes, {String? name}) async => MangayomiBackup.fromData(bytes),
   )
-  // Direct conversion is advertised only to formats with a verified
-  // serializer: Tachimanga and Mihon (not the other Tachi forks).
   ..registerDirectConverter(legacyDirectConvert, targets: const <BackupFormat>[Tachimanga(), Mihon()]);
 
 /// Whether the desktop Tachi worker can be located (no worker is started).
 SourceFailure? probeTachiWorker(DesktopTachiRuntime tachi) => tachi.locate().failureOrNull;
 
-/// The desktop source runtimes the CLI registers: Aidoku (in-process WASM),
-/// Paperback (the CLI re-launched as its QuickJS worker) and Tachi (the
-/// conversion's single JVM worker, Mihon destination). Each loader reads and
-/// fills the verified plugin byte cache.
-///
-/// [browserPort] (the desktop WebView helper) serves the Paperback worker's
-/// browser requests; the Tachi worker's are served by the same port through
-/// [tachi] (its `browserPort`). [paperbackClient] and [paperbackLauncher]
-/// replace the live network and the re-launched executable (tests).
+/// The desktop source runtimes the CLI registers: Aidoku (WASM worker
+/// isolate), Paperback (QuickJS worker isolate), and Tachi (JVM worker).
 RuntimeRegistry cliRuntimeRegistry({
   required PluginCache cache,
   required DesktopTachiRuntime tachi,
@@ -50,9 +41,8 @@ RuntimeRegistry cliRuntimeRegistry({
   SourceFailure? Function()? paperbackProbe,
   SourceFailure? Function()? tachiProbe,
   BrowserPort? browserPort,
-  Duration? browserReplacementTimeout,
   http.Client? paperbackClient,
-  WorkerLauncher? paperbackLauncher,
+  http.Client? paperbackSiteClient,
   Redactor? redactor,
 }) => RuntimeRegistry(<DestinationRuntime>[
   DestinationRuntime.of(
@@ -69,13 +59,12 @@ RuntimeRegistry cliRuntimeRegistry({
       onLog: onLog,
       settingsFor: context.settingsFor,
       browserPort: browserPort,
-      browserReplacementTimeout: browserReplacementTimeout,
       interactionTimeout: interactionTimeout,
       client: paperbackClient,
-      launcher: paperbackLauncher,
+      siteClient: paperbackSiteClient,
       redactor: redactor,
     ),
-    probe: paperbackProbe ?? (paperbackLauncher == null ? paperbackWorkerUnavailable : () => null),
+    probe: paperbackProbe ?? () => null,
   ),
   DestinationRuntime.of(
     SourceEcosystem.tachi,

@@ -20,13 +20,6 @@ import 'support/scripted_browser_port.dart';
 
 const String _browserUa = 'ScriptedBrowser/1.0';
 
-const SourceIdentity _identity = SourceIdentity(
-  ecosystem: 'paperback',
-  packageId: 'pkg',
-  sourceId: 'Test',
-  artifact: ArtifactBinding(sha256: 'x', kind: 'paperback-bundle-0.8', version: '1'),
-);
-
 const String _challengePage =
     '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body> '
     '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></body></html>';
@@ -117,27 +110,22 @@ Future<SourceFailure> _failureOf(Future<Object?> operation) async {
   throw StateError('The operation succeeded');
 }
 
-Future<(HostUnderTest, InProcessBrowserChannel?)> _load(
+Future<HostUnderTest> _load(
   String source, {
   ScriptedBrowserPort? port,
   Duration deadline = const Duration(seconds: 60),
-}) async {
-  final InProcessBrowserChannel? channel = port == null
-      ? null
-      : InProcessBrowserChannel(port: port, source: _identity, interactionTimeout: const Duration(seconds: 5));
-  final HostUnderTest h = await HostUnderTest.load(
-    bundle08(source),
-    PaperbackApiFamily.v08,
-    handler: _site,
-    browser: channel,
-    deadline: deadline,
-  );
-  return (h, channel);
-}
+}) => HostUnderTest.load(
+  bundle08(source),
+  PaperbackApiFamily.v08,
+  handler: _site,
+  port: port,
+  interactionTimeout: port == null ? null : const Duration(seconds: 5),
+  deadline: deadline,
+);
 
 void main() {
   test('without a browser a challenge is interaction-required, never a source error', () async {
-    final (HostUnderTest h, _) = await _load(_source());
+    final HostUnderTest h = await _load(_source());
     try {
       check(await _failureOf(h.search('q')))
           .isA<InteractionRequiredFailure>()
@@ -149,7 +137,7 @@ void main() {
   });
 
   test('a challenge page the source fails to parse is still interaction-required', () async {
-    final (HostUnderTest h, _) = await _load(
+    final HostUnderTest h = await _load(
       _source(
         search: '''
         const res = await this.requestManager.schedule(App.createRequest({ url: 'https://cf.example.test/api', method: 'GET' }), 0);
@@ -169,7 +157,7 @@ void main() {
 
   test('the bypass request runs in the browser; clearance cookies and the browser user agent follow', () async {
     final port = ScriptedBrowserPort(probe: _probe, onShow: _userSolves);
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port);
+    final HostUnderTest h = await _load(_source(), port: port);
     try {
       final PaperbackSearchPage page = await h.search('q');
       final cleared = jsonDecode(page.items.single['mangaId']! as String) as Map<String, Object?>;
@@ -206,14 +194,13 @@ void main() {
       check(port.pages).length.equals(1);
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
   test('a user slower than the engine deadline does not trip it (deadline paused around show)', () async {
     const deadline = Duration(seconds: 2);
     final port = ScriptedBrowserPort(probe: _probe, onShow: _userSolves, showDelay: const Duration(seconds: 3));
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port, deadline: deadline);
+    final HostUnderTest h = await _load(_source(), port: port, deadline: deadline);
     try {
       final PaperbackSearchPage page = await h.search('q');
       check(jsonDecode(page.items.single['mangaId']! as String) as Map<String, Object?>)
@@ -222,14 +209,13 @@ void main() {
       check(port.pages.single.shown).equals(1);
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
   test('outside the shown window the engine deadline still applies (control)', () async {
     const deadline = Duration(seconds: 2);
     // The same slow step, but in the source itself rather than at `show`.
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(
+    final HostUnderTest h = await _load(
       _source(search: 'await new Promise((r) => setTimeout(r, 3000)); return App.createPagedResults({ results: [] });'),
       port: ScriptedBrowserPort(probe: _probe, onShow: _userSolves),
       deadline: deadline,
@@ -238,7 +224,6 @@ void main() {
       check(await _failureOf(h.search('q'))).isA<TimeoutFailure>();
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
@@ -249,19 +234,18 @@ void main() {
         BrowserCookie(name: 'cf_clearance', value: 'solved', domain: 'cf.example.test'),
       ],
     );
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port);
+    final HostUnderTest h = await _load(_source(), port: port);
     try {
       await h.search('q');
       check(port.pages.single.shown).equals(0);
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
   test('an unsolved challenge: one bypass attempt, no retry, interaction-required', () async {
     final port = ScriptedBrowserPort(probe: _probe, onShow: (ScriptedPage page) => const BrowserCompleted<void>(null));
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port);
+    final HostUnderTest h = await _load(_source(), port: port);
     try {
       check(await _failureOf(h.search('q')))
           .isA<InteractionRequiredFailure>()
@@ -272,19 +256,17 @@ void main() {
       check(h.requests).length.equals(1);
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
   test('a browser with no display leaves the challenge interaction-required', () async {
     final port = ScriptedBrowserPort(probe: _probe);
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port);
+    final HostUnderTest h = await _load(_source(), port: port);
     try {
       check(await _failureOf(h.search('q'))).isA<InteractionRequiredFailure>();
       check(port.pages.single.shown).equals(1);
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
@@ -294,7 +276,7 @@ void main() {
     final port = ScriptedBrowserPort(
       probe: (ScriptedPage page) => <String, Object?>{'challenged': false, 'userAgent': 'Other/1.0'},
     );
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(), port: port);
+    final HostUnderTest h = await _load(_source(), port: port);
     try {
       check(await _failureOf(h.search('q'))).isA<InteractionRequiredFailure>();
       check(port.pages).length.equals(1);
@@ -302,19 +284,17 @@ void main() {
       check(h.requests.last.headers['user-agent']).equals('Other/1.0');
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 
   test('without the CLOUDFLARE_BYPASS_REQUIRED intent the browser is not used', () async {
     final port = ScriptedBrowserPort(probe: _probe, onShow: _userSolves);
-    final (HostUnderTest h, InProcessBrowserChannel? channel) = await _load(_source(intents: 1), port: port);
+    final HostUnderTest h = await _load(_source(intents: 1), port: port);
     try {
       check(await _failureOf(h.search('q'))).isA<InteractionRequiredFailure>();
       check(port.pages).isEmpty();
     } finally {
       h.dispose();
-      await channel?.close();
     }
   });
 

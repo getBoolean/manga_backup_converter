@@ -18,13 +18,13 @@ import 'support/scripted_browser_port.dart';
 Future<HostUnderTest> _load09(
   String source, {
   Future<http.Response> Function(http.Request request)? handler,
-  PaperbackBrowserChannel? browser,
+  BrowserPort? port,
   SettingsPayload? settings,
 }) => HostUnderTest.load(
   bundle09('e.Test = (function(){ $source })();'),
   PaperbackApiFamily.v09,
   handler: handler,
-  browser: browser,
+  port: port,
   settings: settings,
 );
 
@@ -247,12 +247,6 @@ void main() {
   });
 
   group('executeInWebView', () {
-    const identity = SourceIdentity(
-      ecosystem: 'paperback',
-      packageId: 'pkg',
-      sourceId: 'Test',
-      artifact: ArtifactBinding(sha256: 'x', kind: 'paperback-bundle-0.9', version: '1'),
-    );
     const webviewSource = '''
       const r = await Application.executeInWebView({
         source: { html: '<html><head></head><body>hi</body></html>', baseUrl: 'https://example.test/page', loadCSS: false, loadImages: false, userAgent: await Application.getDefaultUserAgent() },
@@ -272,14 +266,12 @@ void main() {
           BrowserCookie(name: 'cf_clearance', value: 'ok', domain: 'example.test'),
         ],
       );
-      final channel = InProcessBrowserChannel(port: port, source: identity);
       final HostUnderTest h = await HostUnderTest.load(
         bundle09('e.Test = (function(){ ${_searchSource(webviewSource)} })();'),
         PaperbackApiFamily.v09,
-        browser: channel,
+        port: port,
       );
       try {
-        // The package is "pkg" and its source "Test", matching [identity].
         final PaperbackSearchPage page = await h.search('q');
         final result = jsonDecode(page.items.single['mangaId']! as String) as Map<String, Object?>;
         check(result['matched']).equals('/api/x?vrf=1');
@@ -291,7 +283,6 @@ void main() {
         check(port.closed).length.equals(1);
       } finally {
         h.dispose();
-        await channel.close();
       }
     });
 
@@ -300,11 +291,10 @@ void main() {
         respond: (ScriptedPage page) => <String, Object?>{'via': 'evaluate'},
         awaitsPromises: true,
       );
-      final channel = InProcessBrowserChannel(port: port, source: identity);
       final HostUnderTest h = await HostUnderTest.load(
         bundle09('e.Test = (function(){ ${_searchSource(webviewSource)} })();'),
         PaperbackApiFamily.v09,
-        browser: channel,
+        port: port,
       );
       try {
         // Nothing is posted on the message channel, so only the reply can
@@ -316,17 +306,15 @@ void main() {
         check(port.closed).length.equals(1);
       } finally {
         h.dispose();
-        await channel.close();
       }
     });
 
     test('a throwing script rejects executeInWebView at once with its message', () async {
       final port = ScriptedBrowserPort(scriptError: (_) => 'SyntaxError: Unexpected token');
-      final channel = InProcessBrowserChannel(port: port, source: identity);
       final HostUnderTest h = await HostUnderTest.load(
         bundle09('e.Test = (function(){ ${_searchSource(webviewSource)} })();'),
         PaperbackApiFamily.v09,
-        browser: channel,
+        port: port,
         // Waiting for a channel message would take this long.
         deadline: const Duration(seconds: 30),
       );
@@ -340,24 +328,21 @@ void main() {
         check(port.closed).length.equals(1);
       } finally {
         h.dispose();
-        await channel.close();
       }
     });
 
     test('a port that cannot evaluate yields capability-unavailable, never an empty result', () async {
       final port = ScriptedBrowserPort(respond: (_) => null, evaluateUnavailable: true);
-      final channel = InProcessBrowserChannel(port: port, source: identity);
       final HostUnderTest h = await HostUnderTest.load(
         bundle09('e.Test = (function(){ ${_searchSource(webviewSource)} })();'),
         PaperbackApiFamily.v09,
-        browser: channel,
+        port: port,
       );
       try {
         check(await failureOf(h.search('q'))).isA<CapabilityUnavailableFailure>();
         check(port.closed).length.equals(1);
       } finally {
         h.dispose();
-        await channel.close();
       }
     });
 

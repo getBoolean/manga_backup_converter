@@ -22,7 +22,6 @@ import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
-import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:tachi_plugin_loader/testing.dart';
@@ -115,7 +114,7 @@ final class IosConversionHarness extends ConversionHarness {
         inkdex: Directory('${paperback.path}/inkdex-0.9'),
       ),
       aidokuSiteClient: aidokuSite,
-      paperbackSiteClient: () => MultiReplayHttpClient.load(<Directory>[
+      paperbackSiteClient: MultiReplayHttpClient.load(<Directory>[
         Directory('$paperbackSites/weebcentral'),
         Directory('$paperbackSites/mangafire'),
       ]),

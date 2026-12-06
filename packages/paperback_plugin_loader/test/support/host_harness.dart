@@ -37,7 +37,8 @@ final class HostUnderTest {
     PaperbackApiFamily family, {
     Future<http.Response> Function(http.Request request)? handler,
     http.Client? client,
-    PaperbackBrowserChannel? browser,
+    BrowserPort? port,
+    Duration? interactionTimeout,
     SettingsPayload? settings,
     Duration deadline = const Duration(seconds: 60),
     Duration cloudflareAutoSolveWait = Duration.zero,
@@ -54,15 +55,31 @@ final class HostUnderTest {
           requests.add(r);
           return handler == null ? http.Response('not stubbed', 404) : handler(r);
         });
+    final ArtifactBinding binding = bindingFor(bytes, family);
+    final PaperbackHostBrowser? browser = port == null
+        ? null
+        : PaperbackHostBrowser.overPort(
+            port,
+            identityFor: (String sourceId) => SourceIdentity(
+              ecosystem: 'paperback',
+              packageId: 'test.$sourceId',
+              sourceId: sourceId,
+              artifact: binding,
+            ),
+            resultTimeout: deadline,
+            interactionTimeout: interactionTimeout,
+            cloudflareAutoSolveWait: cloudflareAutoSolveWait,
+            pauseDeadline: runtime.pauseDeadline,
+            resumeDeadline: runtime.resumeDeadline,
+          );
     final host = PaperbackSourceHost(
       runtime: runtime,
       http: PaperbackHttp(c),
       browser: browser,
-      cloudflareAutoSolveWait: cloudflareAutoSolveWait,
       log: logs.add,
     );
     try {
-      await host.load(bytes, bindingFor(bytes, family), settings ?? emptySettings());
+      await host.load(bytes, binding, settings ?? emptySettings());
     } on Object {
       runtime.dispose();
       rethrow;
