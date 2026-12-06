@@ -122,7 +122,7 @@ external void srt_webview_dismiss(
   ffi.Pointer<ffi.Void> presenter,
 );
 
-typedef JavaVM$1 = ffi.Pointer<JNIInvokeInterface_>;
+typedef JavaVM = ffi.Pointer<JNIInvokeInterface_>;
 
 final class JNIInvokeInterface_ extends ffi.Struct {
   external ffi.Pointer<ffi.Void> reserved0;
@@ -131,27 +131,27 @@ final class JNIInvokeInterface_ extends ffi.Struct {
 
   external ffi.Pointer<ffi.Void> reserved2;
 
-  external ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<JavaVM$1> vm)>> DestroyJavaVM;
+  external ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<JavaVM> vm)>> DestroyJavaVM;
 
   external ffi.Pointer<
     ffi.NativeFunction<
-      ffi.Int Function(ffi.Pointer<JavaVM$1> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Pointer<ffi.Void> args)
+      ffi.Int Function(ffi.Pointer<JavaVM> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Pointer<ffi.Void> args)
     >
   >
   AttachCurrentThread;
 
-  external ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<JavaVM$1> vm)>> DetachCurrentThread;
+  external ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<JavaVM> vm)>> DetachCurrentThread;
 
   external ffi.Pointer<
     ffi.NativeFunction<
-      ffi.Int Function(ffi.Pointer<JavaVM$1> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Int version)
+      ffi.Int Function(ffi.Pointer<JavaVM> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Int version)
     >
   >
   GetEnv;
 
   external ffi.Pointer<
     ffi.NativeFunction<
-      ffi.Int Function(ffi.Pointer<JavaVM$1> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Pointer<ffi.Void> args)
+      ffi.Int Function(ffi.Pointer<JavaVM> vm, ffi.Pointer<ffi.Pointer<ffi.Void>> penv, ffi.Pointer<ffi.Void> args)
     >
   >
   AttachCurrentThreadAsDaemon;
@@ -160,8 +160,6 @@ final class JNIInvokeInterface_ extends ffi.Struct {
 final class JavaVM_ extends ffi.Struct {
   external ffi.Pointer<JNIInvokeInterface_> functions;
 }
-
-typedef JavaVM = ffi.Pointer<JNIInvokeInterface_>;
 
 final class JavaVMOption extends ffi.Struct {
   external ffi.Pointer<ffi.Char> optionString;
