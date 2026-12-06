@@ -3,7 +3,6 @@
 // notices asset is absent in a development build.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
 import 'package:flutter/foundation.dart';
@@ -24,10 +23,10 @@ class _Bundle extends CachingAssetBundle {
 }
 
 const String _notices =
-    '{"format": 1, "components": ['
+    '{"format": 1, "components": [ '
     '{"id": "maven:com.squareup.okhttp3:okhttp-android:5.4.0", "name": "com.squareup.okhttp3:okhttp-android 5.4.0", '
-    '"license": "Apache-2.0", "texts": ["apache"]},'
-    '{"id": "vendored:zstd", "name": "Zstandard", "license": "BSD-3-Clause", "texts": ["zstd"]}'
+    '"license": "Apache-2.0", "texts": ["apache"]}, '
+    '{"id": "vendored:zstd", "name": "Zstandard", "license": "BSD-3-Clause", "texts": ["zstd"]} '
     '], "texts": {"apache": "Apache License, Version 2.0", "zstd": "BSD License for Zstandard software"}}';
 
 void main() {

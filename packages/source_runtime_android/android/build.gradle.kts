@@ -89,6 +89,7 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
     @TaskAction
     fun run() {
         fs.sync {
+            into(outputDir)
             from(fixtures) {
                 into("source_captures/paperback")
             }
