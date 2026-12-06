@@ -6,12 +6,7 @@
 //! per-process directory under `--data-root`; the helper wipes stale ones at
 //! start-up and its own at exit (KTD20).
 
-use std::{
-  cell::RefCell,
-  collections::HashMap,
-  path::Path,
-  rc::Rc,
-};
+use std::{cell::RefCell, path::Path, rc::Rc};
 
 use tao::{event_loop::EventLoopProxy, window::Window};
 use webview2_com::{
@@ -19,17 +14,15 @@ use webview2_com::{
   FrameCreatedEventHandler, FrameWebMessageReceivedEventHandler,
   Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler, NavigationStartingEventHandler,
   WebMessageReceivedEventHandler, WebResourceRequestedEventHandler, WebResourceResponseReceivedEventHandler,
-  WebResourceResponseViewGetContentCompletedHandler,
 };
 use windows::{
   core::{Interface, BOOL, HSTRING, PWSTR},
-  Win32::System::Com::{IStream, STREAM_SEEK_SET},
   Win32::UI::Shell::SHCreateMemStream,
 };
 use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
-use super::{Answer, Caps, ReplacementResponse};
-use crate::{policy, ExchangeEvent, InterceptMode, RequestEvent, Shared, UserEvent, MAX_FORWARDED_BODY_BYTES, MAX_RECORDED_BODY_BYTES};
+use super::Caps;
+use crate::{policy, Shared, UserEvent};
 
 pub const ENGINE: &str = "webview2";
 
@@ -45,23 +38,10 @@ pub const POST_EXPR: &str =
   "(function(){var w=window.chrome&&window.chrome.webview;return w&&typeof w.postMessage==='function'?w.postMessage.bind(w):null})()";
 
 pub static CAPS: Caps = Caps {
-  request_observe: "all",
-  request_replace: true,
   status_codes: true,
   navigation_failures: true,
   storage: "ephemeral-per-session (InPrivate profile per session)",
   offline_enforced: true,
-  record: true,
-  browser: &[
-    ("pageStartScripts", None),
-    ("observeNavigations", None),
-    ("observeSubresources", None),
-    ("observeRequestHeaders", None),
-    ("observeClientHints", None),
-    ("observeRequestBodies", None),
-    ("replaceRequests", None),
-    ("scriptErrors", None),
-  ],
 };
 
 /// Asks the window to close the way the title bar's close button does: a
@@ -170,19 +150,6 @@ pub fn build(b: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
 /// the WebView itself).
 pub struct Native;
 
-struct Deferred {
-  args: ICoreWebView2WebResourceRequestedEventArgs,
-  deferral: ICoreWebView2Deferral,
-  env: ICoreWebView2Environment,
-  offline: bool,
-  url: String,
-}
-
-thread_local! {
-  static DEFERRED: RefCell<HashMap<u64, Deferred>> = RefCell::new(HashMap::new());
-  static NEXT_RID: RefCell<u64> = const { RefCell::new(0) };
-}
-
 fn pwstr(f: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
   let mut p = PWSTR::null();
   match f(&mut p) {
@@ -191,11 +158,16 @@ fn pwstr(f: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
   }
 }
 
-fn make_response(env: &ICoreWebView2Environment, r: &ReplacementResponse) -> windows::core::Result<ICoreWebView2WebResourceResponse> {
-  let headers: String = r.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+fn make_response(
+  env: &ICoreWebView2Environment,
+  status: i32,
+  reason: &str,
+  headers: &str,
+  body: &[u8],
+) -> windows::core::Result<ICoreWebView2WebResourceResponse> {
   unsafe {
-    let stream = SHCreateMemStream(Some(&r.body));
-    env.CreateWebResourceResponse(stream.as_ref(), r.status as i32, &HSTRING::from(r.reason.as_str()), &HSTRING::from(headers))
+    let stream = SHCreateMemStream(Some(body));
+    env.CreateWebResourceResponse(stream.as_ref(), status, &HSTRING::from(reason), &HSTRING::from(headers))
   }
 }
 
@@ -205,56 +177,16 @@ thread_local! {
   static OFFLINE_BLOCKED: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
 }
 
-fn blocked(url: &str) -> ReplacementResponse {
+fn blocked(env: &ICoreWebView2Environment, url: &str) -> windows::core::Result<ICoreWebView2WebResourceResponse> {
   eprintln!("[helper] offline: blocked {url}");
   OFFLINE_BLOCKED.with(|b| b.borrow_mut().insert(url.to_string()));
-  ReplacementResponse {
-    status: 502,
-    reason: "Blocked by offline replay".into(),
-    headers: vec![("Content-Type".into(), "text/plain".into()), ("X-Desktop-Webview-Blocked".into(), "1".into())],
-    body: b"blocked by desktop_webview offline replay".to_vec(),
-  }
-}
-
-fn context_name(c: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
-  match c {
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "document",
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => "fetch",
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST => "xhr",
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
-    _ => "other",
-  }
-}
-
-fn request_headers(req: &ICoreWebView2WebResourceRequest) -> Vec<(String, String)> {
-  match unsafe { req.Headers().and_then(|h| h.GetIterator()) } {
-    Ok(it) => collect_headers(&it),
-    Err(_) => Vec::new(),
-  }
-}
-
-/// Every header of a collection, in order (repeated names kept).
-fn collect_headers(it: &ICoreWebView2HttpHeadersCollectionIterator) -> Vec<(String, String)> {
-  let mut out = Vec::new();
-  unsafe {
-    loop {
-      let mut has = BOOL::default();
-      if it.HasCurrentHeader(&mut has).is_err() || !has.as_bool() {
-        break;
-      }
-      let (mut n, mut v) = (PWSTR::null(), PWSTR::null());
-      if it.GetCurrentHeader(&mut n, &mut v).is_ok() {
-        out.push((take_pwstr(n), take_pwstr(v)));
-      }
-      let mut next = BOOL::default();
-      if it.MoveNext(&mut next).is_err() || !next.as_bool() {
-        break;
-      }
-    }
-  }
-  out
+  make_response(
+    env,
+    502,
+    "Blocked by offline replay",
+    "Content-Type: text/plain\r\nX-Desktop-Webview-Blocked: 1\r\n",
+    b"blocked by desktop_webview offline replay",
+  )
 }
 
 pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopProxy<UserEvent>) -> Result<Native, String> {
@@ -283,12 +215,6 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
             if !redirect {
               shared.awaiting_start = false;
               shared.nav_id = Some(nav_id);
-              shared.main_frame_pending.clear();
-            }
-            if !rejected {
-              // NavigationStarting precedes the document's
-              // WebResourceRequested; that request is the main frame's.
-              shared.main_frame_pending.push(uri.clone());
             }
           }
           let _ = p.send_event(UserEvent::NavStarting { session: s.clone(), uri, rejected });
@@ -413,84 +339,30 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
         )
         .map_err(e)?;
     }
-    let (p, s, sh, env2) = (proxy.clone(), sid.clone(), shared.clone(), env.clone());
+    let (sh, env2) = (shared.clone(), env.clone());
     core
       .add_WebResourceRequested(
         &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
           let Some(args) = args else { return Ok(()) };
           let req = args.Request()?;
           let url = pwstr(|p| req.Uri(p));
-          let method = pwstr(|p| req.Method(p));
           let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
           let _ = args.ResourceContext(&mut ctx);
 
-          let (substitute, mode, offline, main_frame) = {
+          let (substitute, offline) = {
             let mut shared = sh.borrow_mut();
-            let main_frame = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
-              && match shared.main_frame_pending.iter().position(|u| *u == url) {
-                Some(i) => {
-                  shared.main_frame_pending.remove(i);
-                  true
-                }
-                None => false,
-              };
             let substitute = match &shared.load_data {
               Some((base, _)) if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT && *base == url => shared.load_data.take().map(|(_, html)| html),
               _ => None,
             };
-            (substitute, shared.mode, shared.offline, main_frame)
+            (substitute, shared.offline)
           };
           if let Some(html) = substitute {
-            let r = ReplacementResponse {
-              status: 200,
-              reason: "OK".into(),
-              headers: vec![("Content-Type".into(), "text/html; charset=utf-8".into())],
-              body: html.into_bytes(),
-            };
-            args.SetResponse(&make_response(&env2, &r)?)?;
+            args.SetResponse(&make_response(&env2, 200, "OK", "Content-Type: text/html; charset=utf-8\r\n", html.as_bytes())?)?;
             return Ok(());
           }
-          let deny = offline && !policy::is_loopback(&url) && url != "about:blank";
-          let event = |rid: Option<u64>| {
-            let headers = request_headers(&req);
-            let (body, body_omitted) = request_body(&req);
-            RequestEvent {
-              session: s.clone(),
-              rid,
-              url: url.clone(),
-              method: method.clone(),
-              headers,
-              body,
-              body_omitted,
-              main_frame,
-              redirect: false,
-              context: context_name(ctx).into(),
-            }
-          };
-          match mode {
-            InterceptMode::Replace => {
-              let rid = NEXT_RID.with(|n| {
-                *n.borrow_mut() += 1;
-                *n.borrow()
-              });
-              let ev = event(Some(rid));
-              let deferral = args.GetDeferral()?;
-              DEFERRED.with(|d| {
-                d.borrow_mut().insert(rid, Deferred { args: args.clone(), deferral, env: env2.clone(), offline: deny, url: url.clone() })
-              });
-              let _ = p.send_event(UserEvent::Request(ev));
-            }
-            InterceptMode::Observe => {
-              let _ = p.send_event(UserEvent::Request(event(None)));
-              if deny {
-                args.SetResponse(&make_response(&env2, &blocked(&url))?)?;
-              }
-            }
-            InterceptMode::None => {
-              if deny {
-                args.SetResponse(&make_response(&env2, &blocked(&url))?)?;
-              }
-            }
+          if offline && !policy::is_loopback(&url) && url != "about:blank" {
+            args.SetResponse(&blocked(&env2, &url)?)?;
           }
           Ok(())
         })),
@@ -506,9 +378,6 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
         .add_WebResourceResponseReceived(
           &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
-            if sh.borrow().record {
-              record_exchange(&args, &s, &p);
-            }
             let url = args.Request().map(|r| pwstr(|p| r.Uri(p))).unwrap_or_default();
             if !sh.borrow().load_chain.iter().any(|u| *u == url) {
               return Ok(());
@@ -532,169 +401,6 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
     }
   }
   Ok(Native)
-}
-
-/// `--record`: reports the response with its request and decoded body as an
-/// `exchange` event. The body arrives asynchronously (`GetContent`); a
-/// response without one (a redirect hop, a 204) is reported without a body.
-fn record_exchange(args: &ICoreWebView2WebResourceResponseReceivedEventArgs, session: &str, proxy: &EventLoopProxy<UserEvent>) {
-  let (Ok(req), Ok(resp)) = (unsafe { args.Request() }, unsafe { args.Response() }) else { return };
-  let url = pwstr(|p| unsafe { req.Uri(p) });
-  let method = pwstr(|p| unsafe { req.Method(p) });
-  let (request_body, request_body_omitted) = request_body(&req);
-  let mut status = 0i32;
-  let _ = unsafe { resp.StatusCode(&mut status) };
-  let headers = match unsafe { resp.Headers().and_then(|h| h.GetIterator()) } {
-    Ok(it) => collect_headers(&it),
-    Err(_) => Vec::new(),
-  };
-  let event = ExchangeEvent {
-    session: session.to_string(),
-    method,
-    url,
-    request_body,
-    request_body_omitted,
-    status,
-    headers,
-    body: None,
-    body_omitted: false,
-  };
-  let p = proxy.clone();
-  let pending = std::rc::Rc::new(RefCell::new(Some(event)));
-  let fallback = pending.clone();
-  let handler = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(move |hr, stream| {
-    let Some(mut event) = pending.borrow_mut().take() else { return Ok(()) };
-    match (hr.is_ok(), stream) {
-      (true, Some(stream)) => match read_stream(&stream, MAX_RECORDED_BODY_BYTES) {
-        Some(body) => event.body = Some(body),
-        None => event.body_omitted = true,
-      },
-      // No content: the engine keeps none for this response.
-      (true, None) => {}
-      (false, _) => event.body_omitted = true,
-    }
-    let _ = p.send_event(UserEvent::Exchange(event));
-    Ok(())
-  }));
-  if unsafe { resp.GetContent(&handler) }.is_err() {
-    if let Some(mut event) = fallback.borrow_mut().take() {
-      event.body_omitted = true;
-      let _ = proxy.send_event(UserEvent::Exchange(event));
-    }
-  }
-}
-
-/// Reads a whole stream, or `None` when it is unreadable or larger than `cap`.
-fn read_stream(stream: &IStream, cap: usize) -> Option<Vec<u8>> {
-  let mut body = Vec::new();
-  let mut chunk = vec![0u8; 64 * 1024];
-  loop {
-    let mut read = 0u32;
-    let hr = unsafe { stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)) };
-    if hr.is_err() {
-      return None;
-    }
-    if read == 0 {
-      return Some(body);
-    }
-    body.extend_from_slice(&chunk[..read as usize]);
-    if body.len() > cap {
-      return None;
-    }
-  }
-}
-
-/// Where a failed held request is sent instead of its own URL: port 1 is on
-/// Chromium's restricted-port list, so the network stack refuses it
-/// (`ERR_UNSAFE_PORT`) without connecting, and the page sees a network
-/// error. WebView2 has no call that aborts a request.
-const FAIL_URI: &str = "http://127.0.0.1:1/desktop-webview-failed-request";
-
-/// Answers a held request (replace tier). [Answer::Proceed] lets it proceed,
-/// unless the helper runs offline, where unanswered requests are blocked.
-/// A replacement or block that cannot be built or set fails the request
-/// (L3): it never falls through to the original request.
-pub fn respond(rid: u64, answer: Answer) {
-  let Some(d) = DEFERRED.with(|m| m.borrow_mut().remove(&rid)) else { return };
-  unsafe {
-    match answer {
-      Answer::Replace(r) => {
-        if let Err(e) = set_response(&d, &r) {
-          fail_request(&d, &format!("cannot set the replacement response: {e}"));
-        }
-      }
-      Answer::Proceed if d.offline => {
-        if let Err(e) = set_response(&d, &blocked(&d.url)) {
-          fail_request(&d, &format!("cannot set the offline block response: {e}"));
-        }
-      }
-      Answer::Proceed => {}
-      Answer::Fail(reason) => fail_request(&d, &reason),
-    }
-    let _ = d.deferral.Complete();
-  }
-}
-
-unsafe fn set_response(d: &Deferred, r: &ReplacementResponse) -> windows::core::Result<()> {
-  let resp = make_response(&d.env, r)?;
-  unsafe { d.args.SetResponse(&resp) }
-}
-
-/// Fails a held request: rewritten to [FAIL_URI], or answered 502 when the
-/// rewrite is refused. Never lets the original request go out.
-unsafe fn fail_request(d: &Deferred, reason: &str) {
-  eprintln!("[helper] failing held request {}: {reason}", d.url);
-  let rewritten = unsafe { d.args.Request() }.and_then(|req| unsafe { req.SetUri(&HSTRING::from(FAIL_URI)) });
-  if let Err(e) = rewritten {
-    eprintln!("[helper] cannot rewrite failed request ({e}); answering 502");
-    let r = ReplacementResponse {
-      status: 502,
-      reason: "Request failed".into(),
-      headers: vec![("Content-Type".into(), "text/plain".into())],
-      body: format!("desktop_webview failed this request: {reason}").into_bytes(),
-    };
-    if let Err(e) = unsafe { set_response(d, &r) } {
-      eprintln!("[helper] cannot answer the failed request either ({e})");
-    }
-  }
-}
-
-/// The request body (WebView2 `Request.Content`), at most
-/// [MAX_FORWARDED_BODY_BYTES], and whether a body was omitted. The stream is
-/// rewound after reading so the upload is unchanged. A body is omitted only
-/// when the stream cannot be read or exceeds the cap.
-///
-/// Measured on WebView2 157: `Content` carries the body of every page body
-/// type (string, Blob with and without a type, FormData with a file,
-/// URLSearchParams, Uint8Array, XHR), and is absent only for requests with
-/// no body, including a bodiless POST with a `Content-Type` header. So a
-/// missing stream means no body.
-fn request_body(req: &ICoreWebView2WebResourceRequest) -> (Option<Vec<u8>>, bool) {
-  let stream: Option<IStream> = unsafe { req.Content().ok() };
-  let Some(stream) = stream else { return (None, false) };
-  let mut body = Vec::new();
-  let mut chunk = vec![0u8; 64 * 1024];
-  let readable = loop {
-    let mut read = 0u32;
-    let hr = unsafe { stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)) };
-    if hr.is_err() {
-      break false;
-    }
-    if read == 0 {
-      break true;
-    }
-    body.extend_from_slice(&chunk[..read as usize]);
-    if body.len() > MAX_FORWARDED_BODY_BYTES {
-      break false;
-    }
-  };
-  unsafe {
-    let _ = stream.Seek(0, STREAM_SEEK_SET, None);
-  }
-  if !readable {
-    return (None, true);
-  }
-  ((!body.is_empty()).then_some(body), false)
 }
 
 pub fn load_data(webview: &WebView, shared: &Rc<RefCell<Shared>>, html: &str, base: &str) -> Result<(), String> {

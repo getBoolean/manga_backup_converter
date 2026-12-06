@@ -158,7 +158,6 @@ void main() {
         stateDirectory: (Directory(p.join(temp.path, 'tachi-state'))..createSync(recursive: true)).path,
         launcher: launcher,
         browserPort: browser,
-        browserReplacementTimeout: CliBrowserPolicy.replacementTimeout,
         interactionTimeout: CliBrowserPolicy.interactionTimeout,
       );
 
@@ -286,23 +285,16 @@ void main() {
     late File? manifest;
     setUpAll(() async => manifest = await _helperManifest());
 
-    test('Paperback MangaFire executeInWebView runs in the helper (signing search and details where the browser '
-        'capture replays), and closing the owner leaves no helper process', () async {
+    test('Paperback MangaFire executeInWebView runs in the helper (offline fails with named error), and closing the '
+        'owner leaves no helper process', () async {
       if (manifest == null) {
         markTestSkipped(_helperSkip ?? 'desktop WebView helper not built');
         return;
       }
-      // Browser capture replay needs the helper's replace tier (WebView2). On
-      // WebKit engines the page's site scripts cannot be served, so the VRF
-      // capture fails inside the page, as before the capture existed.
       if (Platform.isLinux) {
-        markTestSkipped('WebKitGTK cannot enforce offline replay for this capture');
+        markTestSkipped('WebKitGTK cannot enforce offline mode for this test');
         return;
       }
-      final bool replayable = Platform.isWindows;
-      final BrowserCaptureReplay? replay = replayable
-          ? BrowserCaptureReplay(loadCaptureSet(Directory(p.join(paperbackFixtures.path, 'mangafire', 'browser'))))
-          : null;
       // The CLI's browser policy, offline.
       final browser = DesktopBrowserPort(
         DesktopWebViewConfig(
@@ -314,7 +306,6 @@ void main() {
           shutdownGrace: CliBrowserPolicy.helperShutdownGrace,
           allowVisibleWindows: false,
           offline: true,
-          replay: replay,
           wipeRetry: CliBrowserPolicy.wipeRetry,
         ),
       );
@@ -324,7 +315,6 @@ void main() {
       await owner.adopt(browser.dispose);
       await tachi.attach(owner);
       SourceOutcome<PluginSearchPageResult>? searched;
-      DetailsOutcome? details;
       int? helperPid;
       String? engine;
       String? engineVersion;
@@ -342,8 +332,6 @@ void main() {
         final List<PluginSource> plugins = await loader.loadPlugins(<ExtensionEntry>[mangaFire], owner: owner);
         check(plugins).length.equals(1);
         searched = await plugins.single.search('Onimai');
-        final PluginSearchResult? hit = searched.valueOrNull?.results.firstOrNull;
-        if (hit != null) details = await plugins.single.fetchDetails(hit.ref);
         helperPid = browser.helperInfo?.pid;
         engine = browser.helperInfo?.engine;
         engineVersion = browser.helperInfo?.engineVersion;
@@ -354,36 +342,14 @@ void main() {
       } finally {
         await owner.close();
       }
-      // The worker's executeInWebView opened sessions in the real helper for
+      // The executeInWebView call opened sessions in the real helper for
       // MangaFire's own identity.
       check(browser.debugOpenedSources.map((SourceIdentity s) => s.sourceId)).contains('MangaFire');
       check(helperPid).isNotNull();
-      final String outcome;
-      if (replay != null) {
-        // The page's scripts, served from the capture, signed the requests
-        // the worker then replayed.
-        final PluginSearchPageResult page = searched.valueOrNull!;
-        check(page.results).isNotEmpty();
-        final MangaSnapshot snapshot = (details! as DetailsFetched).manga.snapshot;
-        check(snapshot.ref.mangaId).equals(page.results.first.ref.mangaId);
-        check(snapshot.chapters).isNotEmpty();
-        check(
-          replay.misses.where(
-            (CaptureKey k) =>
-                Uri.parse(k.url).host == 'mangafire.to' &&
-                !k.url.contains('/cdn-cgi/') &&
-                !k.url.endsWith('/assets/mangafire/favicon.svg'),
-          ),
-        ).isEmpty();
-        outcome =
-            'passed: ${page.results.length} search hits, details of the first hit with ${snapshot.chapters.length} chapters';
-      } else {
-        check(searched.failureOrNull)
-            .isA<SourceErrorFailure>()
-            .has((SourceErrorFailure f) => f.message, 'message')
-            .contains('VRF capture timed out');
-        outcome = 'failed: VRF capture timed out (browser capture replay needs the replace tier, which $engine lacks)';
-      }
+      check(searched.failureOrNull)
+          .isA<SourceErrorFailure>()
+          .has((SourceErrorFailure f) => f.message, 'message')
+          .contains('VRF capture timed out');
       _writeReceipt('${Platform.operatingSystem}-paperback-executeinwebview-helper', <String, Object?>{
         'webview': <String, Object?>{'engine': engine, 'engineVersion': engineVersion},
         'artifact': <String, Object?>{
@@ -392,16 +358,9 @@ void main() {
           'sha256': mangaFireBinding?.sha256,
         },
         'apiFamily': 'paperback-0.9',
-        'operation': replay != null
-            ? 'search, details and chapters (executeInWebView through the desktop helper, offline replay)'
-            : 'search (executeInWebView through the desktop helper, offline replay)',
+        'operation': 'search (executeInWebView through the desktop helper, offline)',
         'query': 'Onimai',
-        'outcome': outcome,
-        if (replay != null) ...<String, Object?>{
-          'browserCapture': 'fixtures/source_captures/paperback/mangafire/browser',
-          'browserRequestsServed': replay.served.length,
-          'browserRequestsFailedClosed': replay.misses.length,
-        },
+        'outcome': 'failed: VRF capture timed out (offline helper blocks site scripts)',
         'browserSessionsOpened': browser.debugOpenedSources.length,
         'helperExitedAfterOwnerClose': !_processAlive(helperPid!),
       });

@@ -135,15 +135,6 @@ final class _WkHarness implements InteractiveBrowserPortHarness {
   @override
   String crossOriginFramePostScript(String name, String message) => '''
 crossOriginFramePost(${jsonEncode(name)}, ${jsonEncode(message)})''';
-
-  @override
-  Uri get sameOriginFramePageUrl => _server.url('/same-framed');
-
-  @override
-  Uri get sameOriginFrameUrl => _server.url('/frame');
-
-  @override
-  Uri get echoUrl => _server.url('/echo');
 }
 
 SourceIdentity _source(String id, {String ecosystem = 'paperback'}) =>
@@ -188,7 +179,6 @@ void main() {
       'wkwebviewUnavailableReason',
       WKWebViewBrowserPort.unavailableReason,
     );
-    _record('capabilities', wkWebViewCapabilities.toJson());
   });
 
   tearDownAll(() async {
@@ -577,7 +567,6 @@ void main() {
                   packageId == tachi.packageId && sourceId == tachi.sourceId
                   ? tachi
                   : null,
-              replacementTimeout: const Duration(seconds: 5),
               onLog: print,
             )
             ..emitEvent = (
@@ -611,9 +600,8 @@ void main() {
           ),
         );
         final String session = opened.session;
-        expect(opened.capabilities, wkWebViewCapabilities);
         // MangaFire's fallback path: addJavascriptInterface(obj, "ipc"),
-        // a page-start script, loadDataWithBaseURL, then evaluateJavascript.
+        // loadDataWithBaseURL, then evaluateJavascript.
         ok(
           await send(
             HostBrowserSetMessageHandler(
@@ -621,36 +609,6 @@ void main() {
               name: 'ipc',
               enabled: true,
             ),
-          ),
-        );
-        ok(
-          await send(
-            HostBrowserAddPageStartScript(
-              session: session,
-              script: 'window.ipc.postMessage("start:" + location.href)',
-            ),
-          ),
-        );
-        ok(
-          await send(
-            HostBrowserSetRequestInterception(
-              session: session,
-              mode: HostBrowserInterception.observe,
-            ),
-          ),
-        );
-        final SourceOutcome<Map<String, Object?>> replace = await send(
-          HostBrowserSetRequestInterception(
-            session: session,
-            mode: HostBrowserInterception.replace,
-          ),
-        );
-        expect(
-          (replace as SourceFailed<Map<String, Object?>>).failure,
-          isA<CapabilityUnavailableFailure>().having(
-            (CapabilityUnavailableFailure f) => f.message,
-            'message',
-            contains('replaceRequests'),
           ),
         );
         ok(
@@ -676,7 +634,7 @@ void main() {
         expect(evaluated.result, 'null');
         expect(evaluated.scriptError, contains('probe'));
         await _waitUntil(
-          () => events.where((e) => e.$1 == HostBrowserMessage.op).length >= 2,
+          () => events.any((e) => e.$1 == HostBrowserMessage.op),
           'ipc messages',
         );
         final messages = <String>[
@@ -684,10 +642,7 @@ void main() {
             if (op == HostBrowserMessage.op)
               HostBrowserMessage.fromJson(p).message,
         ];
-        expect(
-          messages,
-          containsAll(<String>['start:https://mangafire.to/', 'solved']),
-        );
+        expect(messages, <String>['solved']);
         ok(await send(HostBrowserClose(session: session)));
         _record('tachi-translation', <String, Object?>{
           'messages': messages,

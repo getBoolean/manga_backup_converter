@@ -221,7 +221,9 @@ final class PaperbackIsolateHost {
         if (failure is SourceFailure) {
           c.complete(SourceFailed<Map<String, Object?>>(failure));
         } else {
-          c.complete(SourceSuccess<Map<String, Object?>>(Map<String, Object?>.from(msg['ok']! as Map<Object?, Object?>)));
+          c.complete(
+            SourceSuccess<Map<String, Object?>>(Map<String, Object?>.from(msg['ok']! as Map<Object?, Object?>)),
+          );
         }
       case 'host':
         unawaited(_handleHostCall(msg));
@@ -413,7 +415,9 @@ void _workerMain(List<Object?> init) {
               log: (String line) => toHost.send(<String, Object?>{'t': 'log', 'line': line}),
             );
             final Uint8List bytes = (raw['bytes']! as TransferableTypedData).materialize().asUint8List();
-            final binding = ArtifactBinding.fromJson(Map<String, Object?>.from(raw['binding']! as Map<Object?, Object?>));
+            final binding = ArtifactBinding.fromJson(
+              Map<String, Object?>.from(raw['binding']! as Map<Object?, Object?>),
+            );
             final settings = SettingsPayload.fromJson(
               Map<String, Object?>.from(raw['settings']! as Map<Object?, Object?>),
             );

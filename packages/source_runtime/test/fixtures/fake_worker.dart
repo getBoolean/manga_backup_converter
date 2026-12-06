@@ -19,9 +19,6 @@
 //   --limits=JSON          report this handshake `limits` object
 //   --sizing=JSON          report this handshake `sizing` object
 //   --prepare-lie          artifact.prepare reports a digest that is not the output's
-//   --respond-requests     answer each held host.browser.request event (1.2) with a
-//                          host.browser.respond rreq whose response body is
-//                          "from worker", sent under the reverse call in flight
 //
 // Every event the worker receives is recorded (stats `events`); a reply to a
 // `fake.reverse` request carries `eventsAtReply`, the event ops seen before
@@ -468,27 +465,6 @@ Map<String, Object?> _detailsReply(String id, String? pkg, Map<String, Object?> 
   );
 }
 
-/// Answers a held `host.browser.request` while a reverse call is in flight
-/// (the orphan rule needs an originating request).
 void _onEvent(Map<String, Object?> frame) {
   _events.add(<String, Object?>{'op': frame['op'], 'payload': frame['payload']});
-  if (!args.contains('--respond-requests') || frame['op'] != 'host.browser.request') return;
-  final payload = frame['payload']! as Map<String, Object?>;
-  final Object? requestId = payload['requestId'];
-  if (requestId == null || _inFlightReverse.isEmpty) return;
-  final rid = 'r${++_reverseCounter}';
-  _reverse[rid] = Completer<Map<String, Object?>>();
-  _write(<String, Object?>{
-    'v': 1,
-    't': 'rreq',
-    'id': rid,
-    'gen': _gen,
-    'op': 'host.browser.respond',
-    'of': _inFlightReverse.last,
-    'payload': <String, Object?>{
-      'session': payload['session'],
-      'requestId': requestId,
-      'response': <String, Object?>{'status': 200, 'bodyBase64': base64Encode(utf8.encode('from worker'))},
-    },
-  });
 }

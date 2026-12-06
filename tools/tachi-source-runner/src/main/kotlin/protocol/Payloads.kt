@@ -51,9 +51,6 @@ enum class HostBrowserOp(
     SET_USER_AGENT("host.browser.setUserAgent"),
     SHOW("host.browser.show"),
     CLOSE("host.browser.close"),
-    ADD_PAGE_START_SCRIPT("host.browser.addPageStartScript", sinceMinor = 2),
-    SET_REQUEST_INTERCEPTION("host.browser.setRequestInterception", sinceMinor = 2),
-    RESPOND("host.browser.respond", sinceMinor = 2),
     END_INTERACTION("host.browser.endInteraction", sinceMinor = 3),
     ;
 
@@ -64,7 +61,6 @@ enum class HostBrowserOp(
 /** Events the supervisor sends (`event` frames). Decoded leniently: a malformed one is dropped. */
 object WorkerEvent {
     const val BROWSER_MESSAGE = "host.browser.message"
-    const val BROWSER_REQUEST = "host.browser.request"
     const val INTERACTION_STARTED = "interaction.started"
     const val INTERACTION_ENDED = "interaction.ended"
 }
@@ -270,23 +266,6 @@ data class HostBrowserClose(val session: String) : HostBrowserRequest {
 }
 
 @Serializable
-data class HostBrowserAddPageStartScript(val session: String, val script: String) : HostBrowserRequest {
-    override val op get() = HostBrowserOp.ADD_PAGE_START_SCRIPT
-}
-
-/** `mode`: `none`, `observe` or `replace`. */
-@Serializable
-data class HostBrowserSetRequestInterception(val session: String, val mode: String) : HostBrowserRequest {
-    override val op get() = HostBrowserOp.SET_REQUEST_INTERCEPTION
-}
-
-/** `response`: a `BrowserReplacement`, or `null` to let the held request proceed. */
-@Serializable
-data class HostBrowserRespond(val session: String, val requestId: String, val response: JsonObject? = null) : HostBrowserRequest {
-    override val op get() = HostBrowserOp.RESPOND
-}
-
-@Serializable
 data class HostBrowserEndInteraction(val session: String) : HostBrowserRequest {
     override val op get() = HostBrowserOp.END_INTERACTION
 }
@@ -294,7 +273,7 @@ data class HostBrowserEndInteraction(val session: String) : HostBrowserRequest {
 // --- their replies (only the fields the worker reads; absent optional fields decode as null) -------
 
 @Serializable
-data class HostBrowserOpened(val session: String? = null, val capabilities: JsonObject? = null)
+data class HostBrowserOpened(val session: String? = null)
 
 @Serializable
 data class HostBrowserPage(val finalUrl: String? = null, val status: Long? = null)

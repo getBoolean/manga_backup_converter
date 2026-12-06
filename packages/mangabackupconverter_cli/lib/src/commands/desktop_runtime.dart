@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:desktop_webview/desktop_webview.dart';
 import 'package:path/path.dart' as p;
-import 'package:source_runtime/source_contracts.dart' show hostRequestTimeout;
 
 /// Where the packaged runtime lives, relative to the CLI executable: the
 /// `runtime/` directory beside `bin/` in a `dart build cli` bundle (and in
@@ -102,11 +101,6 @@ abstract final class CliBrowserPolicy {
   /// Paperback desktop worker already used; a person solving a challenge
   /// needs minutes, not seconds.
   static const Duration interactionTimeout = Duration(minutes: 5);
-
-  /// How long a request held for the worker's replacement
-  /// (`shouldInterceptRequest`, replace tier) waits before it proceeds
-  /// unchanged: the hosts' own per-request network timeout.
-  static const Duration replacementTimeout = hostRequestTimeout;
 
   /// How long the helper may take to report ready (WebView2 environment
   /// creation included). The contract and desktop suites use the same bound.

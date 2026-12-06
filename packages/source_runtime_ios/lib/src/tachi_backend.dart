@@ -39,7 +39,6 @@ final class IosTachiConfig {
     this.replay = const <String>[],
     this.replayHang = const <String>[],
     this.browser = true,
-    this.browserReplacementTimeout,
   });
 
   /// Supervisor limits. [SupervisorLimits.operationDeadline] is the Dart-side
@@ -65,10 +64,6 @@ final class IosTachiConfig {
 
   /// Whether the worker may use the browser port.
   final bool browser;
-
-  /// Replace-tier hold timeout for the browser bridge (see
-  /// [BrowserReverseBridge.replacementTimeout]).
-  final Duration? browserReplacementTimeout;
 }
 
 /// An artifact verified, converted (APK) and rewritten by the in-VM worker
@@ -134,7 +129,6 @@ final class IosTachiBackend implements SourceProvider {
       browserPort: browserPort,
       resolveBrowserSource: (WorkerKind kind, String? packageId, String sourceId) =>
           backend._resolveBrowserSource(packageId, sourceId),
-      browserReplacementTimeout: config.browserReplacementTimeout,
       onLog: onLog,
     );
     return backend = IosTachiBackend._(runtime, config, scope);

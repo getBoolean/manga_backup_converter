@@ -135,27 +135,30 @@ final class PaperbackBrowser {
       );
       _unwrap(await session.loadData(context.html, baseUrl: base, cancel: cancel));
       unawaited(
-        session.evaluate(_runner(context.inject), cancel: cancel).then(
-          (BrowserOutcome<String> outcome) {
-            if (result.isCompleted) return;
-            switch (outcome) {
-              case BrowserCompleted<String>(:final String value):
-                final Object? settled = _tryDecode(value);
-                if (settled is Map<String, Object?> && (settled.containsKey('ok') || settled.containsKey('error'))) {
-                  result.complete(jsonEncode(settled));
+        session
+            .evaluate(_runner(context.inject), cancel: cancel)
+            .then(
+              (BrowserOutcome<String> outcome) {
+                if (result.isCompleted) return;
+                switch (outcome) {
+                  case BrowserCompleted<String>(:final String value):
+                    final Object? settled = _tryDecode(value);
+                    if (settled is Map<String, Object?> &&
+                        (settled.containsKey('ok') || settled.containsKey('error'))) {
+                      result.complete(jsonEncode(settled));
+                    }
+                  case BrowserScriptError<String>(:final String message):
+                    result.completeError(
+                      PaperbackBrowserException(SourceErrorFailure('executeInWebView script threw: $message')),
+                    );
+                  default:
+                    result.completeError(PaperbackBrowserException(_failureOf(outcome)));
                 }
-              case BrowserScriptError<String>(:final String message):
-                result.completeError(
-                  PaperbackBrowserException(SourceErrorFailure('executeInWebView script threw: $message')),
-                );
-              default:
-                result.completeError(PaperbackBrowserException(_failureOf(outcome)));
-            }
-          },
-          onError: (Object e, StackTrace st) {
-            if (!result.isCompleted) result.completeError(e, st);
-          },
-        ),
+              },
+              onError: (Object e, StackTrace st) {
+                if (!result.isCompleted) result.completeError(e, st);
+              },
+            ),
       );
       final String message =
           await Future.any(<Future<String>>[

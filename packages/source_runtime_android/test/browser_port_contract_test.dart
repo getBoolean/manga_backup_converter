@@ -244,13 +244,6 @@ void main() {
     post('blank', 'null', 'about:blank');
     post('same', 'http://a.test', 'http://a.test/page');
     check(got).deepEquals(<String>['same']);
-    // Channel objects are installed first, page-start scripts after.
-    await s.addPageStartScript('window.x = 1');
-    final scripts =
-        native.calls.lastWhere(((String, Map<String, Object?>) c) => c.$1 == 'setStartScripts').$2['scripts']!
-            as List<Object?>;
-    check(scripts).length.equals(2);
-    check(scripts.last).equals('window.x = 1');
     await port.dispose();
   });
 
@@ -421,8 +414,6 @@ void main() {
       await s.loadData('<p>x</p>', baseUrl: Uri.parse('content://x/')),
     ).isA<BrowserCapabilityUnavailable<BrowserPage>>();
     check(native.ops.where((String o) => o.startsWith('load'))).isEmpty();
-    check(s.capabilities.reasonFor(BrowserFeature.replaceRequests)).isNotNull();
-    check(await s.setRequestReplacer((_) => null)).isA<BrowserCapabilityUnavailable<void>>();
     await port.dispose();
   });
 }

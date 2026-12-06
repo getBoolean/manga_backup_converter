@@ -42,7 +42,7 @@ use objc2_web_kit::{
 use tao::{event_loop::EventLoopProxy, platform::macos::WindowExtMacOS, window::Window};
 use wry::{WebContext, WebView, WebViewBuilder, WebViewExtMacOS};
 
-use super::{Answer, Caps};
+use super::Caps;
 use crate::{policy, Shared, UserEvent};
 
 pub const ENGINE: &str = "wkwebview";
@@ -72,23 +72,10 @@ pub const RESERVED_CHANNELS: &[(&str, &str)] =
 pub const POST_EXPR: &str = "(function(){var m=window.webkit&&window.webkit.messageHandlers;var h=m&&m.dwvHost;return h&&typeof h.postMessage==='function'?h.postMessage.bind(h):null})()";
 
 pub static CAPS: Caps = Caps {
-  request_observe: "none",
-  request_replace: false,
   status_codes: true,
   navigation_failures: true,
   storage: "ephemeral-per-session (nonPersistent WKWebsiteDataStore per WebView)",
   offline_enforced: true,
-  record: false,
-  browser: &[
-    ("pageStartScripts", None),
-    ("scriptErrors", None),
-    ("observeNavigations", Some("WKWebView exposes navigation requests only to its policy delegate, without the headers the engine sends; the helper does not report them")),
-    ("observeSubresources", Some("WKWebView cannot observe http(s) subresource requests (no URL scheme handler for http or https)")),
-    ("observeRequestHeaders", Some("WKWebView does not expose the request headers it sends")),
-    ("observeClientHints", Some("WebKit engines do not send Chromium client hints")),
-    ("observeRequestBodies", Some("WKWebView exposes no request bodies (no http(s) request observation)")),
-    ("replaceRequests", Some("WKWebView cannot substitute http(s) responses (no URL scheme handler for http or https)")),
-  ],
 };
 
 /// Asks AppKit to close the window as its close button would
@@ -470,8 +457,6 @@ fn keep_hidden_pages_running(wk: &WKWebView) {
     }
   }
 }
-
-pub fn respond(_rid: u64, _answer: Answer) {}
 
 pub fn load_data(webview: &WebView, _shared: &Rc<RefCell<Shared>>, html: &str, base: &str) -> Result<(), String> {
   let url = NSURL::URLWithString(&NSString::from_str(base)).ok_or_else(|| format!("invalid base URL {base}"))?;

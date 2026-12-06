@@ -15,8 +15,6 @@ import 'package:checks/checks.dart';
 import 'package:desktop_webview/desktop_webview.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_contracts.dart';
-import 'package:source_runtime/source_runtime.dart'
-    show CaptureExchange, CaptureKey, CaptureManifest, CaptureSet, CapturedResponse;
 import 'package:test/scaffolding.dart';
 
 import 'support/helper_fixture.dart';
@@ -27,17 +25,6 @@ SourceIdentity _source(String id) => SourceIdentity(
   sourceId: id,
   artifact: const ArtifactBinding(sha256: '00', kind: 'test', version: '1'),
 );
-
-/// Whether the engine lacks [feature]: then the reason it names is checked
-/// and the rest of the test is skipped (WKWebView has no observe or replace
-/// tier; these cases measure WebView2's).
-bool _lacks(BrowserSession s, BrowserFeature feature) {
-  if (s.capabilities.supports(feature)) return false;
-  final String? reason = s.capabilities.reasonFor(feature);
-  check(reason).isNotNull().isNotEmpty();
-  markTestSkipped('${feature.name} unavailable: $reason');
-  return true;
-}
 
 /// Waits until [dir] can be renamed (no process holds it open), probing by
 /// renaming it away and back.
@@ -226,7 +213,6 @@ Future<void> main() async {
       final log = <String>[];
       final DesktopBrowserPort port = await newPort(log: log);
       final DesktopBrowserSession s = await open(port, 'a');
-      check(s.capabilities.supports(BrowserFeature.scriptErrors)).isTrue();
       final BrowserOutcome<String> thrown = await s.evaluate('throw new Error("boom")');
       check(thrown)
           .isA<BrowserScriptError<String>>()
@@ -392,39 +378,6 @@ Future<void> main() async {
   });
 
   group('requests', () {
-    test('observe tier reports request headers; replace tier substitutes responses', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      if (port.helperInfo!.capabilities.requestObserve != 'all') {
-        markTestSkipped('engine has no subresource observation');
-        return;
-      }
-      final seen = <BrowserRequest>[];
-      check(await s.setRequestObserver(seen.add)).isA<BrowserCompleted<void>>();
-      await s.evaluate('fetch("/observed").then(function (r) { return r.status; })');
-      final BrowserRequest observed = seen.firstWhere((BrowserRequest r) => r.url.path == '/observed');
-      // WebView2 reports fetch() with its XML_HTTP_REQUEST resource context.
-      check(<BrowserRequestContext>[BrowserRequestContext.fetch, BrowserRequestContext.xhr]).contains(observed.context);
-      check(observed.headers.keys.map((String k) => k.toLowerCase())).contains('sec-ch-ua');
-
-      check(
-        await s.setRequestReplacer(
-          (BrowserRequest r) => r.url.path == '/replaced'
-              ? BrowserReplacement(
-                  status: 200,
-                  headers: const {'Content-Type': 'text/plain'},
-                  body: utf8.encode('swapped'),
-                )
-              : null,
-        ),
-      ).isA<BrowserCompleted<void>>();
-      check((await s.evaluate('fetch("/replaced").then(function (r) { return r.text(); })')).valueOrNull)
-          .equals('"swapped"');
-      check((await s.evaluate('fetch("/page").then(function (r) { return r.status; })')).valueOrNull).equals('200');
-    });
-
-    /// Fetches [path] from the page with [method] and [body]; completes with
-    /// `<status> <text>`, or `fetch-failed` on a network error.
     Future<String?> fetchFrom(DesktopBrowserSession s, String path, {String method = 'GET', String? body}) async =>
         jsonDecode(
           (await s.evaluate(
@@ -435,157 +388,9 @@ Future<void> main() async {
           )).valueOrNull!,
         ) as String?;
 
-    test('request bodies reach the replacer, and capture replay matches on the body hash', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      if (_lacks(s, BrowserFeature.replaceRequests) || _lacks(s, BrowserFeature.observeRequestBodies)) return;
-      final Uri verify = server.url('/body-replay/verify');
-      final manifest = CaptureManifest(
-        ecosystem: 'browser',
-        source: 'desktop-test',
-        recordedAt: DateTime.utc(2026, 11, 20),
-        exchanges: const <CaptureExchange>[],
-      );
-      final captures = CaptureSet(manifest, <CaptureKey, CapturedResponse>{
-        manifest.keyFor('POST', verify, utf8.encode('answer=1')): CapturedResponse(
-          status: 200,
-          headers: const <String, String>{'content-type': 'text/plain'},
-          body: utf8.encode('verified'),
-        ),
-        manifest.keyFor('GET', verify, null): CapturedResponse(
-          status: 200,
-          headers: const <String, String>{'content-type': 'text/plain'},
-          body: utf8.encode('plain get'),
-        ),
-        manifest.keyFor('PUT', verify, null): CapturedResponse(
-          status: 200,
-          headers: const <String, String>{'content-type': 'text/plain'},
-          body: utf8.encode('bodiless put'),
-        ),
-      });
-      final replay = BrowserCaptureReplay(captures);
-      final List<CaptureKey> misses = replay.misses;
-      final seen = <BrowserRequest>[];
-      check(
-        await s.setRequestReplacer((BrowserRequest r) {
-          seen.add(r);
-          return replay.serve(r) ?? BrowserReplacement(status: 599, reason: 'No committed capture');
-        }),
-      ).isA<BrowserCompleted<void>>();
-      check(await fetchFrom(s, verify.path, method: 'POST', body: 'answer=1')).equals('200 verified');
-      check(await fetchFrom(s, verify.path, method: 'POST', body: 'answer=2')).equals('599 ');
-      // A GET has no body (not an empty one), so it matches a bodiless capture.
-      check(await fetchFrom(s, verify.path)).equals('200 plain get');
-      // A bodiless request that still sends a Content-Type has no body (not
-      // an omitted one), so it matches a bodiless capture too.
-      check(
-        (await s.evaluate(
-          'fetch(${jsonEncode(verify.path)}, {method: "PUT", headers: {"Content-Type": "text/plain"}}) '
-          '.then(function (r) { return r.text(); })',
-        )).valueOrNull,
-      ).equals('"bodiless put"');
-      final BrowserRequest post = seen.firstWhere((BrowserRequest r) => r.method == 'POST');
-      check(post.body).isNotNull().deepEquals(utf8.encode('answer=1'));
-      check(post.bodyOmitted).isFalse();
-      // Only the test's own requests count: WebView2 fetches /favicon.ico on
-      // its own, and that request can reach the replacer after it is set.
-      check(misses.where((CaptureKey k) => Uri.parse(k.url).path.startsWith('/body-replay'))).length.equals(1);
-      check(server.seen.where(((String, Map<String, String>) e) => e.$1.startsWith('/body-replay'))).isEmpty();
-    });
-
-    test('a body over 1 MiB is omitted whole and still uploaded unchanged', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      if (_lacks(s, BrowserFeature.observeRequestBodies)) return;
-      final seen = <BrowserRequest>[];
-      check(await s.setRequestObserver(seen.add)).isA<BrowserCompleted<void>>();
-      final String reply = (await fetchFrom(s, '/echo', method: 'POST', body: 'x' * (1024 * 1024 + 1)))!;
-      check(reply.length).equals('200 POST '.length + 1024 * 1024 + 1);
-      final BrowserRequest big = seen.firstWhere((BrowserRequest r) => r.url.path == '/echo');
-      check(big.body).isNull();
-      check(big.bodyOmitted).isTrue();
-      // A small body is forwarded, and the upload is unchanged by reading it.
-      check(await fetchFrom(s, '/echo', method: 'POST', body: 'small')).equals('200 POST small');
-      check(seen.last.body).isNotNull().deepEquals(utf8.encode('small'));
-    });
-
-    test('mainFrame marks the top-level document, not a same-origin child frame', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      if (_lacks(s, BrowserFeature.observeSubresources)) return;
-      final seen = <BrowserRequest>[];
-      check(await s.setRequestObserver(seen.add)).isA<BrowserCompleted<void>>();
-      // `/same-framed` embeds `/page`, the URL the session just loaded.
-      check(await s.loadUrl(server.url('/same-framed'))).isA<BrowserCompleted<BrowserPage>>();
-      final DateTime deadline = DateTime.now().add(const Duration(seconds: 10));
-      while (!seen.any((BrowserRequest r) => r.url.path == '/page') && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      final List<BrowserRequest> docs = seen
-          .where((BrowserRequest r) => r.context == BrowserRequestContext.document)
-          .toList();
-      check(docs.where((BrowserRequest r) => r.url.path == '/same-framed').single.mainFrame).isTrue();
-      check(docs.where((BrowserRequest r) => r.url.path == '/page').single.mainFrame).isFalse();
-      check(await fetchFrom(s, '/echo')).equals('200 GET ');
-      check(seen.lastWhere((BrowserRequest r) => r.url.path == '/echo').mainFrame).isFalse();
-    });
-
-    test('a refused or throwing replacement fails the request without sending it', () async {
-      final log = <String>[];
-      final DesktopBrowserPort port = await newPort(log: log);
-      final DesktopBrowserSession s = await open(port, 'a');
-      if (_lacks(s, BrowserFeature.replaceRequests)) return;
-      final seenUrls = <Uri>[];
-      check(
-        await s.setRequestReplacer((BrowserRequest r) {
-          seenUrls.add(r.url);
-          return switch (r.url.path) {
-            '/fail/redirect' => BrowserReplacement(
-              status: 302,
-              headers: const <String, String>{'Location': 'file:///C:/Windows/win.ini'},
-            ),
-            '/fail/status' => BrowserReplacement(status: 99),
-            '/fail/throw' || '/fail/document' => throw StateError('replacer bug'),
-            _ => null,
-          };
-        }),
-      ).isA<BrowserCompleted<void>>();
-      check(await fetchFrom(s, '/fail/redirect')).equals('fetch-failed');
-      check(await fetchFrom(s, '/fail/status')).equals('fetch-failed');
-      check(await fetchFrom(s, '/fail/throw')).equals('fetch-failed');
-      // A failed main-frame document settles the load instead of hanging.
-      check(await s.loadUrl(server.url('/fail/document'))).isA<BrowserNavigationFailed<BrowserPage>>();
-      check(server.seen.where(((String, Map<String, String>) e) => e.$1.startsWith('/fail'))).isEmpty();
-      // The rewritten request (port 1) is refused by the network stack and
-      // never comes back through the replacer.
-      check(seenUrls.where((Uri u) => u.port == 1)).isEmpty();
-      check(log.where((String l) => l.contains('replacer bug'))).isNotEmpty();
-      // Requests the replacer lets through still work.
-      check(await s.loadUrl(server.url('/page'))).isA<BrowserCompleted<BrowserPage>>();
-      check(await fetchFrom(s, '/echo')).equals('200 GET ');
-    });
-
-    test('offline mode sees and blocks a cross-origin iframe request', () async {
-      final DesktopBrowserPort port = await newPort(offline: true);
-      final DesktopBrowserSession? s = await openOffline(port);
-      if (s == null) return;
-      if (_lacks(s, BrowserFeature.observeSubresources)) return;
-      final seen = <BrowserRequest>[];
-      check(await s.setRequestObserver(seen.add)).isA<BrowserCompleted<void>>();
-      check(
-        await s.loadData(
-          '<html><body><iframe src="https://frame-probe.invalid/x"></iframe></body></html>',
-          baseUrl: Uri.parse('https://offline-probe.invalid/'),
-        ),
-      ).isA<BrowserCompleted<BrowserPage>>();
-      check(seen.map((BrowserRequest r) => r.url.host)).contains('frame-probe.invalid');
-    });
-
-    // Without request observation, blocking is shown on a host that would
+    // Blocking on macOS WKWebView content rules, shown on a host that would
     // reach the fixture server: the IPv4-mapped IPv6 form of 127.0.0.1 is not
-    // on the loopback allow list. A control port without offline mode proves
-    // the address does reach the server here, so no request leaves the host
-    // either way.
+    // on the loopback allow list.
     test(
       'offline mode blocks a non-allow-listed host for fetches, frames and navigations',
       skip: Platform.isMacOS ? null : 'measured on macOS (WKWebView content rules) only',

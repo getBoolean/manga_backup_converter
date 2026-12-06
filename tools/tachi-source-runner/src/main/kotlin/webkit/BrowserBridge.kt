@@ -8,7 +8,6 @@ import mangabackup.tachi.protocol.HostBrowserEndInteraction
 import mangabackup.tachi.protocol.HostBrowserMessage
 import mangabackup.tachi.protocol.HostBrowserOp
 import mangabackup.tachi.protocol.HostBrowserRequest
-import mangabackup.tachi.protocol.HostBrowserRespond
 import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.Worker
 import mangabackup.tachi.protocol.WorkerError
@@ -74,30 +73,9 @@ class BrowserBridge(private val worker: Worker) : mangabackup.tachi.protocol.Wor
     }
 
     /**
-     * A `host.browser.request` event (1.2), called on the frame reader thread. Only decoding and
-     * routing happen here; the extension's `shouldInterceptRequest` runs on a browser thread, so a
-     * handler that blocks (or makes its own reverse request) cannot stop the reader from delivering
-     * the `rres` frames everything else is waiting for. A malformed event is dropped.
-     */
-    override fun onRequest(payload: JsonObject) {
-        val event = BrowserRequestEvent.parse(payload) ?: return
-        bySession[event.session]?.onPlatformRequest(event)
-    }
-
-    /**
-     * Sends `host.browser.respond` without waiting for its `rres`: the reply arrives on the frame
-     * reader, which must never block on it. Not sent when none of the package's operations is in
-     * flight (the orphan rule); the held request then proceeds after the supervisor's timeout.
-     */
-    fun respond(environment: PackageEnvironment, respond: HostBrowserRespond) {
-        if (environment.currentOperation == null) return
-        request(environment, respond).exceptionally { null }
-    }
-
-    /**
-     * Sends `host.browser.endInteraction` (protocol 1.3) without waiting for its `rres`, the same rule as
-     * [respond]: the operation's `host.browser.show` is still pending, and the reader that delivers
-     * replies may be the thread sending this. Not sent when no operation of the package is in flight.
+     * Sends `host.browser.endInteraction` (protocol 1.3) without waiting for its `rres`: the
+     * operation's `host.browser.show` is still pending, and the reader that delivers replies may
+     * be the thread sending this. Not sent when no operation of the package is in flight.
      */
     fun endInteraction(environment: PackageEnvironment, session: String) {
         if (environment.currentOperation == null) return

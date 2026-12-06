@@ -47,7 +47,4 @@ const Map<String, String> webKitGtkKnownFailures = <String, String>{
       'WebKitGTK stalls an http redirect to file:// without any signal (no decide-policy, load-failed, '
       'redirect load event or resource failure), so the helper cannot report the refusal; the file is not '
       'loaded, and the load ends cancelled when the session closes',
-  'run at document start in the top frame and a same-origin child frame':
-      "WebKitGTK's script message signal does not identify the posting frame, so every start script "
-      '(including page-start scripts) is injected into the top frame only (L1)',
 };

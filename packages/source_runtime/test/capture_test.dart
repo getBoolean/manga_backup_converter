@@ -10,7 +10,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_runtime.dart';
-import 'package:source_runtime_testing/source_runtime_testing.dart';
 import 'package:test/scaffolding.dart';
 
 void main() {
@@ -102,28 +101,6 @@ void main() {
       licence: 'l',
     );
     await check(recorder.get(Uri.parse('https://source.test/x?access_token=abc'))).throws<StateError>();
-  });
-
-  test('the fake BrowserPort replays captured pages and fails uncaptured ones', () async {
-    final Directory dir = await record(body: '<html><title>captured</title></html>');
-    final port = FakeBrowserPort.replay(loadCaptureSet(dir));
-    final BrowserSession s = (await port.openSession(
-      const BrowserSessionRequest(
-        source: SourceIdentity(
-          ecosystem: 'test',
-          packageId: 'p',
-          sourceId: 's',
-          artifact: ArtifactBinding(sha256: '0', kind: 't', version: '1'),
-        ),
-        generation: 1,
-      ),
-    )).valueOrNull!;
-    check(
-      await s.loadUrl(Uri.parse('https://source.test/search?q=onimai&ts=1&page=1')),
-    ).isA<BrowserCompleted<BrowserPage>>();
-    check((await s.evaluate('document.title')).valueOrNull).equals('"captured"');
-    check(await s.loadUrl(Uri.parse('https://source.test/uncaptured'))).isA<BrowserNavigationFailed<BrowserPage>>();
-    check(port.misses).length.equals(1);
   });
 
   test('committed Aidoku captures load and verify', () {
@@ -277,33 +254,6 @@ void main() {
         reencoded['recordedAt'] = committed['recordedAt'];
         check(because: dir.path, reencoded).deepEquals(committed);
       }
-    });
-
-    test('the fake BrowserPort replay stores a captured cookie in the session jar', () async {
-      final recorder = RecordingHttpClient(
-        upstream(),
-        minInterval: Duration.zero,
-        licence: 'test licence',
-        setCookieAllowList: const <String, CapturedCookieValue>{'mhub_access': CapturedCookieValue.redact},
-      );
-      await recorder.get(search);
-      final dir = Directory(p.join(temp.path, 'browser'));
-      recorder.writeTo(dir, ecosystem: 'test', source: 'browser');
-      final port = FakeBrowserPort.replay(loadCaptureSet(dir));
-      final BrowserSession s = (await port.openSession(
-        const BrowserSessionRequest(
-          source: SourceIdentity(
-            ecosystem: 'test',
-            packageId: 'p',
-            sourceId: 's',
-            artifact: ArtifactBinding(sha256: '0', kind: 't', version: '1'),
-          ),
-          generation: 1,
-        ),
-      )).valueOrNull!;
-      check(await s.loadUrl(search)).isA<BrowserCompleted<BrowserPage>>();
-      final List<BrowserCookie> cookies = (await s.getCookies(search)).valueOrNull!;
-      check(cookies.map((BrowserCookie c) => '${c.name}=${c.value}')).deepEquals(<String>['mhub_access=redacted']);
     });
   });
 }

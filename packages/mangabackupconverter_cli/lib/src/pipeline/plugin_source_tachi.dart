@@ -43,7 +43,6 @@ final class DesktopTachiRuntime implements TachiLoaderRuntime {
     this.onLog,
     this.redactor,
     this.browserPort,
-    this.browserReplacementTimeout,
     this.interactionTimeout,
     this.interactiveChallenges = false,
   });
@@ -66,10 +65,6 @@ final class DesktopTachiRuntime implements TachiLoaderRuntime {
   /// The conversion's browser (the desktop WebView helper), or `null`:
   /// every browser request then fails as capability-unavailable.
   final BrowserPort? browserPort;
-
-  /// How long a request held for the worker's replacement waits
-  /// ([ConversionRuntimeScope.browserReplacementTimeout]).
-  final Duration? browserReplacementTimeout;
 
   /// Bound on a visible browser interaction (`host.browser.show`).
   final Duration? interactionTimeout;
@@ -126,7 +121,6 @@ final class DesktopTachiRuntime implements TachiLoaderRuntime {
           browserPort: browserPort,
           resolveBrowserSource: (WorkerKind kind, String? packageId, String sourceId) =>
               kind == WorkerKind.jvm ? runtime.browserIdentity(packageId, sourceId) : null,
-          browserReplacementTimeout: browserReplacementTimeout,
         );
         _scope = scope;
         runtime = TachiRuntime.cached(

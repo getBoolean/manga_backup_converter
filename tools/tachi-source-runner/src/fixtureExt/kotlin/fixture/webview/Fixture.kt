@@ -114,15 +114,6 @@ class WebViewSource : HttpSource() {
                 }
             }
             val base = if (query == "file") "file:///etc/passwd" else "https://webview.test/"
-            if (query == "docstart") {
-                val handler = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(view, "window.__fixture = 1", setOf("https://webview.test"))
-                removeOutcome = try {
-                    handler.remove()
-                    "|remove=ok"
-                } catch (e: UnsupportedOperationException) {
-                    "|remove=${e.javaClass.simpleName}"
-                }
-            }
             if (query == "evalthrow") {
                 // A script that throws: Android's evaluateJavascript reports JSON `null` (U9 iOS path through the
                 // browser port's androidCompatible semantics).

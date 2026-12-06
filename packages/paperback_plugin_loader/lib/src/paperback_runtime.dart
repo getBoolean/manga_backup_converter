@@ -83,7 +83,8 @@ final class PaperbackSourceHost {
     this.userAgent = paperbackDefaultUserAgent,
     void Function(String line)? log,
   }) : _http = http,
-       _fetch = fetch ?? ((Map<String, Object?> wire, int maxBodyBytes) => http!.exchange(wire, maxBodyBytes: maxBodyBytes)),
+       _fetch =
+           fetch ?? ((Map<String, Object?> wire, int maxBodyBytes) => http!.exchange(wire, maxBodyBytes: maxBodyBytes)),
        _log = log ?? ((String _) {});
 
   final SourceJsRuntime runtime;

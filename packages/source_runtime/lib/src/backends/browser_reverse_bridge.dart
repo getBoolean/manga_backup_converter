@@ -18,15 +18,13 @@ typedef WorkerEventSink = void Function(String op, Map<String, Object?> payload,
 ///
 /// Request and reply shapes are the [HostBrowserRequest] subclasses (see
 /// `doc/protocol-v1.md`). Page messages reach the worker as
-/// [HostBrowserMessage] events and observed or held requests as
-/// [HostBrowserRequestEvent]s. Sessions are scoped to the package that
+/// [HostBrowserMessage] events. Sessions are scoped to the package that
 /// opened them and to the worker generation that opened them.
 ///
 /// Versions: an operation newer than the minor the worker negotiated
 /// ([ReverseRequest.protocolMinor]) is answered `protocol-violation`. A
-/// pre-1.2 worker gets no capabilities in the open reply, and a script
-/// error as the plain `null` result. A pre-1.3 worker gets `{}` as the
-/// `host.browser.show` reply instead of its `outcome`.
+/// pre-1.2 worker gets a script error as the plain `null` result. A pre-1.3
+/// worker gets `{}` as the `host.browser.show` reply instead of its `outcome`.
 ///
 /// Interaction (1.3): `host.browser.show` runs [showBrowserInteraction];
 /// `host.browser.endInteraction` for the session completes it as
@@ -40,8 +38,6 @@ typedef WorkerEventSink = void Function(String op, Map<String, Object?> payload,
 ///   session behind. Wire it to [WorkerSupervisor.onGenerationFenced].
 /// - [close] closes every session and refuses later opens; the conversion
 ///   scope calls it when it closes.
-/// - Held requests (replace tier) of a closed or fenced session proceed
-///   unchanged; no event is sent for them.
 ///
 /// One bridge serves one worker: generation numbers are per worker.
 class BrowserReverseBridge {
@@ -49,7 +45,6 @@ class BrowserReverseBridge {
     required this.port,
     required this.resolveSource,
     this.interactionTimeout,
-    this.replacementTimeout,
     this.emitEvent,
     this.onLog,
   });
@@ -60,34 +55,20 @@ class BrowserReverseBridge {
   /// Bound on `host.browser.show` when the request does not carry the
   /// supervisor's own bound ([ReverseRequest.interactionTimeout] wins).
   final Duration? interactionTimeout;
-
-  /// How long a held request (replace tier) waits for the worker's
-  /// `host.browser.respond` before it proceeds unchanged. Without it the
-  /// replace tier is refused as `capability-unavailable`; no default is
-  /// invented (KTD25). The refusal names the engine's own
-  /// [BrowserFeature.replaceRequests] reason when the session lacks the
-  /// feature, and the missing timeout only when the engine has it.
-  final Duration? replacementTimeout;
   WorkerEventSink? emitEvent;
 
   /// Receives a line for every session this bridge closed on its own (on a
   /// fence, on [close], or after a late open) whose close did not complete,
-  /// for example because storage deletion could not be confirmed (KTD20),
-  /// and for every held request whose answer timed out. Request headers are
-  /// never logged. Pass a redacting sink.
+  /// for example because storage deletion could not be confirmed (KTD20).
+  /// Pass a redacting sink.
   final void Function(String line)? onLog;
 
   final Map<String, _Entry> _sessions = <String, _Entry>{};
-  final Map<String, _Held> _held = <String, _Held>{};
   int _validFrom = 0;
-  int _requestCounter = 0;
   bool _closed = false;
 
   /// IDs of the sessions currently open through this bridge.
   Iterable<String> get openSessionIds => _sessions.keys;
-
-  /// Number of requests held for a worker answer (replace tier).
-  int get heldRequests => _held.length;
 
   bool _isFenced(int generation) => _closed || generation < _validFrom;
 
@@ -142,11 +123,7 @@ class BrowserReverseBridge {
       }
       _sessions[session.id] = _Entry(session, request.packageId);
     }
-    return _map(
-      opened,
-      (BrowserSession s) =>
-          HostBrowserOpened(session: s.id, capabilities: request.protocolMinor >= 2 ? s.capabilities : null),
-    );
+    return _map(opened, (BrowserSession s) => HostBrowserOpened(session: s.id));
   }
 
   Future<SourceOutcome<ProtocolPayload>> _onSession(
@@ -195,17 +172,6 @@ class BrowserReverseBridge {
       },
       HostBrowserEndInteraction() => _endInteraction(entry),
       HostBrowserClose() => _map(await _closeSession(s.id, s), _empty),
-      HostBrowserAddPageStartScript(:final String script) => _map(await s.addPageStartScript(script), _empty),
-      HostBrowserSetRequestInterception(:final HostBrowserInterception mode) => await _setInterception(
-        entry,
-        mode,
-        request,
-      ),
-      HostBrowserRespond(:final String requestId, :final BrowserReplacement? response) => _respond(
-        s.id,
-        requestId,
-        response,
-      ),
     };
   }
 
@@ -253,55 +219,6 @@ class BrowserReverseBridge {
         _ => _map(outcome, (String r) => HostBrowserEvaluated(result: r)),
       };
 
-  Future<SourceOutcome<ProtocolPayload>> _setInterception(
-    _Entry entry,
-    HostBrowserInterception mode,
-    ReverseRequest request,
-  ) async {
-    final BrowserSession s = entry.session;
-    final BrowserOutcome<void> outcome;
-    switch (mode) {
-      case HostBrowserInterception.none:
-        outcome = entry.interception == HostBrowserInterception.replace
-            ? await s.setRequestReplacer(null)
-            : await s.setRequestObserver(null);
-      case HostBrowserInterception.observe:
-        outcome = await s.setRequestObserver(_observerSink(s.id, request.generation));
-      case HostBrowserInterception.replace:
-        final Duration? timeout = replacementTimeout;
-        if (timeout == null) {
-          // Ask the port first, through the session's reported features:
-          // an engine without the replace tier names its own reason, which
-          // is the one the worker needs. Installing a replacer to find out
-          // would remove an observer the worker set.
-          return _map(
-            s.capabilities.check<void>(BrowserFeature.replaceRequests, 'setRequestReplacer') ??
-                const BrowserCapabilityUnavailable<void>(
-                  'setRequestReplacer',
-                  'No replacement timeout is configured on the supervisor',
-                ),
-            _empty,
-          );
-        }
-        outcome = await s.setRequestReplacer(_replacerSink(s.id, request.generation, timeout));
-    }
-    if (outcome is BrowserCompleted<void>) {
-      entry.interception = mode;
-      // Requests still held under a previous replacer proceed unchanged.
-      if (mode != HostBrowserInterception.replace) _releaseHeld(s.id);
-    }
-    return _map(outcome, _empty);
-  }
-
-  SourceOutcome<ProtocolPayload> _respond(String session, String requestId, BrowserReplacement? response) {
-    final _Held? held = _held[requestId];
-    if (held == null || held.session != session) {
-      return SourceFailed<ProtocolPayload>(CancelledFailure('Request $requestId is no longer held'));
-    }
-    held.answer(response);
-    return const SourceSuccess<ProtocolPayload>(EmptyPayload());
-  }
-
   void Function(String message)? _messageSink(String session, String name, int generation) {
     final WorkerEventSink? sink = emitEvent;
     if (sink == null) return null;
@@ -315,59 +232,9 @@ class BrowserReverseBridge {
     };
   }
 
-  BrowserRequestObserver? _observerSink(String session, int generation) {
-    final WorkerEventSink? sink = emitEvent;
-    if (sink == null) return null;
-    return (BrowserRequest request) {
-      if (_isFenced(generation) || !_sessions.containsKey(session)) return;
-      sink(
-        HostBrowserRequestEvent.op,
-        HostBrowserRequestEvent.forward(session: session, request: request).toJson(),
-        generation: generation,
-      );
-    };
-  }
-
-  BrowserRequestReplacer? _replacerSink(String session, int generation, Duration timeout) {
-    final WorkerEventSink? sink = emitEvent;
-    if (sink == null) return null;
-    return (BrowserRequest request) {
-      if (_isFenced(generation) || !_sessions.containsKey(session)) return null;
-      final id = 'q${++_requestCounter}';
-      final held = _Held(session);
-      _held[id] = held;
-      held.timer = Timer(timeout, () {
-        if (held.answer(null)) {
-          onLog?.call(
-            '[browser] no answer for held request ${request.method} ${_logUrl(request.url)} in session $session '
-            'within $timeout; it proceeds unchanged',
-          );
-        }
-      });
-      sink(
-        HostBrowserRequestEvent.op,
-        HostBrowserRequestEvent.forward(session: session, request: request, requestId: id).toJson(),
-        generation: generation,
-      );
-      return held.completer.future.whenComplete(() => _held.remove(id));
-    };
-  }
-
-  /// [url] without query, fragment or user info: request URLs may carry
-  /// tokens, and log lines must not.
-  static String _logUrl(Uri url) => '${url.scheme}://${url.host}${url.hasPort ? ':${url.port}' : ''}${url.path}';
-
-  /// Lets every request held for [session] proceed unchanged.
-  void _releaseHeld(String session) {
-    for (final _Held h in _held.values.where((_Held h) => h.session == session).toList()) {
-      h.answer(null);
-    }
-  }
-
   /// Closes a session nobody else will close, reporting an incomplete close.
   Future<void> _closeOwned(BrowserSession session, String why) async {
     _sessions.remove(session.id);
-    _releaseHeld(session.id);
     final BrowserOutcome<void> outcome = await session.close();
     if (outcome is BrowserCompleted<void>) return;
     onLog?.call('[browser] closing session ${session.id} of ${session.source} ($why) did not complete: $outcome');
@@ -375,7 +242,6 @@ class BrowserReverseBridge {
 
   Future<BrowserOutcome<void>> _closeSession(String id, BrowserSession session) {
     _sessions.remove(id);
-    _releaseHeld(id);
     return session.close();
   }
 
@@ -436,26 +302,8 @@ final class _Entry {
 
   final BrowserSession session;
   final String? packageId;
-  HostBrowserInterception interception = HostBrowserInterception.none;
 
   /// Completion signals of the `host.browser.show` calls pending in this
   /// session; `host.browser.endInteraction` completes them.
   final Set<Completer<void>> completions = <Completer<void>>{};
-}
-
-/// A request held for the worker's `host.browser.respond`.
-final class _Held {
-  _Held(this.session);
-
-  final String session;
-  final Completer<BrowserReplacement?> completer = Completer<BrowserReplacement?>();
-  Timer? timer;
-
-  /// Settles once; returns whether this call settled it.
-  bool answer(BrowserReplacement? response) {
-    if (completer.isCompleted) return false;
-    timer?.cancel();
-    completer.complete(response);
-    return true;
-  }
 }

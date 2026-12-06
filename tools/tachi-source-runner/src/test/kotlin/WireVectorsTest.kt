@@ -21,7 +21,6 @@ import mangabackup.tachi.protocol.DetailsRequest
 import mangabackup.tachi.protocol.DisposeRequest
 import mangabackup.tachi.protocol.Frame
 import mangabackup.tachi.protocol.HandshakeRequest
-import mangabackup.tachi.protocol.HostBrowserAddPageStartScript
 import mangabackup.tachi.protocol.HostBrowserClose
 import mangabackup.tachi.protocol.HostBrowserCookies
 import mangabackup.tachi.protocol.HostBrowserEndInteraction
@@ -35,10 +34,8 @@ import mangabackup.tachi.protocol.HostBrowserOp
 import mangabackup.tachi.protocol.HostBrowserOpen
 import mangabackup.tachi.protocol.HostBrowserOpened
 import mangabackup.tachi.protocol.HostBrowserPage
-import mangabackup.tachi.protocol.HostBrowserRespond
 import mangabackup.tachi.protocol.HostBrowserSetCookie
 import mangabackup.tachi.protocol.HostBrowserSetMessageHandler
-import mangabackup.tachi.protocol.HostBrowserSetRequestInterception
 import mangabackup.tachi.protocol.HostBrowserSetUserAgent
 import mangabackup.tachi.protocol.HostBrowserShow
 import mangabackup.tachi.protocol.HostBrowserShown
@@ -106,9 +103,6 @@ class WireVectorsTest {
         "HostBrowserShow" to serializer<HostBrowserShow>(),
         "HostBrowserShown" to serializer<HostBrowserShown>(),
         "HostBrowserClose" to serializer<HostBrowserClose>(),
-        "HostBrowserAddPageStartScript" to serializer<HostBrowserAddPageStartScript>(),
-        "HostBrowserSetRequestInterception" to serializer<HostBrowserSetRequestInterception>(),
-        "HostBrowserRespond" to serializer<HostBrowserRespond>(),
         "HostBrowserEndInteraction" to serializer<HostBrowserEndInteraction>(),
         "HostBrowserMessage" to serializer<HostBrowserMessage>(),
         "WorkerInteractionStarted" to serializer<InteractionStarted>(),
@@ -136,19 +130,6 @@ class WireVectorsTest {
             val type = (v["payloadType"] as? JsonPrimitive)?.content ?: continue
             seen += type
             val body = frame.payload ?: frame.ok ?: error("$name has no payload or ok")
-            if (type == "HostBrowserRequestEvent") {
-                // Read by the webkit translation's own lenient parser, not a protocol type.
-                val event = mangabackup.tachi.webkit.BrowserRequestEvent.parse(body) ?: error("$name did not parse")
-                fun str(k: String) = (body[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                assertEquals(str("session"), event.session, name)
-                assertEquals(str("requestId"), event.requestId, name)
-                assertEquals(str("method"), event.method, name)
-                assertEquals(str("url"), event.url, name)
-                assertEquals(body["headers"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }, event.headers, name)
-                assertEquals(body["mainFrame"]!!.jsonPrimitive.boolean, event.mainFrame, name)
-                assertEquals(body["redirect"]!!.jsonPrimitive.boolean, event.redirect, name)
-                continue
-            }
             if (type in emptyPayloadTypes) {
                 assertEquals(JsonObject(emptyMap()), body, name)
                 continue
@@ -161,10 +142,10 @@ class WireVectorsTest {
                 Wire.decode<SettingsPayload>(settings).toHostSettings()
             }
         }
-        assertEquals(payloadTypes.keys + emptyPayloadTypes + "HostBrowserRequestEvent", seen, "every worker payload type has a vector")
+        assertEquals(payloadTypes.keys + emptyPayloadTypes, seen, "every worker payload type has a vector")
         val eventOps = frames.mapNotNull { f -> f["frame"]!!.jsonObject.takeIf { it["t"]?.jsonPrimitive?.content == "event" }?.get("op")?.jsonPrimitive?.content }
         assertEquals(
-            setOf(WorkerEvent.BROWSER_MESSAGE, WorkerEvent.BROWSER_REQUEST, WorkerEvent.INTERACTION_STARTED, WorkerEvent.INTERACTION_ENDED),
+            setOf(WorkerEvent.BROWSER_MESSAGE, WorkerEvent.INTERACTION_STARTED, WorkerEvent.INTERACTION_ENDED),
             eventOps.toSet(),
             "every event the worker reads has a vector",
         )

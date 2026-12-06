@@ -37,9 +37,7 @@ final class PaperbackRuntimeLimits {
     Duration operationDeadline = const Duration(seconds: 60),
   }) async {
     final int? available = await Isolate.run(QuickJs.threadStackAvailable);
-    final int stack = available == null
-        ? 256 * 1024
-        : (available ~/ 2).clamp(128 * 1024, 1024 * 1024);
+    final int stack = available == null ? 256 * 1024 : (available ~/ 2).clamp(128 * 1024, 1024 * 1024);
     return PaperbackRuntimeLimits.defaults(
       maxStackBytes: stack,
       operationDeadline: operationDeadline,

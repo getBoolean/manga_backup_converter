@@ -130,15 +130,6 @@ final class _AndroidHarness implements InteractiveBrowserPortHarness {
   @override
   String crossOriginFramePostScript(String name, String message) =>
       'crossOriginFramePost(${jsonEncode(name)}, ${jsonEncode(message)})';
-
-  @override
-  Uri get sameOriginFramePageUrl => _server.url('/same-framed');
-
-  @override
-  Uri get sameOriginFrameUrl => _server.url('/frame');
-
-  @override
-  Uri get echoUrl => _server.url('/echo');
 }
 
 SourceIdentity _source(String id) => mobileBrowserSource('u12', id);
@@ -436,47 +427,6 @@ void registerU12Cases() {
         _receipt('consistency', data);
         await a.close();
         await b.close();
-      } finally {
-        await port.dispose();
-      }
-    });
-
-    test('request observation: navigations and subresources with the headers WebView reports', () async {
-      final AndroidWebViewBrowserPort port = await _startPort();
-      try {
-        final AndroidWebViewBrowserSession s = await _open(port, 'a');
-        final observed = <BrowserRequest>[];
-        expect(
-          await s.setRequestObserver(observed.add),
-          isA<BrowserCompleted<void>>(),
-        );
-        expect(
-          await s.loadUrl(
-            _server.url('/page'),
-            headers: const <String, String>{'X-Contract': 'yes'},
-          ),
-          isA<BrowserCompleted<BrowserPage>>(),
-        );
-        await s.evaluate(
-          'fetch("/echo").then(function (r) { return r.text(); })',
-        );
-        final BrowserRequest main = observed.firstWhere(
-          (BrowserRequest r) => r.url == _server.url('/page'),
-        );
-        final BrowserRequest sub = observed.firstWhere(
-          (BrowserRequest r) => r.url == _server.url('/echo'),
-        );
-        _receipt('request-observation', <String, Object?>{
-          'mainHeaders': main.headers.keys.toList(),
-          'subresourceHeaders': sub.headers.keys.toList(),
-          'clientHintsSeen':
-              main.header('sec-ch-ua') != null ||
-              sub.header('sec-ch-ua') != null,
-        });
-        expect(main.mainFrame, isTrue);
-        expect(main.header('x-contract'), 'yes');
-        expect(sub.mainFrame, isFalse);
-        await s.close();
       } finally {
         await port.dispose();
       }

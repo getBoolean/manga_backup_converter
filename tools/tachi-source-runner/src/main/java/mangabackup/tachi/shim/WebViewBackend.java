@@ -2,7 +2,6 @@ package mangabackup.tachi.shim;
 
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
-import androidx.webkit.ScriptHandler;
 import java.util.Map;
 import java.util.Set;
 
@@ -25,9 +24,6 @@ public interface WebViewBackend {
     void addJavascriptInterface(Object target, String name);
 
     void removeJavascriptInterface(String name);
-
-    /** androidx.webkit.WebViewCompat.addDocumentStartJavaScript. */
-    ScriptHandler addDocumentStartJavaScript(String script, Set<String> allowedOriginRules);
 
     void setUserAgent(String userAgent);
 

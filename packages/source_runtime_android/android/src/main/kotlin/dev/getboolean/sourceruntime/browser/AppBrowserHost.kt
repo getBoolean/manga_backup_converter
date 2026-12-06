@@ -21,7 +21,6 @@ import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.OP_WIPE_ALL
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.OP_OPEN
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.OP_STATE
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.OP_ABANDON
-import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.OP_PROBE_PROFILE
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.PROFILE_PREFIX
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.FEATURES
 import dev.getboolean.sourceruntime.browser.AppBrowserHostSupport.failure
@@ -329,8 +328,6 @@ internal class BrowserSessionView(
     private var scripts = mutableListOf<ScriptHandler>()
     private val pendingEvaluations = HashSet<Long>()
 
-    @Volatile private var observe = false
-
     /** The pending main-frame load: its call, requested URL and whether its start was seen. */
     private var nav: Nav? = null
 
@@ -382,25 +379,10 @@ internal class BrowserSessionView(
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            val url = request.url
-            val scheme = url.scheme?.lowercase()
+            val scheme = request.url.scheme?.lowercase()
             if (scheme != "http" && scheme != "https") {
                 // Local and app-custom schemes never load in a session (KTD20).
                 return if (scheme == "data" || scheme == "blob" || scheme == "about") null else blocked()
-            }
-            if (observe) {
-                val headers = JSONObject()
-                for ((k, v) in request.requestHeaders) headers.put(k, v)
-                host.event(
-                    id,
-                    "request",
-                    JSONObject()
-                        .put("url", url.toString())
-                        .put("method", request.method)
-                        .put("headers", headers)
-                        .put("mainFrame", request.isForMainFrame)
-                        .put("redirect", request.isRedirect),
-                )
             }
             return null
         }
@@ -461,10 +443,6 @@ internal class BrowserSessionView(
                 }
                 host.okReply(callId)
             }
-            "setObserver" -> {
-                observe = a.getBoolean("enabled")
-                host.okReply(callId)
-            }
             "getCookies" -> {
                 val raw = cookies().getCookie(a.getString("url"))
                 val out = JSONArray()
@@ -514,7 +492,6 @@ internal class BrowserSessionView(
         pendingEvaluations.clear()
         val view = webView ?: return
         webView = null
-        observe = false
         // No live WebView holds the profile now; whatever it holds is left for
         // close() or, after a process death or abandon, the start-up wipe.
         profile?.let { ProfilePool.inUse -= it }

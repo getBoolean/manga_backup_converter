@@ -169,8 +169,8 @@ final class PaperbackSourceProvider implements SourceProvider {
       browser: browser,
       onLog: onLog,
     );
-    final SourceOutcome<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})> loaded =
-        await isolateHost.load(
+    final SourceOutcome<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})> loaded = await isolateHost
+        .load(
           bytes: bytes,
           binding: artifact.binding,
           settings: SettingsPayload.fromSnapshot(settings),
@@ -178,7 +178,9 @@ final class PaperbackSourceProvider implements SourceProvider {
           cancel: cancel,
         );
     switch (loaded) {
-      case SourceFailed<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>(:final SourceFailure failure):
+      case SourceFailed<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>(
+        :final SourceFailure failure,
+      ):
         await isolateHost.close();
         return SourceFailed<SourcePackage>(failure);
       case SourceSuccess<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>(:final value):
@@ -280,9 +282,8 @@ final class _PaperbackSession implements SourceSession {
 
   bool _closed = false;
 
-  SourceFailed<T>? _checkOpen<T>() => _closed || package.isClosed
-      ? SourceFailed<T>(const CancelledFailure('Paperback session is closed'))
-      : null;
+  SourceFailed<T>? _checkOpen<T>() =>
+      _closed || package.isClosed ? SourceFailed<T>(const CancelledFailure('Paperback session is closed')) : null;
 
   Future<SourceOutcome<void>> updateSettings(SettingsSnapshot settings, {CancellationToken? cancel}) async {
     if (_checkOpen<void>() case final SourceFailed<void> closed) return closed;

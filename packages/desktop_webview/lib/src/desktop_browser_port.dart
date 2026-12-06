@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:desktop_webview/src/browser_capture.dart';
 import 'package:desktop_webview/src/helper_process.dart';
 import 'package:meta/meta.dart';
 import 'package:source_runtime/source_contracts.dart';
@@ -24,9 +21,7 @@ final class DesktopWebViewConfig {
     this.onLog,
     this.extraArguments = const <String>[],
     this.wipeRetry,
-    this.replay,
-    this.onExchange,
-  }) : assert(replay == null || offline, 'replay needs offline: a miss must never reach the network');
+  });
 
   /// The verified helper binary (see `RuntimeArtifactManifest`).
   final File helperExecutable;
@@ -45,8 +40,8 @@ final class DesktopWebViewConfig {
   /// returns [BrowserInteractionRequired] without opening a window.
   final bool allowVisibleWindows;
 
-  /// Replay mode: the helper blocks every non-loopback request that a
-  /// request handler does not answer, so a test can never reach a server.
+  /// Replay mode: the helper blocks every non-loopback request, so a test can
+  /// never reach a server.
   final bool offline;
 
   /// Enables helper test operations (`debugRequestClose`).
@@ -62,29 +57,9 @@ final class DesktopWebViewConfig {
 
   /// How long [DesktopBrowserPort.wipeAllSourceData] keeps retrying a stale
   /// data directory that is still in use (a dead helper's browser processes
-  /// releasing files), or `null` for a single attempt. The helper's own
-  /// start-up wipe always makes a single attempt.
+  /// releasing files), or `null` for a single attempt.
   final Duration? wipeRetry;
-
-  /// Replay mode for every session: requests are answered from these
-  /// captures (after any worker interception) and a miss fails closed.
-  /// Needs [offline].
-  final BrowserCaptureReplay? replay;
-
-  /// Record mode (manual capture runs only): the helper reports every
-  /// response with its body (`--record`, WebView2 only), and each is passed
-  /// here with its session's source. With [offline] only loopback traffic
-  /// is recorded (the helper's own tests); a capture run records live.
-  final void Function(BrowserExchange exchange)? onExchange;
 }
-
-/// The helper's JSON for a replacement (`respond` command).
-Map<String, Object?> _replacementJson(BrowserReplacement r) => <String, Object?>{
-  'status': r.status,
-  'reason': r.reason,
-  'headers': r.headers,
-  'bodyBase64': base64Encode(r.body),
-};
 
 /// Settles exactly once; later results (late callbacks) are ignored.
 final class _Settle<T> {
@@ -127,10 +102,7 @@ class DesktopBrowserPort implements BrowserPort {
   List<String> get _arguments => <String>[
     '--data-root',
     config.dataRoot.path,
-    // Replay always runs offline, whether or not asserts are enabled: a miss
-    // must never reach the network.
-    if (config.offline || config.replay != null) '--offline',
-    if (config.onExchange != null) '--record',
+    if (config.offline) '--offline',
     if (config.testHooks) '--test-hooks',
     ...config.extraArguments,
   ];
@@ -212,8 +184,6 @@ class DesktopBrowserPort implements BrowserPort {
       'session': id,
       'userAgent': ?request.userAgent,
       'title': 'Source browser: ${request.source.sourceId}',
-      // Replay holds every request from the first navigation on.
-      if (config.replay != null) 'intercept': 'replace',
     });
     switch (reply) {
       case HelperOk():
@@ -294,8 +264,7 @@ class DesktopBrowserPort implements BrowserPort {
 
 /// One source-scoped WebView session in the helper.
 class DesktopBrowserSession implements BrowserSession {
-  DesktopBrowserSession._(this._port, this._helper, this.id, this.source, this.generation)
-    : capabilities = _helper.info.capabilities.browser;
+  DesktopBrowserSession._(this._port, this._helper, this.id, this.source, this.generation);
 
   final DesktopBrowserPort _port;
   final HelperProcess _helper;
@@ -309,14 +278,9 @@ class DesktopBrowserSession implements BrowserSession {
   @override
   final int generation;
 
-  @override
-  final BrowserCapabilities capabilities;
-
   /// Cancels each pending operation with a reason.
   final Set<void Function(String reason)> _pending = <void Function(String reason)>{};
   final Map<String, void Function(String message)> _handlers = <String, void Function(String message)>{};
-  BrowserRequestObserver? _observer;
-  BrowserRequestReplacer? _replacer;
   _Settle<void>? _interaction;
   String? _closedReason;
   BrowserOutcome<void>? _closeAfterCrash;
@@ -435,9 +399,7 @@ class DesktopBrowserSession implements BrowserSession {
   /// Evaluates [script]; a promise result is awaited.
   ///
   /// A script that throws (or a rejected promise) is the helper's
-  /// `script-error`: [BrowserScriptError] when [capabilities] support
-  /// [BrowserFeature.scriptErrors], otherwise `null` as Android's
-  /// `evaluateJavascript` gives. The helper's other non-results complete with
+  /// `script-error` ([BrowserScriptError]). The helper's other non-results complete with
   /// `null` too, and are logged: `no-script-bridge` (no document with the
   /// page bridge, e.g. the initial `about:blank`) and `navigated` (the page
   /// navigated away before the script completed).
@@ -461,9 +423,7 @@ class DesktopBrowserSession implements BrowserSession {
         )) {
           _port.config.onLog?.call('[desktop_webview] $code in session $id: $message');
           settle.settle(
-            code == 'script-error' && capabilities.supports(BrowserFeature.scriptErrors)
-                ? BrowserScriptError<String>(message)
-                : const BrowserCompleted<String>('null'),
+            code == 'script-error' ? BrowserScriptError<String>(message) : const BrowserCompleted<String>('null'),
           );
           return;
         }
@@ -605,79 +565,6 @@ class DesktopBrowserSession implements BrowserSession {
     if (!isClosed) unawaited(_helper.request('hide', <String, Object?>{'session': id}));
   }
 
-  @override
-  Future<BrowserOutcome<void>> addPageStartScript(String script) async =>
-      _dead<void>(null) ??
-      capabilities.check<void>(BrowserFeature.pageStartScripts, 'addPageStartScript') ??
-      await _call<void>(
-        'startScript',
-        <String, Object?>{'script': script},
-        null,
-        _done,
-        operation: 'addPageStartScript',
-      );
-
-  /// Observe tier: reports every request the page makes, with its request
-  /// headers (including `sec-ch-ua*` on WebView2) and, where the engine
-  /// exposes it, its body (up to 1 MiB; otherwise
-  /// [BrowserRequest.bodyOmitted]); requests proceed unchanged. Pass `null`
-  /// to stop.
-  @override
-  Future<BrowserOutcome<void>> setRequestObserver(BrowserRequestObserver? observer) async {
-    final BrowserOutcome<void> outcome = await _intercept(
-      observer == null ? 'none' : 'observe',
-      'setRequestObserver',
-      available: capabilities.interceptionTier != BrowserInterceptionTier.none,
-      feature: BrowserFeature.observeNavigations,
-    );
-    if (outcome is BrowserCompleted<void>) {
-      _observer = observer;
-      _replacer = null;
-    }
-    return outcome;
-  }
-
-  /// Replace tier (WebView2 only): holds every request until [replacer]
-  /// answers. Elsewhere this is [BrowserCapabilityUnavailable].
-  ///
-  /// An invalid replacement ([BrowserReplacement.invalidReason]) or a
-  /// throwing replacer fails the request (helper `respond` with `fail`): the
-  /// page sees a network error.
-  @override
-  Future<BrowserOutcome<void>> setRequestReplacer(BrowserRequestReplacer? replacer) async {
-    final BrowserOutcome<void> outcome = await _intercept(
-      replacer == null ? 'none' : 'replace',
-      'setRequestReplacer',
-      available: capabilities.supports(BrowserFeature.replaceRequests),
-      feature: BrowserFeature.replaceRequests,
-    );
-    if (outcome is BrowserCompleted<void>) {
-      _replacer = replacer;
-      _observer = null;
-    }
-    return outcome;
-  }
-
-  /// Sets the helper's interception [mode] for [operation]. When the tier is
-  /// not [available], enabling it is refused and removal (`none`) completes
-  /// without asking the helper.
-  Future<BrowserOutcome<void>> _intercept(
-    String mode,
-    String operation, {
-    required bool available,
-    required BrowserFeature feature,
-  }) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    if (!available) {
-      return mode == 'none' ? const BrowserCompleted<void>(null) : capabilities.check<void>(feature, operation)!;
-    }
-    // Under replay the helper already holds every request; the worker's
-    // interceptor runs in front of the captures (see _answer).
-    if (_port.config.replay != null) return const BrowserCompleted<void>(null);
-    return _call<void>('intercept', <String, Object?>{'mode': mode}, null, _done, operation: operation);
-  }
-
   // --- Desktop extensions beyond the BrowserPort contract -----------------
 
   /// Hides a shown window without ending the session.
@@ -703,88 +590,7 @@ class DesktopBrowserSession implements BrowserSession {
               ? const BrowserCompleted<void>(null)
               : BrowserCancelled<void>('Interaction ended: $reason'),
         );
-      case 'exchange':
-        _port.config.onExchange?.call(_exchange(event));
-      case 'request':
-        final Object? rid = event['rid'];
-        final Uri? url = Uri.tryParse(event['url'] as String? ?? '');
-        if (url == null || !BrowserUrlPolicy.isAllowedBaseUrl(url)) {
-          // Only http(s) requests are reported; a held one still proceeds.
-          if (rid is int) unawaited(_helper.request('respond', <String, Object?>{'rid': rid, 'response': null}));
-          return;
-        }
-        final bodyBase64 = event['bodyBase64'] as String?;
-        final request = BrowserRequest(
-          url: url,
-          method: event['method'] as String? ?? 'GET',
-          headers: <String, String>{
-            for (final MapEntry<String, Object?> h in (event['headers'] as Map<String, Object?>? ?? const {}).entries)
-              h.key: h.value! as String,
-          },
-          body: bodyBase64 == null ? null : base64Decode(bodyBase64),
-          bodyOmitted: event['bodyOmitted'] as bool? ?? false,
-          mainFrame: event['mainFrame'] as bool? ?? false,
-          redirect: event['redirect'] as bool? ?? false,
-          context: BrowserRequestContext.fromWire(event['context'] as String?),
-        );
-        if (rid is int) {
-          unawaited(_answer(rid, request));
-        } else {
-          _observer?.call(request);
-        }
     }
-  }
-
-  BrowserExchange _exchange(Map<String, Object?> event) {
-    Uint8List? bytes(Object? b64) => b64 is String ? base64Decode(b64) : null;
-    return BrowserExchange(
-      source: source,
-      method: event['method'] as String? ?? 'GET',
-      url: Uri.parse(event['url'] as String? ?? ''),
-      requestBody: bytes(event['requestBodyBase64']),
-      requestBodyOmitted: event['requestBodyOmitted'] as bool? ?? false,
-      status: event['status'] as int? ?? 0,
-      headers: <(String, String)>[
-        for (final Object? h in event['headers'] as List<Object?>? ?? const <Object?>[])
-          if (h case [final String name, final String value]) (name, value),
-      ],
-      body: bytes(event['bodyBase64']),
-      bodyOmitted: event['bodyOmitted'] as bool? ?? false,
-    );
-  }
-
-  /// Answers held request [rid]: the replacement, `null` to proceed, or a
-  /// failure for an invalid replacement or a throwing replacer. Under replay
-  /// the worker's replacer (or observer) goes first, then the captures; a
-  /// request neither answers fails.
-  Future<void> _answer(int rid, BrowserRequest request) async {
-    final BrowserRequestReplacer? replacer = _replacer;
-    final BrowserCaptureReplay? replay = _port.config.replay;
-    BrowserReplacement? replacement;
-    String? fail;
-    try {
-      replacement = await replacer?.call(request);
-      fail = replacement?.invalidReason;
-    } on Object catch (e) {
-      fail = 'request handler threw: $e';
-    }
-    var replayed = false;
-    if (replay != null && fail == null && replacement == null) {
-      _observer?.call(request);
-      replacement = replay.serve(request);
-      replayed = replacement != null;
-      if (replacement == null) fail = 'no committed capture for ${request.method} ${request.url}';
-    }
-    if (fail != null) {
-      _port.config.onLog?.call('[desktop_webview] failing request ${request.url}: $fail');
-      await _helper.request('respond', <String, Object?>{'rid': rid, 'fail': fail});
-      return;
-    }
-    await _helper.request('respond', <String, Object?>{
-      'rid': rid,
-      'response': replacement == null ? null : _replacementJson(replacement),
-      if (replayed) 'replay': true,
-    });
   }
 
   /// Settles every pending operation as cancelled and stops accepting new
@@ -802,8 +608,6 @@ class DesktopBrowserSession implements BrowserSession {
     }
     _interaction?.settle(BrowserCancelled<void>(reason));
     _handlers.clear();
-    _observer = null;
-    _replacer = null;
   }
 
   Future<void> _fence(String reason) async {

@@ -201,7 +201,10 @@ void registerPaperbackIsolateCoreCases({
           watch.stop();
           final SourceFailure? failure = res.failureOrNull;
           expect(failure, isA<SourceErrorFailure>());
-          expect((failure! as SourceErrorFailure).message, contains('memory limit'));
+          expect(
+            (failure! as SourceErrorFailure).message,
+            contains('memory limit'),
+          );
           record('memory-exhaustion', <String, Object?>{
             'message': failure.message,
             'elapsedMs': watch.elapsedMilliseconds,

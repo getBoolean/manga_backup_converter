@@ -54,29 +54,6 @@ final class WKWebViewBrowserConfig {
   final void Function(String line)? onLog;
 }
 
-/// The capabilities every WKWebView session reports (protocol 1.2),
-/// measured on the iOS Simulator (U10; `docs/validation/source-runners/ios`).
-final BrowserCapabilities wkWebViewCapabilities = BrowserCapabilities(
-  available: const <BrowserFeature>{
-    BrowserFeature.pageStartScripts,
-    BrowserFeature.observeNavigations,
-    BrowserFeature.scriptErrors,
-  },
-  unavailable: const <BrowserFeature, String>{
-    BrowserFeature.observeSubresources:
-        'WKWebView cannot observe http(s) subresource or child-frame requests: WKURLSchemeHandler may not claim '
-        'http or https, and no other public API reports them (degraded observe tier, KTD20)',
-    BrowserFeature.observeRequestHeaders:
-        'WKWebView exposes only the headers set on the navigation request, not the ones its network process sends '
-        '(User-Agent, Accept, Cookie), so observed requests carry no headers',
-    BrowserFeature.observeClientHints: 'WebKit does not send Chromium client hints (sec-ch-ua*)',
-    BrowserFeature.observeRequestBodies:
-        'WKWebView does not expose request bodies for observation, and subresource requests are not observable',
-    BrowserFeature.replaceRequests:
-        'WKWebView cannot substitute http(s) responses: WKURLSchemeHandler may not handle http or https',
-  },
-);
-
 /// [BrowserPort] over WKWebView (KTD13).
 ///
 /// - **Threading:** WebKit is main-thread only. Flutter 3.50 runs the root
@@ -389,12 +366,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
   _Nav? _nav;
   final Set<_Op<Object?>> _pending = <_Op<Object?>>{};
   final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
-  final List<String> _pageStartScripts = <String>[];
-  BrowserRequestObserver? _observer;
   _Interaction? _interaction;
-
-  @override
-  BrowserCapabilities get capabilities => wkWebViewCapabilities;
 
   bool get isClosed => _closedReason != null;
 
@@ -520,23 +492,6 @@ final class WKWebViewBrowserSession implements BrowserSession {
         ),
       );
       return WKNavigationActionPolicy.WKNavigationActionPolicyCancel;
-    }
-    final BrowserRequestObserver? observer = _observer;
-    final bool dataDocument = nav != null && nav.isData && nav.actions == 1;
-    if (observer != null && mainFrame && !dataDocument && BrowserUrlPolicy.isAllowedBaseUrl(url)) {
-      try {
-        observer(
-          BrowserRequest(
-            url: url,
-            method: request.HTTPMethod?.toDartString() ?? 'GET',
-            mainFrame: true,
-            redirect: nav != null && nav.actions > 1,
-            context: BrowserRequestContext.document,
-          ),
-        );
-      } on Object catch (e) {
-        _port._log('request observer threw: $e');
-      }
     }
     return WKNavigationActionPolicy.WKNavigationActionPolicyAllow;
   }
@@ -726,20 +681,17 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
 void 0;
 ''';
 
-  /// Rebuilds the document-start user scripts: channel objects first, then
-  /// page-start scripts in registration order (protocol 1.2).
+  /// Rebuilds the document-start user scripts for registered message channels.
   Future<void> _rebuildUserScripts() => ui.runOnPlatformThread(() {
     if (_webView == null) return;
     _controller.removeAllUserScripts();
-    WKUserScript script(String source) => WKUserScript.alloc().initWithSource(
-      source.toNSString(),
+    if (_channels.isEmpty) return;
+    final WKUserScript script = WKUserScript.alloc().initWithSource(
+      _channelScript(_channels.keys).toNSString(),
       injectionTime: WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
       forMainFrameOnly: false,
     );
-    if (_channels.isNotEmpty) _controller.addUserScript(script(_channelScript(_channels.keys)));
-    for (final String s in _pageStartScripts) {
-      _controller.addUserScript(script(s));
-    }
+    _controller.addUserScript(script);
   });
 
   @override
@@ -786,33 +738,6 @@ void 0;
     } on Object catch (e) {
       _port._log('message handler for channel "$channel" threw: $e');
     }
-  }
-
-  @override
-  Future<BrowserOutcome<void>> addPageStartScript(String script) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    _pageStartScripts.add(script);
-    await _rebuildUserScripts();
-    return const BrowserCompleted<void>(null);
-  }
-
-  // --- interception ----------------------------------------------------------
-
-  @override
-  Future<BrowserOutcome<void>> setRequestObserver(BrowserRequestObserver? observer) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    _observer = observer;
-    return const BrowserCompleted<void>(null);
-  }
-
-  @override
-  Future<BrowserOutcome<void>> setRequestReplacer(BrowserRequestReplacer? replacer) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    if (replacer == null) return const BrowserCompleted<void>(null);
-    return capabilities.check<void>(BrowserFeature.replaceRequests, 'setRequestReplacer')!;
   }
 
   // --- cookies and user agent -----------------------------------------------
@@ -992,7 +917,6 @@ void 0;
   Future<BrowserOutcome<void>> _teardown(String reason, {required bool deleteStorage}) async {
     _closedReason ??= reason;
     _port._sessions.remove(this);
-    _observer = null;
     _channels.clear();
     _nav?.op.cancel(reason);
     for (final _Op<Object?> op in _pending.toList()) {

@@ -157,22 +157,6 @@ final class _Session implements BrowserSession {
     return BrowserCompleted<String>(jsonEncode(probe == null ? null : probe(_page)));
   }
 
-  /// The scripted engine reports no optional protocol 1.2 features.
-  @override
-  BrowserCapabilities get capabilities => BrowserCapabilities.unreported();
-
-  @override
-  Future<BrowserOutcome<void>> addPageStartScript(String script) async =>
-      const BrowserCapabilityUnavailable<void>('host.browser.pageStartScripts', 'not scripted');
-
-  @override
-  Future<BrowserOutcome<void>> setRequestObserver(BrowserRequestObserver? observer) async =>
-      const BrowserCapabilityUnavailable<void>('host.browser.observeRequests', 'not scripted');
-
-  @override
-  Future<BrowserOutcome<void>> setRequestReplacer(BrowserRequestReplacer? replacer) async =>
-      const BrowserCapabilityUnavailable<void>('host.browser.replaceRequests', 'not scripted');
-
   @override
   Future<BrowserOutcome<void>> setMessageHandler(String name, void Function(String message)? handler) async {
     if (handler == null) {

@@ -840,18 +840,6 @@ final class _TestSession implements BrowserSession {
   String get id => 'test-session';
 
   @override
-  BrowserCapabilities get capabilities => BrowserCapabilities(
-    available: const <BrowserFeature>{
-      BrowserFeature.pageStartScripts,
-      BrowserFeature.scriptErrors,
-    },
-    unavailable: const <BrowserFeature, String>{
-      BrowserFeature.observeSubresources: 'test port',
-      BrowserFeature.replaceRequests: 'test port',
-    },
-  );
-
-  @override
   Future<BrowserOutcome<BrowserPage>> loadUrl(
     Uri url, {
     Map<String, String> headers = const <String, String>{},
@@ -879,26 +867,6 @@ final class _TestSession implements BrowserSession {
         ? const BrowserScriptError<String>('Error: boom')
         : const BrowserCompleted<String>('null');
   }
-
-  @override
-  Future<BrowserOutcome<void>> addPageStartScript(String script) async =>
-      const BrowserCompleted<void>(null);
-
-  @override
-  Future<BrowserOutcome<void>> setRequestObserver(
-    BrowserRequestObserver? observer,
-  ) async => const BrowserCapabilityUnavailable<void>(
-    'setRequestObserver',
-    'test port',
-  );
-
-  @override
-  Future<BrowserOutcome<void>> setRequestReplacer(
-    BrowserRequestReplacer? replacer,
-  ) async => const BrowserCapabilityUnavailable<void>(
-    'setRequestReplacer',
-    'test port',
-  );
 
   @override
   Future<BrowserOutcome<void>> setMessageHandler(

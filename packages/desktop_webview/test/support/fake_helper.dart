@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:desktop_webview/desktop_webview.dart';
-import 'package:source_runtime/source_contracts.dart';
 
 /// Answers one helper request: an `ok` object, a [FakeHelperError],
 /// [fakeHelperNoReply] to leave it unanswered, or `null` for
@@ -44,20 +43,12 @@ final class FakeHelper {
     'pid': 4242,
     'maxFrameBytes': helperMaxFrameBytes,
     'capabilities': <String, Object?>{
-      'browser': <String, Object?>{
-        'available': <String>[for (final BrowserFeature f in BrowserFeature.values) f.wire],
-        'unavailable': <String, Object?>{},
-      },
-      'requestObserve': 'all',
-      'requestReplace': true,
       'statusCodes': true,
       'navigationFailures': true,
       'storage': 'fake',
       'offlineEnforced': true,
       'loadDataBaseUrl': true,
-      'startScripts': true,
       'messageChannels': true,
-      'record': true,
       'syncScriptInterface': false,
     },
     'wipe': <String, Object?>{'removed': 0, 'failed': 0},

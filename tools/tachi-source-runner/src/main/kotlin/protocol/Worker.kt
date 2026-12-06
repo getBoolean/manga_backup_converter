@@ -288,7 +288,6 @@ class Worker(
                 val p = frame.payload ?: return true
                 when (frame.op) {
                     WorkerEvent.BROWSER_MESSAGE -> browser.onMessage(p)
-                    WorkerEvent.BROWSER_REQUEST -> browser.onRequest(p)
                     WorkerEvent.INTERACTION_STARTED -> Wire.decodeOrNull<InteractionStarted>(p)?.let { e ->
                         interactionTask(e.of)?.interactionStarted(e.timeoutMs)
                     }

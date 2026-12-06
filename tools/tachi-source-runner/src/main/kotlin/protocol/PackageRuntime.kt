@@ -55,8 +55,6 @@ interface PackageRuntime {
 interface WorkerBrowser {
     fun onMessage(payload: JsonObject) {}
 
-    fun onRequest(payload: JsonObject) {}
-
     fun cancelOperation(operationId: String) {}
 
     fun closeSessionsOf(operationId: String) {}

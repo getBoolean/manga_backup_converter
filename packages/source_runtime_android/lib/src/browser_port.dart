@@ -127,26 +127,6 @@ const String androidIsolationUnavailableReason =
     'Source browser isolation unavailable: this WebView does not support androidx.webkit multi-profile, '
     'so every session would share the app process cookie store and web storage';
 
-/// The capabilities of an app-process Android WebView session (protocol 1.2).
-final BrowserCapabilities androidWebViewCapabilities = BrowserCapabilities(
-  available: const <BrowserFeature>{
-    BrowserFeature.pageStartScripts,
-    BrowserFeature.observeNavigations,
-    BrowserFeature.observeSubresources,
-    BrowserFeature.observeRequestHeaders,
-    // shouldInterceptRequest reports sec-ch-ua* on Android System WebView
-    // (U12 emulator receipt `request-observation`, WebView 134).
-    BrowserFeature.observeClientHints,
-    BrowserFeature.scriptErrors,
-  },
-  unavailable: const <BrowserFeature, String>{
-    BrowserFeature.observeRequestBodies: 'WebResourceRequest does not expose request bodies',
-    BrowserFeature.replaceRequests:
-        'Substituting a response means answering shouldInterceptRequest on a Chromium IO thread, which would '
-        'block that thread on the Dart isolate (KTD23 cross-runtime wait); not implemented',
-  },
-);
-
 /// Failure codes the Kotlin host replies with.
 abstract final class _Code {
   static const String navigation = 'navigation';
@@ -323,8 +303,6 @@ final class AndroidWebViewBrowserPort implements BrowserPort {
     switch (kind) {
       case 'bridge':
         s._onBridge(data);
-      case 'request':
-        s._onRequest(data);
       case 'interaction':
         _log('session ${s.id} interaction ${data['state']}');
     }
@@ -517,18 +495,13 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<void>>? _closeFuture;
   final Set<_Op<Object?>> _pending = <_Op<Object?>>{};
   final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
-  final List<String> _pageStartScripts = <String>[];
   final Map<String, _Op<String>> _promises = <String, _Op<String>>{};
   _Op<BrowserPage>? _nav;
   _Op<void>? _interaction;
 
   /// Base URL of the current loadData document, or `null` after a loadUrl.
   Uri? _dataDocument;
-  BrowserRequestObserver? _observer;
   int _nextEval = 1;
-
-  @override
-  BrowserCapabilities get capabilities => androidWebViewCapabilities;
 
   bool get isClosed => _closedReason != null;
 
@@ -804,10 +777,9 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
 })();
 void 0;''';
 
-  /// Rebuilds the document-start scripts: channel objects first, then
-  /// page-start scripts in registration order (protocol 1.2).
+  /// Rebuilds the document-start scripts for registered message channels.
   Future<void> _rebuildStartScripts() => _send('setStartScripts', <String, Object?>{
-    'scripts': <String>[if (_channels.isNotEmpty) _channelScript(_channels.keys), ..._pageStartScripts],
+    'scripts': <String>[if (_channels.isNotEmpty) _channelScript(_channels.keys)],
   });
 
   Future<void> _runInCurrentDocument(String script) => _send('evaluate', <String, Object?>{'script': script});
@@ -832,63 +804,6 @@ void 0;''';
       }
     }
     return _dead<void>(null) ?? const BrowserCompleted<void>(null);
-  }
-
-  @override
-  Future<BrowserOutcome<void>> addPageStartScript(String script) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    _pageStartScripts.add(script);
-    await _rebuildStartScripts();
-    return _dead<void>(null) ?? const BrowserCompleted<void>(null);
-  }
-
-  // --- interception ----------------------------------------------------------
-
-  @override
-  Future<BrowserOutcome<void>> setRequestObserver(BrowserRequestObserver? observer) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    _observer = observer;
-    await _send('setObserver', <String, Object?>{'enabled': observer != null});
-    return _dead<void>(null) ?? const BrowserCompleted<void>(null);
-  }
-
-  void _onRequest(Map<String, Object?> event) {
-    final BrowserRequestObserver? observer = _observer;
-    if (observer == null || _ignoreCallbacks) return;
-    final Uri? url = Uri.tryParse(event['url'] as String? ?? '');
-    if (url == null || !BrowserUrlPolicy.isAllowedBaseUrl(url)) return;
-    final String method = event['method'] as String? ?? 'GET';
-    try {
-      observer(
-        BrowserRequest(
-          url: url,
-          method: method,
-          headers: <String, String>{
-            for (final MapEntry<String, Object?> h
-                in ((event['headers'] as Map<String, Object?>?) ?? const <String, Object?>{}).entries)
-              h.key: '${h.value}',
-          },
-          // WebResourceRequest has no body: a request that may carry one is
-          // marked omitted, so replay treats it as a miss.
-          bodyOmitted: method != 'GET' && method != 'HEAD',
-          mainFrame: event['mainFrame'] == true,
-          redirect: event['redirect'] == true,
-          context: event['mainFrame'] == true ? BrowserRequestContext.document : BrowserRequestContext.other,
-        ),
-      );
-    } on Object catch (e) {
-      _port._log('request observer threw: $e');
-    }
-  }
-
-  @override
-  Future<BrowserOutcome<void>> setRequestReplacer(BrowserRequestReplacer? replacer) async {
-    final BrowserCancelled<void>? dead = _dead<void>(null);
-    if (dead != null) return dead;
-    if (replacer == null) return const BrowserCompleted<void>(null);
-    return capabilities.check<void>(BrowserFeature.replaceRequests, 'setRequestReplacer')!;
   }
 
   // --- cookies and user agent -----------------------------------------------
@@ -1029,7 +944,6 @@ void 0;''';
       op.cancel(reason);
     }
     _promises.clear();
-    _observer = null;
     _channels.clear();
   }
 

@@ -6,14 +6,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import androidx.webkit.ScriptHandler
 import kotlinx.serialization.json.JsonObject
 import mangabackup.tachi.host.CapabilityUnavailableException
 import mangabackup.tachi.host.HostOperationException
 import mangabackup.tachi.host.InteractionRequiredException
 import mangabackup.tachi.host.PackageEnvironment
 import mangabackup.tachi.protocol.ErrorCode
-import mangabackup.tachi.protocol.HostBrowserAddPageStartScript
 import mangabackup.tachi.protocol.HostBrowserClose
 import mangabackup.tachi.protocol.HostBrowserEvaluate
 import mangabackup.tachi.protocol.HostBrowserEvaluated
@@ -24,9 +22,7 @@ import mangabackup.tachi.protocol.HostBrowserOpen
 import mangabackup.tachi.protocol.HostBrowserOpened
 import mangabackup.tachi.protocol.HostBrowserPage
 import mangabackup.tachi.protocol.HostBrowserRequest
-import mangabackup.tachi.protocol.HostBrowserRespond
 import mangabackup.tachi.protocol.HostBrowserSetMessageHandler
-import mangabackup.tachi.protocol.HostBrowserSetRequestInterception
 import mangabackup.tachi.protocol.HostBrowserSetUserAgent
 import mangabackup.tachi.protocol.HostBrowserShow
 import mangabackup.tachi.protocol.HostBrowserShown
@@ -88,17 +84,6 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
     private var chain: CompletableFuture<Any?> = CompletableFuture.completedFuture(null)
     private val interfaces = ConcurrentHashMap<String, Any>()
 
-    /** Page-start scripts (already origin-wrapped) in registration order, replayed when the session opens. */
-    private val pageStartScripts = java.util.concurrent.CopyOnWriteArrayList<String>()
-
-    /** Features of the open session (1.2); empty without capabilities. */
-    @Volatile
-    private var available: Set<String> = emptySet()
-
-    /** The interception mode set on the session: `none`, `observe` or `replace`. */
-    @Volatile
-    private var interception = MODE_NONE
-
     @Volatile
     private var session: String? = null
 
@@ -146,67 +131,17 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
         val reply = call(open)
         val opened = Wire.decode<HostBrowserOpened>(reply, "host.browser.open reply").session
             ?: throw WorkerError(ErrorCode.PROTOCOL_VIOLATION, "host.browser.open reply has no session")
-        // Only read under the gates that use it (page-start scripts, interception), which a pre-1.2 supervisor never passes.
-        available = BrowserFeature.available(reply)
         session = opened
         bridge.bindSession(opened, this)
-        // Channel objects first, then page-start scripts in registration order (protocol 1.2 order rule).
         for (name in interfaces.keys) setHandler(opened, name, true)
-        for (script in pageStartScripts) sendPageStartScript(opened, script, reply)
-        configureInterception(opened, reply)
+        if (overridesIntercept()) environment.currentOperation?.addWarning(SUBRESOURCE_WARNING)
         return opened
-    }
-
-    private fun sendPageStartScript(session: String, script: String, openReply: JsonObject? = null) {
-        val supported = bridge.supports(HostBrowserOp.ADD_PAGE_START_SCRIPT)
-        if (!supported || BrowserFeature.PAGE_START_SCRIPTS !in available) {
-            val reason = openReply?.let { BrowserFeature.reason(it, BrowserFeature.PAGE_START_SCRIPTS) }
-                ?: if (!supported) "the supervisor speaks protocol 1.${bridge.protocolMinor}" else "not reported by the browser implementation"
-            throw CapabilityUnavailableException("addDocumentStartJavaScript needs pageStartScripts, which this browser session lacks: $reason", "addPageStartScript")
-        }
-        call(HostBrowserAddPageStartScript(session, script))
     }
 
     private fun overridesIntercept(): Boolean =
         generateSequence<Class<*>>(view.webViewClient.javaClass) { it.superclass }
             .takeWhile { it != android.webkit.WebViewClient::class.java }
             .any { c -> c.declaredMethods.any { it.name == "shouldInterceptRequest" } }
-
-    /**
-     * Chooses the interception tier once the session's capabilities are known (KTD20): replace when
-     * the session can substitute responses, observe when it can see requests, otherwise none, where
-     * the shim itself shows main-frame `loadUrl` navigations to the handler. Every tier that cannot
-     * see subresources records the degraded capability.
-     */
-    private fun configureInterception(session: String, openReply: JsonObject) {
-        if (!overridesIntercept()) return
-        if (bridge.supports(HostBrowserOp.SET_REQUEST_INTERCEPTION)) {
-            if (BrowserFeature.REPLACE_REQUESTS in available && setInterception(session, MODE_REPLACE)) {
-                interception = MODE_REPLACE
-                return
-            }
-            val observable = BrowserFeature.OBSERVE_NAVIGATIONS in available || BrowserFeature.OBSERVE_SUBRESOURCES in available
-            if (observable && setInterception(session, MODE_OBSERVE)) {
-                interception = MODE_OBSERVE
-                if (BrowserFeature.OBSERVE_SUBRESOURCES !in available) {
-                    val reason = BrowserFeature.reason(openReply, BrowserFeature.OBSERVE_SUBRESOURCES)
-                    environment.currentOperation?.addWarning(OBSERVE_WARNING + (reason?.let { ": $it" } ?: ""))
-                }
-                return
-            }
-        }
-        environment.currentOperation?.addWarning(SUBRESOURCE_WARNING)
-    }
-
-    /** Sets the interception mode; false when the supervisor refuses it as capability-unavailable. */
-    private fun setInterception(session: String, mode: String): Boolean = try {
-        call(HostBrowserSetRequestInterception(session, mode))
-        true
-    } catch (e: WorkerError) {
-        if (e.code != ErrorCode.CAPABILITY_UNAVAILABLE) throw e
-        System.err.println("[webkit] request interception mode $mode refused: ${e.message}")
-        false
-    }
 
     private fun setHandler(session: String, name: String, enabled: Boolean) {
         call(HostBrowserSetMessageHandler(session, name, enabled))
@@ -235,8 +170,7 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
                 recordAndThrow(CapabilityUnavailableException("Scheme of $url is not allowed (only http, https, about:blank)", "host.browser.load"))
             }
             val s = requireSession()
-            if (interception == MODE_NONE && overridesIntercept()) {
-                // No platform interception: show the handler the navigation it would have seen first.
+            if (overridesIntercept()) {
                 val intercepted = onMainBlocking { view.webViewClient.shouldInterceptRequest(view, request) }
                 if (intercepted != null) recordAndThrow(replaceUnsupported())
             }
@@ -352,65 +286,8 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
         }
     }
 
-    override fun addDocumentStartJavaScript(script: String, allowedOriginRules: Set<String>): ScriptHandler {
-        val wrapped = OriginRules.wrap(script, allowedOriginRules)
-        pageStartScripts += wrapped
-        enqueue {
-            session?.let { sendPageStartScript(it, wrapped) }
-            null
-        }
-        val operation = environment.currentOperation
-        return ScriptHandler {
-            // Says so instead of pretending: the port has no removal (protocol 1.2). Not recorded as the
-            // operation's failure, because an extension may handle it; the warning keeps it visible.
-            operation?.addWarning(SCRIPT_REMOVE_WARNING)
-            throw UnsupportedOperationException(
-                "ScriptHandler.remove is unsupported by the desktop browser port: page-start scripts last until the browser session closes",
-            )
-        }
-    }
-
-    /**
-     * A `host.browser.request` event for this session, delivered from the frame reader. The handler
-     * runs on a browser thread (Android also calls `shouldInterceptRequest` off the main thread), never
-     * on the request chain, which may be blocked waiting for the very load this request belongs to.
-     * Nothing runs, and nothing is answered, once the package has no operation in flight.
-     */
-    fun onPlatformRequest(event: BrowserRequestEvent) {
-        if (closed || environment.currentOperation == null) return
-        EXECUTOR.execute {
-            mangabackup.tachi.host.PackageScope.bind(environment) { handlePlatformRequest(event) }
-        }
-    }
-
-    private fun handlePlatformRequest(event: BrowserRequestEvent) {
-        val requestId = event.requestId
-        var replacement: JsonObject? = null
-        try {
-            val request = SimpleRequest(event.url, event.headers, event.mainFrame, event.method, event.redirect)
-            val response = view.webViewClient.shouldInterceptRequest(view, request)
-            if (requestId == null) {
-                // Observe tier: the request has already proceeded, so a replacement cannot be honoured.
-                if (response != null) onFailure(replaceUnsupported())
-                return
-            }
-            replacement = response?.let(BrowserReplacement::encode)
-        } catch (e: CapabilityUnavailableException) {
-            onFailure(e)
-        } catch (t: Throwable) {
-            // Any failure (an Error from the handler, an unreadable response stream) still answers a held
-            // request below, with null, so the page never waits out the replacement timeout.
-            if (t is VirtualMachineError) throw t
-            System.err.println("[webkit] shouldInterceptRequest failed: $t")
-        } finally {
-            if (requestId != null) {
-                bridge.respond(environment, HostBrowserRespond(event.session, requestId, replacement))
-            }
-        }
-    }
-
     private fun replaceUnsupported() = CapabilityUnavailableException(
-        "Replacing a response from shouldInterceptRequest needs the replace tier (replaceRequests), which this browser session lacks",
+        "Replacing a response from shouldInterceptRequest is not supported by the browser port",
         "android.webkit.shouldInterceptRequest.replace",
     )
 
@@ -549,16 +426,9 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
         const val ERROR_UNKNOWN = -1
         const val SUBRESOURCE_WARNING =
             "degraded: subresource observation unavailable (shouldInterceptRequest sees main-frame loadUrl navigations only)"
-        const val OBSERVE_WARNING =
-            "degraded: subresource observation unavailable (shouldInterceptRequest sees the navigations the browser reports)"
-        const val SCRIPT_REMOVE_WARNING =
-            "androidx.webkit.ScriptHandler.remove: the browser port cannot remove a page-start script; it stays until the session closes"
         const val OUTCOME_CLOSED = "closed"
         const val END_INTERACTION_WARNING =
             "host.browser.endInteraction needs protocol 1.3: the interaction ends when the user closes the window or at its bound"
-        const val MODE_NONE = "none"
-        const val MODE_OBSERVE = "observe"
-        const val MODE_REPLACE = "replace"
         private val EXECUTOR = Executors.newCachedThreadPool { r -> Thread(r, "tachi-browser").apply { isDaemon = true } }
 
         /** Channel names the browser message channel accepts (protocol 1.1, `BrowserMessageChannel`). */

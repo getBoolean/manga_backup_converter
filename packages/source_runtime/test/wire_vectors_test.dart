@@ -165,13 +165,7 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
   _vector(
     'host.browser.open reply',
     FrameType.reverseResponse,
-    HostBrowserOpened(
-      session: 'b1',
-      capabilities: BrowserCapabilities(
-        available: const <BrowserFeature>{BrowserFeature.pageStartScripts, BrowserFeature.observeNavigations},
-        unavailable: const <BrowserFeature, String>{BrowserFeature.replaceRequests: 'WKWebView has no replace tier'},
-      ),
-    ),
+    const HostBrowserOpened(session: 'b1'),
     id: 'r1',
   ),
   _rreq(
@@ -248,24 +242,6 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
   ),
   _vector('host.browser.show reply from 1.2', FrameType.reverseResponse, const HostBrowserShown(), id: 'r1'),
   _rreq('host.browser.close', const HostBrowserClose(session: 'b1')),
-  _rreq('host.browser.addPageStartScript', const HostBrowserAddPageStartScript(session: 'b1', script: 'window.x = 1;')),
-  _rreq(
-    'host.browser.setRequestInterception',
-    const HostBrowserSetRequestInterception(session: 'b1', mode: HostBrowserInterception.observe),
-  ),
-  _rreq(
-    'host.browser.respond',
-    HostBrowserRespond(
-      session: 'b1',
-      requestId: 'q1',
-      response: BrowserReplacement(
-        status: 200,
-        headers: const <String, String>{'content-type': 'text/plain'},
-        body: utf8.encode('ok'),
-      ),
-    ),
-  ),
-  _rreq('host.browser.respond proceed', const HostBrowserRespond(session: 'b1', requestId: 'q1')),
   _rreq('host.browser.endInteraction', const HostBrowserEndInteraction(session: 'b1')),
   _vector(
     'host.browser.message',
@@ -273,34 +249,6 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
     const HostBrowserMessage(session: 'b1', name: 'ipc', message: '{"done":true}'),
     id: 'e1',
     op: HostBrowserMessage.op,
-  ),
-  _vector(
-    'host.browser.request held',
-    FrameType.event,
-    HostBrowserRequestEvent(
-      session: 'b1',
-      requestId: 'q1',
-      request: BrowserRequest(
-        url: Uri.parse('https://example.test/api'),
-        method: 'post',
-        headers: const <String, String>{'content-type': 'application/json'},
-        body: utf8.encode('{"a":1}'),
-        mainFrame: true,
-        context: BrowserRequestContext.document,
-      ),
-    ),
-    id: 'e4',
-    op: HostBrowserRequestEvent.op,
-  ),
-  _vector(
-    'host.browser.request observed',
-    FrameType.event,
-    HostBrowserRequestEvent(
-      session: 'b1',
-      request: BrowserRequest(url: Uri.parse('https://example.test/img.png'), bodyOmitted: true, redirect: true),
-    ),
-    id: 'e5',
-    op: HostBrowserRequestEvent.op,
   ),
   _vector(
     'interaction.started',
@@ -453,7 +401,6 @@ void main() {
       'protocolVersion': protocolVersion,
       'protocolMinorVersion': protocolMinorVersion,
       'protocolMaxFrameBytes': protocolMaxFrameBytes,
-      'hostBrowserMaxForwardedBodyBytes': hostBrowserMaxForwardedBodyBytes,
       'recordedResponseHeaders': recordedResponseHeaders.toList()..sort(),
       'captureFormatVersion': captureFormatVersion,
       'workerOperations': <Object?>[

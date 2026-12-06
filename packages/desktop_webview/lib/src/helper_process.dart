@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
-import 'package:source_runtime/source_contracts.dart';
 import 'package:source_runtime/source_runtime.dart'
     show RedactingLineSink, Redactor, defaultEnvironmentAllowlist, scrubbedEnvironment;
 
@@ -98,44 +97,23 @@ final class HelperInfo {
 @immutable
 final class HelperCapabilities {
   const HelperCapabilities({
-    required this.requestObserve,
-    required this.requestReplace,
     required this.statusCodes,
     required this.navigationFailures,
     required this.storage,
     required this.syncScriptInterface,
-    required this.browser,
-    this.record = false,
   });
 
   factory HelperCapabilities.fromJson(Map<String, Object?> json) => HelperCapabilities(
-    requestObserve: json['requestObserve'] as String? ?? 'none',
-    requestReplace: json['requestReplace'] as bool? ?? false,
     statusCodes: json['statusCodes'] as bool? ?? false,
     navigationFailures: json['navigationFailures'] as bool? ?? false,
     storage: json['storage'] as String? ?? '',
     syncScriptInterface: json['syncScriptInterface'] as bool? ?? false,
-    record: json['record'] as bool? ?? false,
-    browser: switch (json['browser']) {
-      final Map<String, Object?> b => BrowserCapabilities.fromJson(b),
-      _ => BrowserCapabilities.unreported(),
-    },
   );
 
-  /// `all`, `main-frame` or `none`.
-  final String requestObserve;
-  final bool requestReplace;
   final bool statusCodes;
   final bool navigationFailures;
   final String storage;
   final bool syncScriptInterface;
-
-  /// Whether `--record` can report every response with its body (WebView2).
-  final bool record;
-
-  /// The protocol 1.2 features every session of this helper has, each
-  /// missing one with the engine's reason (the helper's `browser` field).
-  final BrowserCapabilities browser;
 }
 
 /// Reply to one helper request.

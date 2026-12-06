@@ -349,15 +349,6 @@ class DesktopBrowserPortHarness implements InteractiveBrowserPortHarness {
   @override
   Uri get crossOriginFramePageUrl => server.url('/framed');
 
-  @override
-  Uri get sameOriginFramePageUrl => server.url('/same-framed');
-
-  @override
-  Uri get sameOriginFrameUrl => server.url('/page');
-
-  @override
-  Uri get echoUrl => server.url('/echo');
-
   /// Completes once the cross-origin child frame has called
   /// `window.<name>.postMessage(message)`.
   @override

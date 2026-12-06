@@ -354,7 +354,6 @@ class ConvertCommand extends Command<void> {
     }
     final tachi = DesktopTachiRuntime(
       browserPort: browser,
-      browserReplacementTimeout: CliBrowserPolicy.replacementTimeout,
       interactionTimeout: CliBrowserPolicy.interactionTimeout,
       interactiveChallenges: interactive,
       locate: () => TachiWorkerLocation.resolve(

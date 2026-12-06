@@ -21,7 +21,7 @@ use webkit2gtk::{
 };
 use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
-use super::{Answer, Caps};
+use super::Caps;
 use crate::{Shared, UserEvent};
 
 pub const ENGINE: &str = "webkitgtk";
@@ -50,23 +50,10 @@ pub const RESERVED_CHANNELS: &[(&str, &str)] =
 pub const POST_EXPR: &str = "(function(){var m=window.webkit&&window.webkit.messageHandlers;var h=m&&m.dwvHost;return h&&typeof h.postMessage==='function'?h.postMessage.bind(h):null})()";
 
 pub static CAPS: Caps = Caps {
-  request_observe: "none",
-  request_replace: false,
   status_codes: false,
   navigation_failures: true,
   storage: "ephemeral-per-session (ephemeral WebContext per WebView)",
   offline_enforced: false,
-  record: false,
-  browser: &[
-    ("pageStartScripts", None),
-    ("observeNavigations", Some("the WebKitGTK helper does not observe requests yet (resource-load-started is not wired)")),
-    ("observeSubresources", Some("the WebKitGTK helper does not observe http(s) subresource requests")),
-    ("observeRequestHeaders", Some("the WebKitGTK helper does not observe requests yet")),
-    ("observeClientHints", Some("WebKit engines do not send Chromium client hints")),
-    ("observeRequestBodies", Some("WebKitGTK exposes no request bodies to the helper (no request observation)")),
-    ("replaceRequests", Some("WebKitGTK cannot substitute http(s) responses")),
-    ("scriptErrors", None),
-  ],
 };
 
 /// GTK needs a display even for hidden windows.
@@ -145,8 +132,6 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
   });
   Ok(Native { manager })
 }
-
-pub fn respond(_rid: u64, _answer: Answer) {}
 
 pub fn load_data(webview: &WebView, _shared: &Rc<RefCell<Shared>>, html: &str, base: &str) -> Result<(), String> {
   webview.webview().load_html(html, Some(base));

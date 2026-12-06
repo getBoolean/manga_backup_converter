@@ -22,7 +22,7 @@ use std::{
   sync::mpsc,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tao::{
   event::{Event, WindowEvent},
@@ -38,19 +38,6 @@ pub const PROTOCOL_VERSION: u64 = 1;
 /// Maximum encoded frame size in either direction (KTD4).
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
-/// How a session's requests are reported to the client (`open.intercept`,
-/// `intercept.mode`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum InterceptMode {
-  #[default]
-  None,
-  /// Report each request (`request` event); it proceeds unchanged.
-  Observe,
-  /// Hold each request until the client answers with `respond`.
-  Replace,
-}
-
 /// Session state shared with platform callbacks. Callbacks borrow it briefly
 /// and never call back into the WebView while holding the borrow.
 pub struct Shared {
@@ -60,10 +47,7 @@ pub struct Shared {
   /// function (see `scripts::bootstrap_script`).
   pub bridge: String,
   pub channels: HashSet<String>,
-  pub mode: InterceptMode,
   pub offline: bool,
-  /// `--record`: report every response with its body (`exchange` events).
-  pub record: bool,
   /// `loadData` substitution: the next main-document request for this URL
   /// is answered with this HTML (WebView2 has no `loadDataWithBaseURL`).
   pub load_data: Option<(String, String)>,
@@ -74,10 +58,6 @@ pub struct Shared {
   pub awaiting_start: bool,
   /// Engine navigation ID of the current load, where the engine has one.
   pub nav_id: Option<u64>,
-  /// URLs of top-level navigations (and their redirect hops) that the engine
-  /// announced and whose document request has not been seen yet: a document
-  /// request for one of them is the main frame's (`mainFrame`).
-  pub main_frame_pending: Vec<String>,
 }
 
 /// Events delivered to the main loop from the stdin thread and from
@@ -98,56 +78,7 @@ pub enum UserEvent {
   Committed { session: String },
   NavFinished { session: String, url: String, ok: bool, status: Option<i64>, error: Option<String> },
   RedirectRejected { session: String, location: String },
-  Request(RequestEvent),
-  Exchange(ExchangeEvent),
 }
-
-/// A response the engine received, with its request (`--record`).
-#[derive(Debug)]
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub struct ExchangeEvent {
-  pub session: String,
-  pub method: String,
-  pub url: String,
-  pub request_body: Option<Vec<u8>>,
-  pub request_body_omitted: bool,
-  pub status: i32,
-  /// Every response header in order, repeated names (`Set-Cookie`) included.
-  pub headers: Vec<(String, String)>,
-  /// The decoded body, or `None` when the engine has none for this response.
-  pub body: Option<Vec<u8>>,
-  /// The response had a body the event does not carry (larger than
-  /// [MAX_RECORDED_BODY_BYTES], or unreadable).
-  pub body_omitted: bool,
-}
-
-/// Largest response body carried in an `exchange` event: base64 inflates it
-/// by a third, which keeps the frame below [MAX_FRAME_BYTES].
-pub const MAX_RECORDED_BODY_BYTES: usize = 10 * 1024 * 1024;
-
-/// A request the engine reported (`request` event).
-#[derive(Debug)]
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub struct RequestEvent {
-  pub session: String,
-  /// Set when the request is held for `respond`.
-  pub rid: Option<u64>,
-  pub url: String,
-  pub method: String,
-  pub headers: Vec<(String, String)>,
-  /// The body, when the request had one the engine exposed (at most
-  /// [MAX_FORWARDED_BODY_BYTES]).
-  pub body: Option<Vec<u8>>,
-  /// The request had a body that [body] does not carry.
-  pub body_omitted: bool,
-  pub main_frame: bool,
-  pub redirect: bool,
-  pub context: String,
-}
-
-/// Largest request body forwarded in a `request` event (protocol 1.2
-/// `hostBrowserMaxForwardedBodyBytes`); larger bodies are omitted whole.
-pub const MAX_FORWARDED_BODY_BYTES: usize = 1024 * 1024;
 
 struct PendingLoad {
   req: u64,
@@ -172,19 +103,17 @@ struct Session {
 struct Options {
   data_root: Option<PathBuf>,
   offline: bool,
-  record: bool,
   test_hooks: bool,
   simulate_fatal: Option<String>,
 }
 
 fn parse_args() -> Result<Options, String> {
-  let mut opts = Options { data_root: None, offline: false, record: false, test_hooks: false, simulate_fatal: None };
+  let mut opts = Options { data_root: None, offline: false, test_hooks: false, simulate_fatal: None };
   let mut args = std::env::args().skip(1);
   while let Some(a) = args.next() {
     match a.as_str() {
       "--data-root" => opts.data_root = Some(PathBuf::from(args.next().ok_or("--data-root needs a value")?)),
       "--offline" => opts.offline = true,
-      "--record" => opts.record = true,
       "--test-hooks" => opts.test_hooks = true,
       // Test hook: report this fatal code at start-up (typed-failure tests
       // for hosts that do have a display and a WebView runtime).
@@ -452,8 +381,8 @@ impl App {
       }
     };
     match command {
-      Command::Open { session, user_agent, title, intercept } => {
-        self.open(id, session, user_agent.as_deref(), title.as_deref(), intercept.unwrap_or_default(), target)
+      Command::Open { session, user_agent, title } => {
+        self.open(id, session, user_agent.as_deref(), title.as_deref(), target)
       }
       Command::Shutdown => {
         self.out.ok(id, json!({}));
@@ -478,33 +407,6 @@ impl App {
           }
         });
       }
-      Command::Respond { rid, response, fail, replay } => {
-        if let Some(reason) = fail {
-          // The client refused the replacement or its handler threw: the
-          // page sees a network error.
-          platform::respond(rid, platform::Answer::Fail(reason));
-          self.out.ok(id, json!({}));
-          return true;
-        }
-        // `replay`: the client's own capture replay (never a worker's
-        // replacement) may serve a captured redirect to an http(s) target.
-        match response.filter(|r| !r.is_null()).map(|r| platform::ReplacementResponse::from_json(&r, replay)) {
-          Some(Err(e)) => {
-            // Never serve an invalid replacement, and never let the request
-            // proceed in its place: fail it.
-            platform::respond(rid, platform::Answer::Fail(e.clone()));
-            self.out.err(id, "invalid", e, None);
-          }
-          Some(Ok(r)) => {
-            platform::respond(rid, platform::Answer::Replace(r));
-            self.out.ok(id, json!({}));
-          }
-          None => {
-            platform::respond(rid, platform::Answer::Proceed);
-            self.out.ok(id, json!({}));
-          }
-        }
-      }
       Command::DebugRequestClose { .. } if !self.opts.test_hooks => {
         self.out.err(id, "invalid", "unknown operation debugRequestClose", None);
       }
@@ -520,17 +422,10 @@ impl App {
     true
   }
 
-  /// Answers a request that does not decode as a [Command]. A request for a
-  /// session that is gone is still `session-closed` (the client treats it as
-  /// cancelled), and a malformed `respond` still fails its held request, so
-  /// the page never waits for an answer that cannot come.
+  /// Answers a request that does not decode as a [Command].
   fn refuse_malformed(&mut self, id: u64, frame: &Value, reason: &str) {
     let op = str_field(frame, "op").unwrap_or("");
-    if op == "respond" {
-      if let Some(rid) = frame.get("rid").and_then(Value::as_u64) {
-        platform::respond(rid, platform::Answer::Fail(format!("malformed respond: {reason}")));
-      }
-    } else if let Some(sid) = str_field(frame, "session").filter(|_| op != "open") {
+    if let Some(sid) = str_field(frame, "session").filter(|_| op != "open") {
       if !self.sessions.contains_key(sid) {
         return self.out.err(id, "session-closed", format!("unknown session {sid}"), None);
       }
@@ -544,30 +439,22 @@ impl App {
     sid: String,
     user_agent: Option<&str>,
     title: Option<&str>,
-    intercept: InterceptMode,
     target: &EventLoopWindowTarget<UserEvent>,
   ) {
     let unavailable = |out: &Out, message: String| out.err(id, "capability-unavailable", message, Some(("operation", json!("openSession"))));
     if self.sessions.contains_key(&sid) {
       return self.out.err(id, "invalid", format!("session {sid} already open"), None);
     }
-    let mode = match check_mode(intercept) {
-      Ok(m) => m,
-      Err((op, msg)) => return self.out.err(id, "capability-unavailable", msg, Some(("operation", json!(op)))),
-    };
     let shared = Rc::new(RefCell::new(Shared {
       id: sid.clone(),
       key: nonce(),
       bridge: format!("dwv:{}", &nonce()[..16]),
       channels: HashSet::new(),
-      mode,
       offline: self.opts.offline,
-      record: self.opts.record,
       load_data: None,
       load_chain: Vec::new(),
       awaiting_start: false,
       nav_id: None,
-      main_frame_pending: Vec::new(),
     }));
     let window = match WindowBuilder::new().with_title(title.unwrap_or("Source browser")).with_visible(false).build(target) {
       Ok(w) => w,
@@ -727,17 +614,6 @@ impl App {
         }
         out.ok(id, json!({}));
       }
-      Command::Intercept { mode, .. } => match check_mode(mode) {
-        Ok(mode) => {
-          s.shared.borrow_mut().mode = mode;
-          out.ok(id, json!({}));
-        }
-        Err((op, msg)) => out.err(id, "capability-unavailable", msg, Some(("operation", json!(op)))),
-      },
-      Command::StartScript { script, .. } => match platform::add_start_script(&s.webview, &script) {
-        Ok(()) => out.ok(id, json!({})),
-        Err(e) => unavailable(format!("cannot add start script: {e}")),
-      },
       Command::Cookies { url, .. } => {
         if !policy::is_allowed_base(&url) {
           return unavailable(format!("cookies need an http(s) URL, got {url}"));
@@ -787,7 +663,7 @@ impl App {
         Ok(()) => out.ok(id, json!({})),
         Err(e) => unavailable(format!("storage deletion not confirmed: {e}")),
       },
-      Command::Open { .. } | Command::Respond { .. } | Command::Wipe { .. } | Command::Shutdown => {
+      Command::Open { .. } | Command::Wipe { .. } | Command::Shutdown => {
         unreachable!("handled before session lookup")
       }
     }
@@ -876,37 +752,6 @@ impl App {
           self.out.err(p.req, "navigation-failed", error.unwrap_or_else(|| "navigation failed".into()), Some(("url", json!(url))));
         }
       }
-      UserEvent::Request(r) => {
-        use base64::Engine as _;
-        self.out.event(HelperEvent::Request {
-          session: r.session,
-          rid: r.rid,
-          url: r.url,
-          method: r.method,
-          // Repeated names keep the last value, as the client's map does.
-          headers: r.headers.into_iter().collect(),
-          body_base64: r.body.map(|b| base64::engine::general_purpose::STANDARD.encode(b)),
-          body_omitted: r.body_omitted,
-          main_frame: r.main_frame,
-          redirect: r.redirect,
-          context: r.context,
-        });
-      }
-      UserEvent::Exchange(x) => {
-        use base64::Engine as _;
-        let b64 = |b: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(b);
-        self.out.event(HelperEvent::Exchange {
-          session: x.session,
-          method: x.method,
-          url: x.url,
-          request_body_base64: x.request_body.map(b64),
-          request_body_omitted: x.request_body_omitted,
-          status: x.status,
-          headers: x.headers,
-          body_base64: x.body.map(b64),
-          body_omitted: x.body_omitted,
-        });
-      }
       UserEvent::Command(_) | UserEvent::StdinClosed | UserEvent::FrameError(_) => unreachable!(),
     }
   }
@@ -968,19 +813,6 @@ impl App {
   }
 }
 
-/// Refuses an interception tier this engine does not have.
-fn check_mode(mode: InterceptMode) -> Result<InterceptMode, (&'static str, &'static str)> {
-  match mode {
-    InterceptMode::Observe if platform::CAPS.request_observe == "none" => {
-      Err(("interceptRequest.observe", "request observation is unavailable on this engine"))
-    }
-    InterceptMode::Replace if !platform::CAPS.request_replace => {
-      Err(("interceptRequest.replace", "request replacement is only available on WebView2"))
-    }
-    mode => Ok(mode),
-  }
-}
-
 fn supersede_load(out: &Out, s: &mut Session) {
   if let Some(p) = s.pending_load.take() {
     out.err(p.req, "cancelled", "superseded by a newer load", None);
@@ -1036,9 +868,6 @@ fn main() {
   if opts.offline && !platform::CAPS.offline_enforced {
     // Fail closed: replay must never fall through to the network.
     fatal(&out, "offline-unsupported", &format!("{} cannot block network requests yet; offline replay is unavailable", platform::ENGINE));
-  }
-  if opts.record && !platform::CAPS.record {
-    fatal(&out, "record-unsupported", &format!("{} cannot report response bodies; browser recording is unavailable", platform::ENGINE));
   }
   if let Some(reason) = platform::display_missing() {
     fatal(&out, "no-display", &reason);
