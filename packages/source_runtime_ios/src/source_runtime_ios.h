@@ -1,9 +1,10 @@
-// Native dispatcher for the embedded iOS JVM (U16, KTD11/KTD23).
+// Native dispatcher for the embedded iOS JVM (KTD11/KTD23) and minimal UIKit
+// view/sheet presentation helpers for WKWebViewBrowserPort.
 //
 // Dart calls these functions through FFIgen bindings. Every call returns
-// promptly: VM creation and Java operations run on threads owned by this
-// dispatcher and report completion through the event callback, which Dart
-// registers as a NativeCallable.listener. No platform channel is involved.
+// promptly: VM creation and worker loops run on threads owned by this
+// dispatcher and report completion through callbacks registered as
+// NativeCallable.listener. No platform channel is involved.
 
 #ifndef SOURCE_RUNTIME_IOS_H
 #define SOURCE_RUNTIME_IOS_H
@@ -21,11 +22,6 @@ extern "C" {
 #define SRT_STATUS_JAVA_EXCEPTION 1  // operation threw (deadline not involved)
 #define SRT_STATUS_DEADLINE 2        // operation was stopped by its deadline
 #define SRT_STATUS_RUNTIME_ERROR 3   // VM or dispatcher failure
-
-// Deadline delivery mechanisms (KTD11).
-#define SRT_MECHANISM_NONE 0         // only signal native latches (no Java interruption)
-#define SRT_MECHANISM_INJECTED 1     // mark the thread expired for rewritten back-edge polls
-#define SRT_MECHANISM_STOP_THREAD 2  // JVMTI StopThread, re-issued until the call returns
 
 // Return codes for synchronous calls.
 #define SRT_OK 0
@@ -53,22 +49,12 @@ SRT_EXPORT int32_t srt_runtime_start(const char *java_home,
                                      int32_t option_count,
                                      srt_event_callback callback);
 
-// Runs `static String method(String)` of `class_name` (binary name with '/'
-// separators) on a new owned thread attached to the VM. A positive
-// `deadline_ms` arms the watchdog with the given mechanism.
-SRT_EXPORT int32_t srt_call(int64_t job_id, const char *class_name,
-                            const char *method_name, const char *argument,
-                            int64_t deadline_ms, int32_t mechanism);
-
 // Sets the Zero back-edge safepoint poll switch (patch 0004). Returns the
 // previous value, or SRT_ERR_NOT_LINKED.
 SRT_EXPORT int32_t srt_set_backedge_poll(int32_t enabled);
 
 // Live JNI global references created by the dispatcher.
 SRT_EXPORT int64_t srt_global_ref_count(void);
-
-// Owned job threads currently running.
-SRT_EXPORT int64_t srt_active_jobs(void);
 
 SRT_EXPORT void srt_free(void *pointer);
 
@@ -119,6 +105,29 @@ SRT_EXPORT int64_t srt_fired_deadlines(void);
 // Images loaded in the process (dyld); used to prove that no extension
 // native code was loaded (R18).
 SRT_EXPORT int64_t srt_loaded_image_count(void);
+
+// ---------------------------------------------------------------------------
+// Minimal UIKit presentation helpers for WKWebViewBrowserPort (platform
+// thread only). Kept in Objective-C so ffigen does not emit transitive UIKit
+// bindings.
+
+typedef void (*srt_dismiss_callback)(int64_t token);
+
+// Parks a WKWebView off-screen inside the foreground-active window so WebKit
+// does not throttle its timers. Returns 1 if parked, 0 if no window exists.
+SRT_EXPORT int32_t srt_webview_park(void *web_view);
+
+// Removes a WKWebView from its superview.
+SRT_EXPORT void srt_webview_detach(void *web_view);
+
+// Presents a WKWebView in a modal sheet on the top foreground view controller.
+// Invokes `on_dismiss(token)` if the user interactively dismisses the sheet.
+// Returns an opaque presenter handle, or NULL if no foreground window exists.
+SRT_EXPORT void *srt_webview_present(void *web_view, srt_dismiss_callback on_dismiss, int64_t token);
+
+// Dismisses a presented sheet handle returned by srt_webview_present, re-parks
+// (or detaches) its WKWebView, and releases the handle.
+SRT_EXPORT void srt_webview_dismiss(void *presenter);
 
 #ifdef __cplusplus
 }

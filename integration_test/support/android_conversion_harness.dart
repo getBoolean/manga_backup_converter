@@ -168,6 +168,8 @@ final class AndroidConversionHarness extends ConversionHarness {
     final String paperback = copyFixtureAssetDirectory(
       'source_captures/paperback',
     );
+    copyFixtureAssetDirectory('source_captures/_shared_bodies');
+    copyFixtureAssetDirectory('_shared_bodies');
     final paperbackHold = '${dir.path}/paperback-hold';
     final repositories = <FixtureRepository>[
       FixtureRepository(

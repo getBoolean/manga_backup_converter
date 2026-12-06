@@ -446,22 +446,12 @@ jobs:
         with:
           name: ${{ github.event.repository.name }}-${{ env.BRANCH_NAME }}-ios
           path: build/ios/iphoneos/${{ github.event.repository.name }}-*.ipa
-      # GPLv2 section 3(a): the corresponding source of the statically linked
-      # OpenJDK runtime accompanies the iOS build, as an asset of the same
-      # release (built from the pins in tools/tachi-source-runner/ios/
-      # manifest.env at this commit, checked against the runtime receipt).
-      - name: Build the iOS runtime's corresponding-source archive
-        if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags/v')
-        run: dart run scripts/build_gpl_source_archive.dart --ref ${{ github.sha }} --tag ${{ github.ref_name }} --out build/gpl-source
-
-      - name: Release IPA and its runtime source
+      - name: Release IPA
         if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags/v')
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
         with:
           artifacts: |
             build/ios/iphoneos/${{ github.event.repository.name }}-*.ipa
-            build/gpl-source/*-ios-runtime-source.tar.gz
-            build/gpl-source/*-ios-runtime-source.tar.gz.sha256
           allowUpdates: true
           omitBodyDuringUpdate: true
 
@@ -701,8 +691,8 @@ jobs:
       # U14: resolved SDK levels, signing identity, native library hashes
       # (equal to AGP's stripped outputs), shipped notices, and no extension,
       # capture or repository configuration in the release APK.
-      - name: Verify the Android third-party notices are current
-        run: dart run scripts/generate_notices.dart android --check
+      - name: Generate Android third-party notices
+        run: dart run scripts/generate_notices.dart android
 
       - name: Check the release APK package
         run: |

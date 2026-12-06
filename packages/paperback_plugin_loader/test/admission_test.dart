@@ -21,9 +21,9 @@ import 'support/paperback_scenarios.dart';
 
 void main() {
   final inkdex = PinnedRepository.load('inkdex-0.9');
-  final numby = PinnedRepository.load('numby-0.8');
+  final gabrielcwt = PinnedRepository.load('gabrielcwt-0.8');
   final Uint8List mangadex09 = inkdex.bundle('MangaDex');
-  final Uint8List weebcentral08 = numby.bundle('WeebCentral');
+  final Uint8List weebcentral08 = gabrielcwt.bundle('WeebCentral');
 
   group('admitBundle', () {
     test('accepts the pinned bytes under their family', () {
@@ -214,7 +214,7 @@ void main() {
     });
 
     test('bytes catalogued for one family are refused for the other', () async {
-      // numby's 0.8 bundle presented as if the 0.9 catalog listed it.
+      // gabrielcwt's 0.8 bundle presented as if the 0.9 catalog listed it.
       final SourceOutcome<ArtifactLease> a = await provider.admit(inkdex.entry('WeebCentral'), weebcentral08);
       check(a)
           .isA<SourceFailed<ArtifactLease>>()

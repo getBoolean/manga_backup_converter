@@ -105,12 +105,11 @@ void _checkChapters(MangaSnapshot s) {
 }
 
 void main() {
-  test('WeebCentral: 0.9 and both 0.8 bundles search, fetch details and chapters (Cheerio, HTML)', () async {
+  test('WeebCentral: 0.9 and 0.8 bundles search, fetch details and chapters (Cheerio, HTML)', () async {
     final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('weebcentral');
     check(client.misses).isEmpty();
     check(runs.map((BundleRun r) => r.family).toList()).deepEquals(<PaperbackApiFamily>[
       PaperbackApiFamily.v09,
-      PaperbackApiFamily.v08,
       PaperbackApiFamily.v08,
     ]);
     for (final run in runs) {

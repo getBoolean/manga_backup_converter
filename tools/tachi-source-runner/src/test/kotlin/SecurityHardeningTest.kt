@@ -93,6 +93,8 @@ class SecurityHardeningTest {
         val dir = File(TestSupport.tempDir("capture"), "en.weebcentral")
         File(src, CaptureFormat.MANIFEST).copyTo(File(dir, CaptureFormat.MANIFEST))
         File(src, CaptureFormat.BODIES).copyRecursively(File(dir, CaptureFormat.BODIES))
+        val shared = File(TestSupport.fixtures.parentFile, "_shared_bodies")
+        if (shared.exists()) shared.copyRecursively(File(dir.parentFile, "_shared_bodies"))
         CaptureFormat.load(dir)
         val manifest = File(dir, CaptureFormat.MANIFEST)
         val body = Regex("\"(bodies/[0-9a-f]{64}\\.bin)\"").find(manifest.readText())!!.groupValues[1]

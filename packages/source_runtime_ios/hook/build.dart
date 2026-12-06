@@ -36,7 +36,11 @@ void main(List<String> args) async {
     final Uri runtimeArchive = pkg.resolve('../../tools/tachi-source-runner/ios/build/out/$sdk/lib/libsourcejvm.a');
     final bool hasJvm = arch == 'arm64' && File.fromUri(runtimeArchive).existsSync();
 
-    final List<Uri> sources = [pkg.resolve('src/source_runtime_ios.c'), pkg.resolve('src/webkit_bindings.g.m')];
+    final List<Uri> sources = [
+      pkg.resolve('src/source_runtime_ios.c'),
+      pkg.resolve('src/webkit_presenter.m'),
+      pkg.resolve('src/webkit_bindings.g.m'),
+    ];
     final Uri outDir = input.outputDirectory;
     final Uri dylib = outDir.resolve('lib$_assetName.dylib');
 
@@ -58,6 +62,8 @@ void main(List<String> args) async {
       for (final Uri s in sources) s.toFilePath(),
       '-framework',
       'Foundation',
+      '-framework',
+      'UIKit',
       '-framework',
       'WebKit',
       if (hasJvm) ...[

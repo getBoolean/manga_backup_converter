@@ -33,7 +33,7 @@ Directory _fixtures() {
 http.Client _catalogClient(Directory fixtures) {
   const repos = <String, String>{
     'https://inkdex.github.io/extensions/0.9/stable/': 'inkdex-0.9',
-    'https://g2asell2019.github.io/numby-extensions/0.8/': 'numby-0.8',
+    'https://gabrielcwt.github.io/gabe-extensions/0.8/': 'gabrielcwt-0.8',
     'https://thenetsky.github.io/netskys-extensions/0.8/': 'netsky-0.8',
   };
   return MockClient((http.Request r) async {
@@ -139,7 +139,7 @@ void main() {
     final PaperbackPluginLoader l = loader();
     final List<ExtensionEntry> entries = await l.fetchExtensionLists(<String>[
       'https://inkdex.github.io/extensions/0.9/stable/',
-      'https://g2asell2019.github.io/numby-extensions/0.8/',
+      'https://gabrielcwt.github.io/gabe-extensions/0.8/',
     ], trust: gate());
     final List<ExtensionEntry> selected = entries.where((ExtensionEntry e) => e.id.endsWith('#WeebCentral')).toList();
     check(selected).length.equals(2);

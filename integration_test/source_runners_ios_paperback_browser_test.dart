@@ -453,35 +453,38 @@ void main() {
       Directory.current = _repoRoot;
     });
 
-    test('WeebCentral: 0.9 and both 0.8 bundles search, fetch details and chapters', () async {
-      final InAppSiteRun run = await runSiteInIsolate(
-        'weebcentral',
-        limits: _limits(),
-        supervisorLimits: _supervisorLimits,
-      );
-      _record('weebcentral', <Object?>[
-        for (final BundleRun r in run.runs) r.toJson(),
-      ]);
-      expect(run.misses, isEmpty);
-      expect(
-        run.runs.map((BundleRun r) => r.family).toList(),
-        <PaperbackApiFamily>[
-          PaperbackApiFamily.v09,
-          PaperbackApiFamily.v08,
-          PaperbackApiFamily.v08,
-        ],
-      );
-      for (final BundleRun r in run.runs) {
-        final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
-        expect(page.hits.first.ref.mangaId, isNotEmpty);
-        expect(page.hits.first.title, isNotEmpty);
-        final MangaSnapshot s =
-            (r.details! as SourceSuccess<MangaSnapshot>).value;
-        expect(s.ref.mangaId, page.hits.first.ref.mangaId);
-        expect(s.chapters, isNotEmpty);
-        expect(s.chapters.first.chapterId, isNotEmpty);
-      }
-    }, timeout: const Timeout(Duration(minutes: 10)));
+    test(
+      'WeebCentral: 0.9 and 0.8 bundles search, fetch details and chapters',
+      () async {
+        final InAppSiteRun run = await runSiteInIsolate(
+          'weebcentral',
+          limits: _limits(),
+          supervisorLimits: _supervisorLimits,
+        );
+        _record('weebcentral', <Object?>[
+          for (final BundleRun r in run.runs) r.toJson(),
+        ]);
+        expect(run.misses, isEmpty);
+        expect(
+          run.runs.map((BundleRun r) => r.family).toList(),
+          <PaperbackApiFamily>[
+            PaperbackApiFamily.v09,
+            PaperbackApiFamily.v08,
+          ],
+        );
+        for (final BundleRun r in run.runs) {
+          final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
+          expect(page.hits.first.ref.mangaId, isNotEmpty);
+          expect(page.hits.first.title, isNotEmpty);
+          final MangaSnapshot s =
+              (r.details! as SourceSuccess<MangaSnapshot>).value;
+          expect(s.ref.mangaId, page.hits.first.ref.mangaId);
+          expect(s.chapters, isNotEmpty);
+          expect(s.chapters.first.chapterId, isNotEmpty);
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
 
     test(
       'MangaDex: 0.9 and 0.8 (community 3.0.6) complete the JSON chapter feed',

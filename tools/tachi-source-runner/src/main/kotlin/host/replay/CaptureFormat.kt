@@ -274,9 +274,19 @@ object CaptureFormat {
         )
         val bodies = exchanges.associate { e ->
             // Only `bodies/<sha256 hex>.bin`, as every capture writer names them: a manifest cannot point the
-            // loader at another file (L5).
+            // loader at another file (L5). Shared deduplicated bodies live under `_shared_bodies/<sha256>.bin`.
             require(BODY_FILE.matches(e.bodyFile)) { "Capture body path ${e.bodyFile} in $dir is not bodies/<sha256>.bin" }
-            val bytes = File(dir, e.bodyFile).readBytes()
+            val local = File(dir, e.bodyFile)
+            val name = File(e.bodyFile).name
+            val resolved = when {
+                local.exists() -> local
+                dir.parentFile?.parentFile?.let { File(it, "_shared_bodies/$name") }?.exists() == true ->
+                    File(dir.parentFile.parentFile, "_shared_bodies/$name")
+                dir.parentFile?.let { File(it, "_shared_bodies/$name") }?.exists() == true ->
+                    File(dir.parentFile, "_shared_bodies/$name")
+                else -> local
+            }
+            val bytes = resolved.readBytes()
             val digest = Digests.sha256(bytes)
             require(digest == e.sha256 && bytes.size == e.size) { "Capture body ${e.bodyFile} in $dir does not match its recorded SHA-256" }
             e.key to (e to bytes)

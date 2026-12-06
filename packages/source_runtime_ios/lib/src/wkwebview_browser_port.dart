@@ -17,6 +17,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
 import 'package:objective_c/objective_c.dart' as objc;
 import 'package:source_runtime/source_contracts.dart';
+import 'package:source_runtime_ios/src/runtime_bindings.g.dart' as native;
 import 'package:source_runtime_ios/src/webkit/nullable_blocks.dart';
 import 'package:source_runtime_ios/src/webkit_bindings.g.dart';
 
@@ -1004,7 +1005,7 @@ void 0;
       if (webView == null) return;
       webView.stopLoading();
       webView.navigationDelegate = null;
-      webView.removeFromSuperview();
+      native.srt_webview_detach(webView.ref.pointer.cast());
       _controller.removeScriptMessageHandlerForName(_bridgeName.toNSString());
       _controller.removeAllUserScripts();
     });
@@ -1065,36 +1066,37 @@ final class _Interaction {
   _Interaction(this.op);
 
   final _Op<void> op;
-  UIViewController? _controller;
-  WKWebView? _webView;
+  ffi.Pointer<ffi.Void>? _handle;
+  int? _token;
 
-  // Retained here: UIKit holds presentation delegates weakly.
-  // ignore: unused_field
-  UIAdaptivePresentationControllerDelegate? _delegate;
+  static int _nextToken = 1;
+  static final Map<int, WeakReference<_Interaction>> _active = <int, WeakReference<_Interaction>>{};
+  static ffi.NativeCallable<ffi.Void Function(ffi.Int64)>? _dismissCallback;
+
+  static void _onDismiss(int token) {
+    final _Interaction? target = _active.remove(token)?.target;
+    target?.userDismissed();
+  }
 
   /// Presents on the platform thread; returns why it could not, or `null`.
   String? present(WKWebViewBrowserSession session) {
     final WKWebView? webView = session._webView;
     if (webView == null) return 'The session is closed';
-    final UIViewController? top = _topViewController();
-    if (top == null) return 'No foreground window is available to present the browser in';
-    final UIViewController controller = _controller = UIViewController.alloc().init();
-    // The web view is a subview, never the controller's root view: UIKit
-    // refuses (throws) to adopt a WKWebView created outside a controller.
-    final UIView root = controller.view;
-    webView.frame = root.bounds;
-    webView.autoresizingMask =
-        UIViewAutoresizing.UIViewAutoresizingFlexibleWidth | UIViewAutoresizing.UIViewAutoresizingFlexibleHeight;
-    root.addSubview(webView);
-    _webView = webView;
-    final self = WeakReference<_Interaction>(this);
-    final UIAdaptivePresentationControllerDelegate delegate = _delegate =
-        UIAdaptivePresentationControllerDelegate$Builder.implementAsListener(
-          presentationControllerDidDismiss_: (_) => self.target?.userDismissed(),
-          $keepIsolateAlive: false,
-        );
-    top.presentViewController(controller, animated: true);
-    controller.presentationController?.delegate = delegate;
+    final ffi.NativeCallable<ffi.Void Function(ffi.Int64)> callback = _dismissCallback ??=
+        ffi.NativeCallable<ffi.Void Function(ffi.Int64)>.listener(_onDismiss)..keepIsolateAlive = false;
+    final int token = _nextToken++;
+    _active[token] = WeakReference<_Interaction>(this);
+    final ffi.Pointer<ffi.Void> handle = native.srt_webview_present(
+      webView.ref.pointer.cast(),
+      callback.nativeFunction,
+      token,
+    );
+    if (handle == ffi.nullptr) {
+      _active.remove(token);
+      return 'No foreground window is available to present the browser in';
+    }
+    _handle = handle;
+    _token = token;
     return null;
   }
 
@@ -1102,41 +1104,14 @@ final class _Interaction {
 
   /// Dismisses the sheet if it is still presented (platform thread).
   void dismiss() {
-    final UIViewController? controller = _controller;
-    _controller = null;
-    if (controller == null) return;
-    final WKWebView? webView = _webView;
-    _webView = null;
-    if (webView != null && !_park(webView)) webView.removeFromSuperview();
-    controller.presentationController?.delegate = null;
-    if (controller.presentingViewController != null && !controller.isBeingDismissed) {
-      controller.dismissViewControllerAnimated(false);
-    }
-    _delegate = null;
+    final int? token = _token;
+    _token = null;
+    if (token != null) _active.remove(token);
+    final ffi.Pointer<ffi.Void>? handle = _handle;
+    _handle = null;
+    if (handle == null) return;
+    native.srt_webview_dismiss(handle);
   }
-
-  static UIViewController? _topViewController() {
-    UIViewController? top = _foregroundWindow()?.rootViewController;
-    for (UIViewController? next = top?.presentedViewController; next != null; next = next.presentedViewController) {
-      top = next;
-    }
-    return top;
-  }
-}
-
-/// The key window of the foreground-active scene (platform thread).
-UIWindow? _foregroundWindow() {
-  final objc.NSArray scenes = UIApplication.getSharedApplication().connectedScenes.allObjects;
-  for (var i = 0; i < scenes.count; i++) {
-    final objc.ObjCObject scene = scenes.objectAtIndex(i);
-    if (!UIWindowScene.isA(scene)) continue;
-    final ws = UIWindowScene.as(scene);
-    if (ws.activationState != UISceneActivationState.UISceneActivationStateForegroundActive) continue;
-    final UIWindow? key = ws.keyWindow;
-    if (key != null) return key;
-    if (ws.windows.count > 0) return UIWindow.as(ws.windows.objectAtIndex(0));
-  }
-  return null;
 }
 
 /// Parks [webView] in the key window, outside its visible bounds (platform
@@ -1145,16 +1120,4 @@ UIWindow? _foregroundWindow() {
 /// be suspended, so pages (challenge scripts included) stall. Parked, it
 /// runs as a visible page would, without being on screen. Returns whether a
 /// window was available.
-bool _park(WKWebView webView) {
-  final UIWindow? window = _foregroundWindow();
-  if (window == null) return false;
-  final objc.CGRect frame = ffi.Struct.create<objc.CGRect>();
-  frame.origin.x = -20000;
-  frame.origin.y = -20000;
-  frame.size.width = 390;
-  frame.size.height = 844;
-  webView.autoresizingMask = UIViewAutoresizing.UIViewAutoresizingNone;
-  webView.frame = frame;
-  window.addSubview(webView);
-  return true;
-}
+bool _park(WKWebView webView) => native.srt_webview_park(webView.ref.pointer.cast()) != 0;

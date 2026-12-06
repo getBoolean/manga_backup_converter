@@ -21,9 +21,6 @@ import 'package:jnigen/jnigen.dart';
 const List<String> _facadeClasses = <String>[
   'dev.getboolean.sourceruntime.SourceRuntimeClient',
   'dev.getboolean.sourceruntime.SourceRuntimeListener',
-  'dev.getboolean.sourceruntime.ArtifactStaging',
-  'dev.getboolean.sourceruntime.AppWebViewProbe',
-  'dev.getboolean.sourceruntime.ProbeListener',
   'dev.getboolean.sourceruntime.RuntimeDiagnostics',
   'dev.getboolean.sourceruntime.tachi.TachiWorkerConnection',
   'dev.getboolean.sourceruntime.tachi.TachiWorkerListener',

@@ -10,6 +10,9 @@ import 'package:source_runtime/src/capture/capture_format.dart';
 import 'package:source_runtime/src/capture/capture_recorder.dart';
 
 /// Loads committed captures from `<root>/<ecosystem>/<source>/`.
+///
+/// Bodies deduplicated across ecosystems live under `<root>/_shared_bodies/`
+/// (or `<ecosystem>/_shared_bodies/` in staged mobile payloads).
 CaptureSet loadCaptureSet(Directory captureDir) {
   final manifestFile = File(p.join(captureDir.path, captureManifestFileName));
   final manifest = CaptureManifest.fromJson(
@@ -17,9 +20,20 @@ CaptureSet loadCaptureSet(Directory captureDir) {
   );
   final bodies = <String, Uint8List>{
     for (final CaptureExchange e in manifest.exchanges)
-      e.bodyFile: File(p.join(captureDir.path, e.bodyFile)).readAsBytesSync(),
+      e.bodyFile: _resolveCaptureBody(captureDir, e.bodyFile).readAsBytesSync(),
   };
   return CaptureSet.fromParts(manifest, bodies);
+}
+
+File _resolveCaptureBody(Directory captureDir, String bodyFile) {
+  final local = File(p.join(captureDir.path, bodyFile));
+  if (local.existsSync()) return local;
+  final String name = p.basename(bodyFile);
+  final sharedRoot = File(p.join(captureDir.parent.parent.path, '_shared_bodies', name));
+  if (sharedRoot.existsSync()) return sharedRoot;
+  final sharedSibling = File(p.join(captureDir.parent.path, '_shared_bodies', name));
+  if (sharedSibling.existsSync()) return sharedSibling;
+  return local;
 }
 
 /// Locates `fixtures/source_captures/<ecosystem>/<source>` by walking up from

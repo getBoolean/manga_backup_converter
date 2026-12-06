@@ -94,44 +94,7 @@ final class _Allowance {
       RegExp('^$path\$').hasMatch(v.path);
 }
 
-const List<_Allowance> _allowed = <_Allowance>[
-  _Allowance(
-    r'docs/validation/source-runners/ios/(u15-package-iphone(os|simulator)\.json|u15-simulator-receipts\.jsonl)',
-    r'\$\.pass',
-    'secret-field',
-    'a result flag (`"pass": true`) of the package check or a simulator case, '
-        'not a password',
-  ),
-  _Allowance(
-    r'docs/validation/source-runners/ios/(u16-simulator-[a-z-]+|u9-simulator-u16-gate-regression)\.json',
-    r'\$(\.report)?\.wkwebview\.(pageReport\.(cookie|token)|cookies)',
-    'secret-field',
-    'the U16 gate page (integration_test/ios_runtime_gate_test.dart) sets the '
-        'fixture cookie `fixture_clearance=ok` and reports a hash it computes '
-        'as `token`; the receipt asserts they round-trip',
-  ),
-  _Allowance(
-    r'docs/validation/source-runners/ios/u10-simulator-receipt\.json',
-    r'\$\.(weebcentral|mangadex)\[\d+\]\.details\.firstChapter\.title',
-    'private-text',
-    'chapter titles ("Step 100") of the public Onimai series from the '
-        'committed captures',
-  ),
-  _Allowance(
-    r'docs/validation/source-runners/ios/u10-simulator-receipt\.json',
-    r'\$\.mangadex\[\d+\]\.(search|details)\.failure\.message',
-    'secret-value',
-    "the bundle's `SyntaxError: unexpected token: '<'` matches the "
-        'inline-secret pattern',
-  ),
-  _Allowance(
-    r'docs/validation/source-runners/ios/u9-simulator-receipts\.jsonl',
-    r'\$\.title',
-    'private-text',
-    'the browser-script-error case label ("no-glue:eval=null"), not a manga '
-        'title',
-  ),
-];
+const List<_Allowance> _allowed = <_Allowance>[];
 
 List<File> _jsonUnder(String path) {
   if (File(path).existsSync()) return <File>[File(path)];

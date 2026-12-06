@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:jni/jni.dart';
 import 'package:jni_flutter/jni_flutter.dart';
@@ -110,7 +109,6 @@ final class AndroidSourceRuntime {
   final StreamController<SourceRuntimeEvent> _events = StreamController<SourceRuntimeEvent>.broadcast();
   final Map<int, _PendingCall> _pending = <int, _PendingCall>{};
   final Map<int, Completer<SourceRuntimeBound>> _binds = <int, Completer<SourceRuntimeBound>>{};
-  AppWebViewProbe? _appWebView;
   int _generation = 0;
   int _pid = 0;
   bool _disposed = false;
@@ -170,39 +168,6 @@ final class AndroidSourceRuntime {
     _pid = 0;
   }
 
-  /// Directory holding staged artifacts.
-  String get stagingDirectory => _withStaging((ArtifactStaging s) => s.stagingDirectory(_context));
-
-  /// Stages the debug asset [assetName] read-only; fails on a digest mismatch.
-  String stageAsset(String assetName, String sha256) => _withStaging((ArtifactStaging s) {
-    final JString name = assetName.toJString();
-    final JString digest = sha256.toJString();
-    try {
-      return s.stageAsset(_context, name, digest);
-    } finally {
-      name.release();
-      digest.release();
-    }
-  });
-
-  /// Stages [bytes] read-only as [name] without a digest check.
-  String stageBytes(String name, Uint8List bytes) => _withStaging((ArtifactStaging s) {
-    final JString jName = name.toJString();
-    final array = JByteArray(bytes.length)..setRange(0, bytes.length, bytes);
-    try {
-      return s.stageBytes(_context, jName, array);
-    } finally {
-      jName.release();
-      array.release();
-    }
-  });
-
-  /// Creates a WebView in the app process and reads a JavaScript result.
-  Future<String> probeAppWebView() => _probe((AppWebViewProbe p, ProbeListener l) => p.probe(l));
-
-  /// Destroys the app-process WebViews created by [probeAppWebView].
-  Future<String> destroyAppWebViews() => _probe((AppWebViewProbe p, ProbeListener l) => p.destroyAll(l));
-
   /// This process's JNI global reference table after a Java GC:
   /// `{"total": n, "classes": {"<class>": count}}`, or `{"total": -1}` when
   /// the runtime does not expose it.
@@ -228,8 +193,6 @@ final class AndroidSourceRuntime {
     _binds.clear();
     _client.release();
     _listener.release();
-    _appWebView?.release();
-    _appWebView = null;
     _context.release();
     unawaited(_events.close());
   }
@@ -278,39 +241,6 @@ final class AndroidSourceRuntime {
 
   void _emit(SourceRuntimeEvent event) {
     if (!_events.isClosed) _events.add(event);
-  }
-
-  String _withStaging(JString Function(ArtifactStaging s) body) {
-    _checkLive();
-    final ArtifactStaging staging = ArtifactStaging.INSTANCE;
-    try {
-      return body(staging).toDartString(releaseOriginal: true);
-    } finally {
-      staging.release();
-    }
-  }
-
-  Future<String> _probe(void Function(AppWebViewProbe probe, ProbeListener listener) start) {
-    _checkLive();
-    final AppWebViewProbe probe = _appWebView ??= AppWebViewProbe(_context);
-    final completer = Completer<String>();
-    late final ProbeListener listener;
-    listener = ProbeListener.implement(
-      $ProbeListener(
-        onResult: (bool ok, JString payload) {
-          final String text = payload.toDartString(releaseOriginal: true);
-          listener.release();
-          if (ok) {
-            completer.complete(text);
-          } else {
-            completer.completeError(SourceRuntimeCallException('appWebView', text));
-          }
-        },
-        onResult$async: true,
-      ),
-    );
-    start(probe, listener);
-    return completer.future;
   }
 
   void _checkLive() {

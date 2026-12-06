@@ -68,8 +68,16 @@ String _generate() {
                   as Map<String, dynamic>)['body']
               as String?;
       if (body != null) {
-        files['captures/${e.key}/$body'] = File(p.join(dir, body))
-            .readAsBytesSync();
+        final local = File(p.join(dir, body));
+        final File resolved = local.existsSync()
+            ? local
+            : File(
+                p.join(
+                  'fixtures/source_captures/_shared_bodies',
+                  p.basename(body),
+                ),
+              );
+        files['captures/${e.key}/$body'] = resolved.readAsBytesSync();
       }
     }
   }

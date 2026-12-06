@@ -103,26 +103,6 @@ const _webkitMembers = <String, Set<String>>{
   'NSURLCredential': <String>{},
   'NSURLAuthenticationChallenge': <String>{},
   'NSHTTPURLResponse': {'statusCode'},
-  'UIApplication': {'sharedApplication', 'connectedScenes', 'applicationState'},
-  'UIScene': {'activationState'},
-  'UIWindowScene': {'windows', 'keyWindow'},
-  'UIWindow': {'rootViewController', 'isKeyWindow'},
-  'UIViewController': {
-    'alloc',
-    'init',
-    'view',
-    'setView:',
-    'presentViewController:animated:completion:',
-    'dismissViewControllerAnimated:completion:',
-    'presentedViewController',
-    'presentingViewController',
-    'presentationController',
-    'isBeingDismissed',
-  },
-  'UIPresentationController': {'delegate', 'setDelegate:'},
-  'UIView': {'addSubview:', 'removeFromSuperview', 'bounds', 'setFrame:', 'setAutoresizingMask:'},
-  // Superclasses: generated without members to keep the bindings small.
-  'UIResponder': <String>{},
 };
 
 const _protocolMembers = <String, Set<String>>{
@@ -138,7 +118,6 @@ const _protocolMembers = <String, Set<String>>{
     'webView:didFailProvisionalNavigation:withError:',
     'webViewWebContentProcessDidTerminate:',
   },
-  'UIAdaptivePresentationControllerDelegate': {'presentationControllerDidDismiss:'},
 };
 
 void main() {
@@ -166,10 +145,8 @@ void main() {
       'srt_runtime_linked',
       'srt_runtime_state',
       'srt_runtime_start',
-      'srt_call',
       'srt_set_backedge_poll',
       'srt_global_ref_count',
-      'srt_active_jobs',
       'srt_free',
       'srt_worker_set_callback',
       'srt_worker_start',
@@ -180,9 +157,13 @@ void main() {
       'srt_armed_deadlines',
       'srt_fired_deadlines',
       'srt_loaded_image_count',
+      'srt_webview_park',
+      'srt_webview_detach',
+      'srt_webview_present',
+      'srt_webview_dismiss',
     }),
     structs: Structs.includeSet({'JavaVMInitArgs', 'JavaVMOption', 'JNIInvokeInterface_', 'JavaVM_'}),
-    typedefs: Typedefs.includeSet({'JavaVM', 'srt_event_callback', 'srt_stream_callback'}),
+    typedefs: Typedefs.includeSet({'JavaVM', 'srt_event_callback', 'srt_stream_callback', 'srt_dismiss_callback'}),
     macros: Macros.includeSet({
       'JNI_OK',
       'JNI_EDETACHED',
@@ -191,9 +172,6 @@ void main() {
       'SRT_STATUS_JAVA_EXCEPTION',
       'SRT_STATUS_DEADLINE',
       'SRT_STATUS_RUNTIME_ERROR',
-      'SRT_MECHANISM_NONE',
-      'SRT_MECHANISM_INJECTED',
-      'SRT_MECHANISM_STOP_THREAD',
       'SRT_OK',
       'SRT_ERR_NOT_LINKED',
       'SRT_ERR_STATE',
@@ -224,15 +202,13 @@ void main() {
         include: (d) => _protocolMembers.containsKey(d.originalName),
         includeMember: (d, member) => _protocolMembers[d.originalName]?.contains(member) ?? false,
       ),
+      categories: Categories.excludeAll,
     ),
     enums: Enums.includeSet({
       'WKUserScriptInjectionTime',
       'WKNavigationActionPolicy',
       'WKNavigationResponsePolicy',
       'WKNavigationType',
-      'UIApplicationState',
-      'UISceneActivationState',
-      'UIViewAutoresizing',
     }),
     output: Output(
       dartFile: root.resolve('lib/src/webkit_bindings.g.dart'),

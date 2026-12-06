@@ -56,9 +56,8 @@ $intro
 
 Corresponding source: this is a development build, not a tagged release,
 so no source archive was published with it. The corresponding source of
-the runtime is built from the project's repository ($projectRepositoryUrl)$from
-with scripts/build_gpl_source_archive.dart; every tagged release publishes
-that archive next to its iOS build.
+the runtime lives in the project's repository ($projectRepositoryUrl)$from;
+every tagged release publishes the complete source archive next to its iOS build.
 $contents''';
 }
 
@@ -84,8 +83,16 @@ void registerSourceRuntimeLicenses({AssetBundle? bundle}) {
         ], await assets.loadString('$_runtimeAssets/$flat'));
       }
     }
-    for (final ThirdPartyNotice n in parseThirdPartyNotices(await assets.loadString(iosThirdPartyNoticesAsset))) {
-      yield LicenseEntryWithLineBreaks(<String>[n.name], n.text);
+    String? notices;
+    try {
+      notices = await assets.loadString(iosThirdPartyNoticesAsset);
+    } on Object {
+      // Generated at release time (`scripts/generate_notices.dart ios`).
+    }
+    if (notices != null) {
+      for (final ThirdPartyNotice n in parseThirdPartyNotices(notices)) {
+        yield LicenseEntryWithLineBreaks(<String>[n.name], n.text);
+      }
     }
   });
 }

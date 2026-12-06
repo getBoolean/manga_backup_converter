@@ -36,7 +36,6 @@ import java.util.concurrent.Executors
  */
 class SourceRuntimeService : Service() {
     private lateinit var executor: ExecutorService
-    private lateinit var webViews: WebViewHolder
     private lateinit var worker: WorkerHost
 
     override fun onCreate() {
@@ -58,7 +57,6 @@ class SourceRuntimeService : Service() {
         executor = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "source-runtime-call").apply { isDaemon = true }
         }
-        webViews = WebViewHolder(applicationContext)
         Log.i(TAG, "created pid=${Process.myPid()} sdk=${Build.VERSION.SDK_INT} suffix=$dataDirectorySuffixApplied")
     }
 
@@ -147,15 +145,8 @@ class SourceRuntimeService : Service() {
             .put("pid", Process.myPid())
             .put("processName", currentProcessName())
             .put("sdkInt", Build.VERSION.SDK_INT)
-        "cpuLoop" -> GateFixtures.cpuLoop()
-        "loadExtension" -> ExtensionLoader(applicationContext).load(
-            path = args.getString("path"),
-            expectedSha256 = args.getString("sha256"),
-        )
-        "webViewProbe" -> webViews.probe(dataDirectorySuffixApplied)
         // U12: can a profile be assigned to a WebView after the steps an extension takes first?
         "profileProbe" -> org.json.JSONObject(dev.getboolean.sourceruntime.browser.ProfileProbe.runBlocking(applicationContext))
-        "webViewRelease" -> webViews.release()
         "gc" -> JSONObject().also { RuntimeDiagnostics.collectJavaGarbage() }
         "diagnostics" -> ServiceDiagnostics.collect(applicationContext, worker, startupWipe, args)
         "showChallenge" -> dev.getboolean.sourceruntime.webview.ChallengeLauncher.show(

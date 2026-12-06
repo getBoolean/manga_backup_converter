@@ -15,7 +15,13 @@ const String androidThirdPartyNoticesAsset = 'packages/source_runtime_android/no
 /// [LicenseRegistry] (shown by `showLicensePage`).
 void registerSourceRuntimeLicenses({AssetBundle? bundle}) {
   LicenseRegistry.addLicense(() async* {
-    final String source = await (bundle ?? rootBundle).loadString(androidThirdPartyNoticesAsset);
+    String? source;
+    try {
+      source = await (bundle ?? rootBundle).loadString(androidThirdPartyNoticesAsset);
+    } on Object {
+      // Generated at release time (`scripts/generate_notices.dart android`).
+      return;
+    }
     for (final ThirdPartyNotice n in parseThirdPartyNotices(source)) {
       yield LicenseEntryWithLineBreaks(<String>[n.name], n.text);
     }

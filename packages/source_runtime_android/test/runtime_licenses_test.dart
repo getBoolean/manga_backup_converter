@@ -1,8 +1,9 @@
-// The Android licence page registers every library of the committed,
-// generated notices asset with its full licence text.
+// The Android licence page registers every library of the generated notices
+// asset with its full licence text, and skips cleanly when the release-time
+// notices asset is absent in a development build.
 
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
 import 'package:flutter/foundation.dart';
@@ -10,36 +11,40 @@ import 'package:flutter/services.dart';
 import 'package:source_runtime_android/src/runtime_licenses.dart';
 import 'package:test/scaffolding.dart';
 
-class _FileBundle extends CachingAssetBundle {
-  @override
-  Future<ByteData> load(String key) async {
-    final String rel = key.replaceFirst('packages/source_runtime_android/', '');
-    final file = File(
-      Directory('packages/source_runtime_android').existsSync() ? 'packages/source_runtime_android/$rel' : rel,
-    );
-    return ByteData.sublistView(Uint8List.fromList(file.readAsBytesSync()));
-  }
+class _Bundle extends CachingAssetBundle {
+  _Bundle(this.files);
+  final Map<String, String> files;
 
   @override
-  Future<String> loadString(String key, {bool cache = true}) async =>
-      utf8.decode((await load(key)).buffer.asUint8List());
+  Future<ByteData> load(String key) async {
+    final String? text = files[key];
+    if (text == null) throw FlutterError('missing $key');
+    return ByteData.sublistView(Uint8List.fromList(utf8.encode(text)));
+  }
 }
+
+const String _notices =
+    '{"format": 1, "components": ['
+    '{"id": "maven:com.squareup.okhttp3:okhttp-android:5.4.0", "name": "com.squareup.okhttp3:okhttp-android 5.4.0", '
+    '"license": "Apache-2.0", "texts": ["apache"]},'
+    '{"id": "vendored:zstd", "name": "Zstandard", "license": "BSD-3-Clause", "texts": ["zstd"]}'
+    '], "texts": {"apache": "Apache License, Version 2.0", "zstd": "BSD License for Zstandard software"}}';
 
 void main() {
   setUp(LicenseRegistry.reset);
 
   test('registers each generated component with its full licence text', () async {
-    registerSourceRuntimeLicenses(bundle: _FileBundle());
+    registerSourceRuntimeLicenses(bundle: _Bundle(<String, String>{androidThirdPartyNoticesAsset: _notices}));
     final entries = <String, String>{
       for (final LicenseEntry e in await LicenseRegistry.licenses.toList())
         e.packages.single: e.paragraphs.map((LicenseParagraph p) => p.text).join('\n'),
     };
-    // The libraries whose holders the earlier notices only referenced.
-    check(entries['org.brotli:dec 0.1.2']).isNotNull().contains('the Brotli Authors');
-    check(entries['uy.kohesive.injekt:injekt-core 1.16.1']).isNotNull().contains('Jayson Minard');
-    check(entries['com.github.mihonapp:injekt 91edab2317']).isNotNull().contains('Jayson Minard');
-    check(entries.keys.where((String k) => k.startsWith('Zstandard'))).isNotEmpty();
     check(entries['com.squareup.okhttp3:okhttp-android 5.4.0']).isNotNull().contains('Apache License');
-    check(entries.keys.where((String k) => k.startsWith('html5ever '))).isNotEmpty();
+    check(entries['Zstandard']).isNotNull().contains('BSD License');
+  });
+
+  test('skips cleanly when the release notices asset is absent', () async {
+    registerSourceRuntimeLicenses(bundle: _Bundle(const <String, String>{}));
+    check(await LicenseRegistry.licenses.toList()).isEmpty();
   });
 }

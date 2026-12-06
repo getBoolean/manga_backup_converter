@@ -34,7 +34,7 @@ PaperbackIsolateWorkerConfig _loopConfig({required Duration deadline}) => Paperb
 );
 
 void main() {
-  test('WeebCentral: 0.9 and both 0.8 bundles run search, details and chapters in a worker isolate', () async {
+  test('WeebCentral: 0.9 and 0.8 bundles run search, details and chapters in a worker isolate', () async {
     final InAppSiteRun run = await runSiteInIsolate(
       'weebcentral',
       limits: testLimits(operationDeadline: const Duration(minutes: 15)),
@@ -43,7 +43,6 @@ void main() {
     check(run.misses).isEmpty();
     check(run.runs.map((BundleRun r) => r.family).toList()).deepEquals(<PaperbackApiFamily>[
       PaperbackApiFamily.v09,
-      PaperbackApiFamily.v08,
       PaperbackApiFamily.v08,
     ]);
     for (final BundleRun r in run.runs) {

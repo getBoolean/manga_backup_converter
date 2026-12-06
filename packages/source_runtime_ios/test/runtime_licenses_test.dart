@@ -102,13 +102,10 @@ void main() {
     ).deepEquals(<String>['OpenJDK (source runtime)', 'libffi 3.8.1']);
   });
 
-  test('the committed notices asset parses and names libffi and SwiftSoup', () {
-    final String asset = _file('notices/third_party_notices.json').readAsStringSync();
-    final json = jsonDecode(asset) as Map<String, Object?>;
-    final Iterable<String> ids = (json['components']! as List<Object?>).map(
-      (Object? c) => (c! as Map<String, Object?>)['id']! as String,
-    );
-    check(ids).contains('vendored:libffi');
-    check(ids).contains('vendored:swiftsoup');
+  test('without a staged runtime or notices asset only the source notice registers', () async {
+    registerSourceRuntimeLicenses(bundle: _Bundle(const <String, String>{}));
+    check(
+      (await LicenseRegistry.licenses.toList()).map((LicenseEntry e) => e.packages.single),
+    ).deepEquals(<String>['OpenJDK (source runtime)']);
   });
 }

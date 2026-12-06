@@ -393,6 +393,7 @@ void registerU12Cases() {
       final String copied = copyFixtureAssetDirectory(
         'source_captures/paperback',
       );
+      copyFixtureAssetDirectory('source_captures/_shared_bodies');
       // <cache>/fixtures/source_captures/paperback → <cache>
       Directory.current = Directory(copied).parent.parent.parent;
       expect(paperbackFixtures().existsSync(), isTrue);
@@ -465,7 +466,7 @@ void registerU12Cases() {
       timeout: const Timeout(Duration(minutes: 60)),
     );
 
-    test('AE4: WeebCentral 0.9 and both 0.8 bundles search, fetch details and chapters (KTD25 limits)', () async {
+    test('AE4: WeebCentral 0.9 and 0.8 bundles search, fetch details and chapters (KTD25 limits)', () async {
       final InAppSiteRun run = await runSiteInIsolate(
         'weebcentral',
         limits: plan.sizing.limits,
@@ -481,7 +482,6 @@ void registerU12Cases() {
         run.runs.map((BundleRun r) => r.family).toList(),
         <PaperbackApiFamily>[
           PaperbackApiFamily.v09,
-          PaperbackApiFamily.v08,
           PaperbackApiFamily.v08,
         ],
       );

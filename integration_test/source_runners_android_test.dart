@@ -541,6 +541,7 @@ final class _TachiStack {
     List<String> extraArguments = const <String>[],
     bool fixtures = false,
   }) {
+    copyFixtureAssetDirectory('_shared_bodies');
     captures = <TachiCapture>[
       for (final String name in _tachiPackages)
         TachiCapture(Directory(copyFixtureAssetDirectory(name))),

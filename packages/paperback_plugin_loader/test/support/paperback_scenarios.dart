@@ -51,7 +51,6 @@ const Map<String, List<PinnedBundle>> captureSites = <String, List<PinnedBundle>
   'weebcentral': <PinnedBundle>[
     PinnedBundle('inkdex-0.9', 'WeebCentral', fallbackMangaId: '01J76XYF0TGKQ7XJ4XVPV1C0BP'),
     PinnedBundle('gabrielcwt-0.8', 'WeebCentral', fallbackMangaId: '01J76XYF0TGKQ7XJ4XVPV1C0BP'),
-    PinnedBundle('numby-0.8', 'WeebCentral', fallbackMangaId: '01J76XYF0TGKQ7XJ4XVPV1C0BP'),
   ],
   'mangafire': <PinnedBundle>[PinnedBundle('inkdex-0.9', 'MangaFire', fallbackMangaId: '72k68')],
   // The 0.8 substitute for the MangaFire cell: a Cloudflare-fronted site

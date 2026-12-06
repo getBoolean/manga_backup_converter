@@ -9,23 +9,6 @@ import 'package:source_runtime_ios/src/runtime_bindings.g.dart' as native;
 
 typedef _EventFn = Void Function(Int64 jobId, Int32 status, Pointer<Char> payload);
 
-/// How the dispatcher interrupts a Java operation whose deadline passed
-/// (KTD11). Native latches are always signalled.
-enum DeadlineMechanism {
-  /// Only native latches; Java code is not interrupted.
-  none(native.SRT_MECHANISM_NONE),
-
-  /// Marks the thread expired; rewritten back-edge polls throw (mechanism A).
-  injected(native.SRT_MECHANISM_INJECTED),
-
-  /// JVMTI StopThread, re-issued until the call returns (mechanism B, needs
-  /// the Zero back-edge poll patch to reach call-free loops).
-  stopThread(native.SRT_MECHANISM_STOP_THREAD);
-
-  const DeadlineMechanism(this.code);
-  final int code;
-}
-
 enum RuntimeStatus { ok, javaException, deadline, runtimeError }
 
 /// A completed runtime start or Java operation.
@@ -68,9 +51,8 @@ final class IosJvmRuntime {
 
   static IosJvmRuntime? _instance;
   static final Map<int, Completer<RuntimeEvent>> _pending = {};
-  static int _nextJobId = 1;
 
-  /// The start event (job 0): VM creation time, JVMTI availability.
+  /// The start event (job 0): VM creation time.
   final RuntimeEvent startEvent;
   // Kept open for the process lifetime: the VM outlives any one caller.
   // ignore: unused_field
@@ -126,41 +108,11 @@ final class IosJvmRuntime {
     _pending.remove(jobId)?.complete(event);
   }
 
-  /// Runs `static String method(String)` of [className] (binary name with
-  /// `/` or `.` separators) on a new owned thread.
-  Future<RuntimeEvent> call(
-    String className,
-    String method,
-    String argument, {
-    Duration? deadline,
-    DeadlineMechanism mechanism = DeadlineMechanism.none,
-  }) {
-    final int id = _nextJobId++;
-    final completer = Completer<RuntimeEvent>();
-    _pending[id] = completer;
-    final int rc = using(
-      (arena) => native.srt_call(
-        id,
-        className.replaceAll('.', '/').toNativeUtf8(allocator: arena).cast(),
-        method.toNativeUtf8(allocator: arena).cast(),
-        argument.toNativeUtf8(allocator: arena).cast(),
-        deadline?.inMilliseconds ?? 0,
-        mechanism.code,
-      ),
-    );
-    if (rc != native.SRT_OK) {
-      _pending.remove(id);
-      return Future.error(IosJvmRuntimeException('srt_call failed', rc));
-    }
-    return completer.future;
-  }
-
   /// Toggles the Zero back-edge safepoint poll (patch 0004). Returns the
   /// previous setting.
   bool setBackedgePoll({required bool enabled}) => native.srt_set_backedge_poll(enabled ? 1 : 0) == 1;
 
   int get globalRefCount => native.srt_global_ref_count();
-  int get activeJobs => native.srt_active_jobs();
 
   /// Images loaded in the process (dyld). Unchanged across source calls when
   /// no native code was loaded (R18).

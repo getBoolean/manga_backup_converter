@@ -2,7 +2,7 @@
 # Stages the iOS source runtime payload into packages/source_runtime_ios/
 # runtime/ as flat package assets plus layout.txt.
 #
-#   stage_runtime.sh iphonesimulator|iphoneos [--gate] [--test]
+#   stage_runtime.sh iphonesimulator|iphoneos [--test]
 #
 # Default (shipping) payload:
 #   - java.home: the modular image from build_runtime.sh, with the U9
@@ -14,8 +14,6 @@
 #   The replay server JARs (mockwebserver3, okhttp-tls) are left out: the
 #   shipping runtime has no loopback server.
 #
-# --gate adds the U16 gate fixtures (gate/src) for integration_test/
-#   ios_runtime_gate_test.dart.
 # --test adds what integration_test/source_runners_ios_tachi_test.dart (U9)
 #   and source_runners_ios_test.dart (U15) need: the
 #   replay JARs, the committed captures and artifacts under fixtures/
@@ -23,17 +21,15 @@
 #   a throwaway test key (its fingerprint in test-signer.txt).
 # The product never provides extensions or repositories: the default payload
 # holds no extension artifact, capture or repository reference. Never ship a
-# --gate or --test payload; BundledRuntime refuses one in release builds.
+# --test payload; BundledRuntime refuses one in release builds.
 
 set -euo pipefail
 
-sdk="${1:?usage: stage_runtime.sh iphonesimulator|iphoneos [--gate] [--test]}"
+sdk="${1:?usage: stage_runtime.sh iphonesimulator|iphoneos [--test]}"
 shift
-gate=0
 test=0
 for a in "$@"; do
   case "$a" in
-    --gate) gate=1 ;;
     --test) test=1 ;;
     *) echo "unknown option $a" >&2; exit 2 ;;
   esac
@@ -103,22 +99,6 @@ for jar in "$worker_lib"/*.jar; do
   fi
 done
 
-if ((gate)); then
-  log "compiling and rewriting the U16 gate fixtures"
-  mkdir -p "$work/gate/host" "$work/gate/ext"
-  "$host_java/bin/javac" --release 21 -d "$work/gate/host" $(find "$ios_root/gate/src/host" -name '*.java')
-  "$host_java/bin/javac" --release 21 -cp "$work/gate/host" -d "$work/gate/ext" $(find "$ios_root/gate/src/ext" -name '*.java')
-  (cd "$work/gate/host" && zip -qrX "$work/jars/gate-host-plain.jar" .)
-  (cd "$work/gate/ext" && zip -qrX "$work/jars/gate-ext-plain.jar" .)
-  rewrite --out "$work/jars/gate-host-rewritten.jar" "$work/jars/gate-host-plain.jar" | tee -a "$work/rewrite-summary.txt"
-  rewrite --out "$work/jars/gate-ext-rewritten.jar" --exclude gate/ext/Unrewritten \
-    --classpath "$work/jars/gate-host-plain.jar" "$work/jars/gate-ext-plain.jar" | tee -a "$work/rewrite-summary.txt"
-  # The image already carries the rewritten java.util.regex; the gate keeps
-  # its --patch-module run for comparison with U16's receipts.
-  rewrite --out "$work/jars/java-base-regex-rewritten.jar" --target java.base --include java/util/regex/ \
-    --only-rewritten "$build/src/mobile/build/$conf/jdk/modules/java.base" | tee -a "$work/rewrite-summary.txt"
-fi
-
 if ((test)); then
   fx="$runner/build/fx"
   for f in busy webview; do
@@ -170,10 +150,17 @@ stamp="$(cat "$image/lib/modules" "$work/classpath/"*.jar | shasum -a 256 | cut 
       cp "$repo_root/fixtures/source_captures/tachi/$rel" "$dest/$flat"
       printf 'data\t%s\t%s\n' "$flat" "$rel"
     done
+    if [[ -d "$repo_root/fixtures/source_captures/_shared_bodies" ]]; then
+      (cd "$repo_root/fixtures/source_captures/_shared_bodies" && find . -type f | sed 's#^\./##' | sort) | while read -r rel; do
+        flat="data___shared_bodies__${rel//\//__}"
+        cp "$repo_root/fixtures/source_captures/_shared_bodies/$rel" "$dest/$flat"
+        printf 'data\t%s\t%s\n' "$flat" "_shared_bodies/$rel"
+      done
+    fi
   fi
 } >"$dest/layout.txt"
 cp "$work/rewrite-summary.txt" "$dest/rewrite-summary.txt"
-if ((!gate && !test)); then
+if ((!test)); then
   if grep -qE '^(fixture|data)'$'\t' "$dest/layout.txt"; then
     echo "shipping payload contains fixtures or test data" >&2; exit 1
   fi

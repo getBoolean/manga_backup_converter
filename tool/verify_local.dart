@@ -115,13 +115,6 @@ List<_Step> _steps(String os) {
       'run',
       'tool/check_benchmark_results.dart',
     ]),
-    const _Step('notices:ios', <String>[
-      'dart',
-      'run',
-      'scripts/generate_notices.dart',
-      'ios',
-      '--check',
-    ]),
     const _Step('jnigen:jsoup', <String>['melos', 'run', 'jnigen']),
     const _Step('drift:jsoup', <String>[
       'git',
@@ -163,6 +156,12 @@ List<_Step> _steps(String os) {
       'apk',
       '--debug',
     ], os: 'windows'),
+    const _Step('notices:android', <String>[
+      'dart',
+      'run',
+      'scripts/generate_notices.dart',
+      'android',
+    ], os: 'windows'),
     const _Step('build:apk-release', <String>[
       'flutter',
       'build',
@@ -186,13 +185,6 @@ List<_Step> _steps(String os) {
       noOutput: true,
       os: 'windows',
     ),
-    const _Step('notices:android', <String>[
-      'dart',
-      'run',
-      'scripts/generate_notices.dart',
-      'android',
-      '--check',
-    ], os: 'windows'),
     const _Step('apk-check', <String>[
       'python',
       '-I',

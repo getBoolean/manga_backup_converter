@@ -76,6 +76,10 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val fixtures: DirectoryProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sharedBodies: DirectoryProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -85,14 +89,22 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
     @TaskAction
     fun run() {
         fs.sync {
-            from(fixtures)
-            into(outputDir.dir("source_captures/paperback"))
+            from(fixtures) {
+                into("source_captures/paperback")
+            }
+            from(sharedBodies) {
+                into("source_captures/_shared_bodies")
+            }
+            from(sharedBodies) {
+                into("_shared_bodies")
+            }
         }
     }
 }
 
 val paperbackFixtureAssets = tasks.register<PaperbackFixtureAssets>("paperbackFixtureAssets") {
     fixtures.set(layout.projectDirectory.dir("../../../fixtures/source_captures/paperback"))
+    sharedBodies.set(layout.projectDirectory.dir("../../../fixtures/source_captures/_shared_bodies"))
     outputDir.set(layout.buildDirectory.dir("generated/srtPaperbackFixtures"))
 }
 
