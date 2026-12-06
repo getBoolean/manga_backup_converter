@@ -22,7 +22,7 @@ inside a package fails with "Flutter SDK required".
 | Former check | Host | Local commands |
 |---|---|---|
 | Analyze | any | `melos run verify_format`; `dart analyze --fatal-infos` (root; covers every workspace package — `melos run analyze` is the per-package `lib/` variant); `dart run tool/generate_android_aidoku_fixtures.dart --check`; jsoup JNI drift: `melos run jnigen`, then `git status --porcelain -- packages/jsoup_jni/lib/src/bindings` must print nothing |
-| Test (windows-latest) | Windows | `flutter test test --no-pub` and `flutter test packages/<pkg>/test --no-pub` for every package with a `test/` directory (`desktop_webview` with `--concurrency 1`); first `cd tools/tachi-source-runner && ./gradlew --offline test installDist fixtureJar_prefs fixtureJar_cloudflare` so the Tachi loader and e2e tests run instead of skipping |
+| Test (windows-latest) | Windows | `flutter test test --no-pub` and `flutter test packages/<pkg>/test --no-pub` for every package with a `test/` directory (`desktop_webview` with `--concurrency 1`; `wasmer_runner` from inside its package — `cd packages/wasmer_runner && flutter test` — because the root does not depend on it and its native asset is not found from the root); first `cd tools/tachi-source-runner && ./gradlew --offline test installDist fixtureJar_prefs fixtureJar_cloudflare` so the Tachi loader and e2e tests run instead of skipping |
 | Test (ubuntu-latest) | Linux | the same suites; CI also ran the Gradle `test` task here. Coverage (`melos run test`) is optional — Codecov uploads stopped with CI |
 | Test (macos-14) | macOS arm64 | the same suites (CI used `melos run flutter_test && melos run dart_test_no_coverage`) |
 | Test (Web) | any with Chrome | `melos run web_test` |

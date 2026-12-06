@@ -23,7 +23,6 @@ const List<String> _testPackages = <String>[
   'tachi_plugin_loader',
   'quickjs',
   'wasm3',
-  'wasmer_runner',
   'assets',
   'constants',
   'source_runtime_android',
@@ -83,6 +82,13 @@ List<_Step> _steps(String os) {
         'packages/$p/test',
         '--no-pub',
       ]),
+    // The root does not depend on wasmer_runner, so its build hook asset is
+    // only found when the tests run from the package.
+    const _Step('test:wasmer_runner', <String>[
+      'flutter',
+      'test',
+      '--no-pub',
+    ], dir: 'packages/wasmer_runner'),
     const _Step('test:desktop_webview', <String>[
       'flutter',
       'test',
