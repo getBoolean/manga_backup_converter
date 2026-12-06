@@ -77,6 +77,8 @@ const _webkitMembers = <String, Set<String>>{
   'NSURLRequest': {'URL'},
   'NSMutableURLRequest': {'requestWithURL:'},
   'NSURLResponse': <String>{},
+  // WKNavigationDelegate's auth-challenge block type references it.
+  'NSURLCredential': <String>{},
   'NSHTTPURLResponse': {'statusCode'},
 };
 

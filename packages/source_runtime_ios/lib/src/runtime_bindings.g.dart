@@ -10,20 +10,6 @@ library;
 
 import 'dart:ffi' as ffi;
 
-@ffi.Native<ffi.Int Function(ffi.Pointer<ffi.Void>)>()
-external int JNI_GetDefaultJavaVMInitArgs(
-  ffi.Pointer<ffi.Void> args,
-);
-
-@ffi.Native<
-  ffi.Int Function(ffi.Pointer<ffi.Pointer<JavaVM>>, ffi.Pointer<ffi.Pointer<ffi.Void>>, ffi.Pointer<ffi.Void>)
->()
-external int JNI_CreateJavaVM(
-  ffi.Pointer<ffi.Pointer<JavaVM>> pvm,
-  ffi.Pointer<ffi.Pointer<ffi.Void>> penv,
-  ffi.Pointer<ffi.Void> args,
-);
-
 @ffi.Native<ffi.Int Function(ffi.Pointer<ffi.Pointer<JavaVM>>, ffi.Int, ffi.Pointer<ffi.Int>)>()
 external int JNI_GetCreatedJavaVMs(
   ffi.Pointer<ffi.Pointer<JavaVM>> arg0,
@@ -33,9 +19,6 @@ external int JNI_GetCreatedJavaVMs(
 
 @ffi.Native<ffi.Int32 Function()>()
 external int srt_runtime_linked();
-
-@ffi.Native<ffi.Int32 Function()>()
-external int srt_runtime_state();
 
 @ffi.Native<
   ffi.Int32 Function(ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Pointer<ffi.Char>>, ffi.Int32, srt_event_callback)
@@ -161,25 +144,6 @@ final class JavaVM_ extends ffi.Struct {
   external ffi.Pointer<JNIInvokeInterface_> functions;
 }
 
-final class JavaVMOption extends ffi.Struct {
-  external ffi.Pointer<ffi.Char> optionString;
-
-  external ffi.Pointer<ffi.Void> extraInfo;
-}
-
-final class JavaVMInitArgs extends ffi.Struct {
-  @ffi.Int()
-  external int version;
-
-  @ffi.Int()
-  external int nOptions;
-
-  external ffi.Pointer<JavaVMOption> options;
-
-  @ffi.UnsignedChar()
-  external int ignoreUnrecognized;
-}
-
 typedef srt_event_callback =
     ffi.Pointer<
       ffi.NativeFunction<ffi.Void Function(ffi.Int64 job_id, ffi.Int32 status, ffi.Pointer<ffi.Char> payload)>
@@ -198,23 +162,9 @@ const int JNI_EDETACHED = -2;
 
 const int JNI_VERSION_21 = 1376256;
 
-const int SRT_STATUS_OK = 0;
-
-const int SRT_STATUS_JAVA_EXCEPTION = 1;
-
-const int SRT_STATUS_DEADLINE = 2;
-
-const int SRT_STATUS_RUNTIME_ERROR = 3;
-
 const int SRT_OK = 0;
 
 const int SRT_ERR_NOT_LINKED = -1;
-
-const int SRT_ERR_STATE = -2;
-
-const int SRT_ERR_THREAD = -3;
-
-const int SRT_ERR_ARGUMENT = -4;
 
 const int SRT_STREAM_STDOUT = 1;
 

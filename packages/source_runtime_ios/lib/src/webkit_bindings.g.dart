@@ -32,75 +32,6 @@ external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_pfv6jd
 );
 
 @ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_fjrv01(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-);
-
-@ffi.Native<
-  ffi.Pointer<objc.ObjCBlockImpl> Function(
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.DOBJC_Context>,
-  )
->(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_fjrv01(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
-  ffi.Pointer<objc.DOBJC_Context> context,
-);
-
-@ffi.Native<
-  ffi.Void Function(
-    ffi.Pointer<objc.ObjCObjectImpl>,
-    ffi.Pointer<ffi.Void>,
-    ffi.Pointer<objc.ObjCObjectImpl>,
-    ffi.Pointer<objc.ObjCObjectImpl>,
-  )
->()
-external void _NativeLibrary_protocolTrampoline_fjrv01(
-  ffi.Pointer<objc.ObjCObjectImpl> target,
-  ffi.Pointer<ffi.Void> arg0,
-  ffi.Pointer<objc.ObjCObjectImpl> arg1,
-  ffi.Pointer<objc.ObjCObjectImpl> arg2,
-);
-
-@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_xtuoz7(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-);
-
-@ffi.Native<
-  ffi.Pointer<objc.ObjCBlockImpl> Function(
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.DOBJC_Context>,
-  )
->(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_xtuoz7(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
-  ffi.Pointer<objc.DOBJC_Context> context,
-);
-
-@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_1pl9qdv(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-);
-
-@ffi.Native<
-  ffi.Pointer<objc.ObjCBlockImpl> Function(
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.ObjCBlockImpl>,
-    ffi.Pointer<objc.DOBJC_Context>,
-  )
->(isLeaf: true)
-external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_1pl9qdv(
-  ffi.Pointer<objc.ObjCBlockImpl> block,
-  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
-  ffi.Pointer<objc.DOBJC_Context> context,
-);
-
-@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
 external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_108000h(
   ffi.Pointer<objc.ObjCBlockImpl> block,
 );
@@ -225,6 +156,39 @@ external void _NativeLibrary_protocolTrampoline_1tz5yf(
 );
 
 @ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_fjrv01(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+);
+
+@ffi.Native<
+  ffi.Pointer<objc.ObjCBlockImpl> Function(
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.DOBJC_Context>,
+  )
+>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_fjrv01(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
+  ffi.Pointer<objc.DOBJC_Context> context,
+);
+
+@ffi.Native<
+  ffi.Void Function(
+    ffi.Pointer<objc.ObjCObjectImpl>,
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<objc.ObjCObjectImpl>,
+    ffi.Pointer<objc.ObjCObjectImpl>,
+  )
+>()
+external void _NativeLibrary_protocolTrampoline_fjrv01(
+  ffi.Pointer<objc.ObjCObjectImpl> target,
+  ffi.Pointer<ffi.Void> arg0,
+  ffi.Pointer<objc.ObjCObjectImpl> arg1,
+  ffi.Pointer<objc.ObjCObjectImpl> arg2,
+);
+
+@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
 external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_18v1jvf(
   ffi.Pointer<objc.ObjCBlockImpl> block,
 );
@@ -249,6 +213,42 @@ external void _NativeLibrary_protocolTrampoline_18v1jvf(
   ffi.Pointer<objc.ObjCObjectImpl> target,
   ffi.Pointer<ffi.Void> arg0,
   ffi.Pointer<objc.ObjCObjectImpl> arg1,
+);
+
+@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_xtuoz7(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+);
+
+@ffi.Native<
+  ffi.Pointer<objc.ObjCBlockImpl> Function(
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.DOBJC_Context>,
+  )
+>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_xtuoz7(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
+  ffi.Pointer<objc.DOBJC_Context> context,
+);
+
+@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Pointer<objc.ObjCBlockImpl>)>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapListenerBlock_1pl9qdv(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+);
+
+@ffi.Native<
+  ffi.Pointer<objc.ObjCBlockImpl> Function(
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.ObjCBlockImpl>,
+    ffi.Pointer<objc.DOBJC_Context>,
+  )
+>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _NativeLibrary_wrapBlockingBlock_1pl9qdv(
+  ffi.Pointer<objc.ObjCBlockImpl> block,
+  ffi.Pointer<objc.ObjCBlockImpl> listnerBlock,
+  ffi.Pointer<objc.DOBJC_Context> context,
 );
 
 late final _class_NSHTTPCookie = objc.getClass("NSHTTPCookie");
@@ -384,34 +384,6 @@ extension NSHTTPCookie$Methods on NSHTTPCookie {
   }
 }
 
-late final _class_NSURLAuthenticationChallenge = objc.getClass("NSURLAuthenticationChallenge");
-
-/// NSURLAuthenticationChallenge
-extension type NSURLAuthenticationChallenge._(objc.ObjCObject object$)
-    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding {
-  /// Constructs a [NSURLAuthenticationChallenge] that points to the same underlying object as [other].
-  NSURLAuthenticationChallenge.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('NSURLAuthenticationChallenge', iOS: (false, (2, 0, 0)), macOS: (false, (10, 2, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [NSURLAuthenticationChallenge] that wraps the given raw object pointer.
-  NSURLAuthenticationChallenge.fromPointer(
-    ffi.Pointer<objc.ObjCObjectImpl> other, {
-    bool retain = false,
-    bool release = false,
-  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('NSURLAuthenticationChallenge', iOS: (false, (2, 0, 0)), macOS: (false, (10, 2, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [NSURLAuthenticationChallenge].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_NSURLAuthenticationChallenge);
-}
-
-extension NSURLAuthenticationChallenge$Methods on NSURLAuthenticationChallenge {}
-
 late final _class_NSURLCredential = objc.getClass("NSURLCredential");
 
 /// NSURLCredential
@@ -439,37 +411,6 @@ extension NSURLCredential$Methods on NSURLCredential {}
 
 late final _class_NSURLRequest = objc.getClass("NSURLRequest");
 late final _sel_URL = objc.registerName("URL");
-late final _sel_HTTPMethod = objc.registerName("HTTPMethod");
-late final _sel_allHTTPHeaderFields = objc.registerName("allHTTPHeaderFields");
-late final _sel_HTTPBody = objc.registerName("HTTPBody");
-
-/// NSHTTPURLRequest
-extension NSHTTPURLRequest on NSURLRequest {
-  /// HTTPBody
-  objc.NSData? get HTTPBody {
-    objc.checkOsVersionInternal('NSURLRequest.HTTPBody', iOS: (false, (2, 0, 0)), macOS: (false, (10, 2, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_HTTPBody);
-    return $ret.address == 0 ? null : objc.NSData.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// HTTPMethod
-  objc.NSString? get HTTPMethod {
-    objc.checkOsVersionInternal('NSURLRequest.HTTPMethod', iOS: (false, (2, 0, 0)), macOS: (false, (10, 2, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_HTTPMethod);
-    return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// allHTTPHeaderFields
-  objc.NSDictionary? get allHTTPHeaderFields {
-    objc.checkOsVersionInternal(
-      'NSURLRequest.allHTTPHeaderFields',
-      iOS: (false, (2, 0, 0)),
-      macOS: (false, (10, 2, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_allHTTPHeaderFields);
-    return $ret.address == 0 ? null : objc.NSDictionary.fromPointer($ret, retain: true, release: true);
-  }
-}
 
 /// NSURLRequest
 extension type NSURLRequest._(objc.ObjCObject object$)
@@ -600,14 +541,7 @@ extension type NSURLResponse._(objc.ObjCObject object$)
       _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_NSURLResponse);
 }
 
-extension NSURLResponse$Methods on NSURLResponse {
-  /// URL
-  objc.NSURL? get URL {
-    objc.checkOsVersionInternal('NSURLResponse.URL', iOS: (false, (2, 0, 0)), macOS: (false, (10, 2, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_URL);
-    return $ret.address == 0 ? null : objc.NSURL.fromPointer($ret, retain: true, release: true);
-  }
-}
+extension NSURLResponse$Methods on NSURLResponse {}
 
 late final _class_NSHTTPURLResponse = objc.getClass("NSHTTPURLResponse");
 late final _sel_statusCode = objc.registerName("statusCode");
@@ -662,7 +596,6 @@ enum NSURLSessionAuthChallengeDisposition {
 }
 
 late final _class_WKContentRuleList = objc.getClass("WKContentRuleList");
-late final _sel_identifier = objc.registerName("identifier");
 
 /// WKContentRuleList
 extension type WKContentRuleList._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
@@ -684,14 +617,7 @@ extension type WKContentRuleList._(objc.ObjCObject object$) implements objc.ObjC
       _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKContentRuleList);
 }
 
-extension WKContentRuleList$Methods on WKContentRuleList {
-  /// identifier
-  objc.NSString get identifier {
-    objc.checkOsVersionInternal('WKContentRuleList.identifier', iOS: (false, (11, 0, 0)), macOS: (false, (10, 13, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_identifier);
-    return objc.NSString.fromPointer($ret, retain: true, release: true);
-  }
-}
+extension WKContentRuleList$Methods on WKContentRuleList {}
 
 late final _class_WKContentRuleListStore = objc.getClass("WKContentRuleListStore");
 late final _sel_defaultStore = objc.registerName("defaultStore");
@@ -1304,118 +1230,7 @@ extension type UIView._(objc.ObjCObject object$)
 extension UIView$Methods on UIView {}
 
 late final _class_WKWebView = objc.getClass("WKWebView");
-late final _class_WKWebViewConfiguration = objc.getClass("WKWebViewConfiguration");
-late final _class_WKUserContentController = objc.getClass("WKUserContentController");
-late final _class_WKUserScript = objc.getClass("WKUserScript");
-
-enum WKUserScriptInjectionTime {
-  WKUserScriptInjectionTimeAtDocumentStart(0),
-  WKUserScriptInjectionTimeAtDocumentEnd(1);
-
-  final int value;
-  const WKUserScriptInjectionTime(this.value);
-
-  static WKUserScriptInjectionTime fromValue(int value) => switch (value) {
-    0 => WKUserScriptInjectionTimeAtDocumentStart,
-    1 => WKUserScriptInjectionTimeAtDocumentEnd,
-    _ => throw ArgumentError('Unknown value for WKUserScriptInjectionTime: $value'),
-  };
-}
-
-late final _sel_initWithSource_injectionTime_forMainFrameOnly_ = objc.registerName(
-  "initWithSource:injectionTime:forMainFrameOnly:",
-);
-final _objc_msgSend_lvb01z = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Pointer<objc.ObjCObjectImpl> Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Long,
-          ffi.Bool,
-        )
-      >
-    >()
-    .asFunction<
-      ffi.Pointer<objc.ObjCObjectImpl> Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        int,
-        bool,
-      )
-    >();
-late final _sel_alloc = objc.registerName("alloc");
-
-/// WKUserScript
-extension type WKUserScript._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject, objc.NSCopying {
-  /// Constructs a [WKUserScript] that points to the same underlying object as [other].
-  WKUserScript.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKUserScript', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKUserScript] that wraps the given raw object pointer.
-  WKUserScript.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
-    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKUserScript', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKUserScript].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKUserScript);
-
-  /// alloc
-  static WKUserScript alloc() {
-    final $ret = _objc_msgSend_151sglz(_class_WKUserScript, _sel_alloc);
-    return WKUserScript.fromPointer($ret, retain: false, release: true);
-  }
-}
-
-extension WKUserScript$Methods on WKUserScript {
-  /// initWithSource:injectionTime:forMainFrameOnly:
-  WKUserScript initWithSource(
-    objc.NSString source, {
-    required WKUserScriptInjectionTime injectionTime,
-    required bool forMainFrameOnly,
-  }) {
-    objc.checkOsVersionInternal(
-      'WKUserScript.initWithSource:injectionTime:forMainFrameOnly:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    final $ret = _objc_msgSend_lvb01z(
-      object$.ref.retainAndReturnPointer(),
-      _sel_initWithSource_injectionTime_forMainFrameOnly_,
-      source.ref.pointer,
-      injectionTime.value,
-      forMainFrameOnly,
-    );
-    return WKUserScript.fromPointer($ret, retain: false, release: true);
-  }
-}
-
-late final _sel_addUserScript_ = objc.registerName("addUserScript:");
-final _objc_msgSend_xtuoz7 = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, ffi.Pointer<objc.ObjCObjectImpl>)
-    >();
-late final _sel_removeAllUserScripts = objc.registerName("removeAllUserScripts");
-final _objc_msgSend_1pl9qdv = objc.msgSendPointer
-    .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>>()
-    .asFunction<void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
-late final _protocol_WKScriptMessageHandler = objc.getProtocol("WKScriptMessageHandler");
+late final _protocol_WKNavigationDelegate = objc.getProtocol("WKNavigationDelegate");
 late final _sel_conformsToProtocol_ = objc.registerName("conformsToProtocol:");
 final _objc_msgSend_e3qsqz = objc.msgSendPointer
     .cast<
@@ -1434,11 +1249,9 @@ final _objc_msgSend_e3qsqz = objc.msgSendPointer
         ffi.Pointer<objc.ObjCProtocolImpl>,
       )
     >();
-late final _class_WKScriptMessage = objc.getClass("WKScriptMessage");
-late final _sel_body = objc.registerName("body");
+late final _class_WKNavigationAction = objc.getClass("WKNavigationAction");
 late final _class_WKFrameInfo = objc.getClass("WKFrameInfo");
 late final _sel_isMainFrame = objc.registerName("isMainFrame");
-late final _sel_request = objc.registerName("request");
 late final _sel_securityOrigin = objc.registerName("securityOrigin");
 
 /// WKFrameInfo
@@ -1468,13 +1281,6 @@ extension WKFrameInfo$Methods on WKFrameInfo {
     return _objc_msgSend_91o635(object$.ref.pointer, _sel_isMainFrame);
   }
 
-  /// request
-  NSURLRequest get request {
-    objc.checkOsVersionInternal('WKFrameInfo.request', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_request);
-    return NSURLRequest.fromPointer($ret, retain: true, release: true);
-  }
-
   /// securityOrigin
   WKSecurityOrigin get securityOrigin {
     objc.checkOsVersionInternal('WKFrameInfo.securityOrigin', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
@@ -1483,1284 +1289,8 @@ extension WKFrameInfo$Methods on WKFrameInfo {
   }
 }
 
-late final _sel_frameInfo = objc.registerName("frameInfo");
-
-/// WKScriptMessage
-extension type WKScriptMessage._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
-  /// Constructs a [WKScriptMessage] that points to the same underlying object as [other].
-  WKScriptMessage.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKScriptMessage', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKScriptMessage] that wraps the given raw object pointer.
-  WKScriptMessage.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
-    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKScriptMessage', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKScriptMessage].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKScriptMessage);
-}
-
-extension WKScriptMessage$Methods on WKScriptMessage {
-  /// body
-  objc.ObjCObject get body {
-    objc.checkOsVersionInternal('WKScriptMessage.body', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_body);
-    return objc.ObjCObject($ret, retain: true, release: true);
-  }
-
-  /// frameInfo
-  WKFrameInfo get frameInfo {
-    objc.checkOsVersionInternal('WKScriptMessage.frameInfo', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_frameInfo);
-    return WKFrameInfo.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// name
-  objc.NSString get name {
-    objc.checkOsVersionInternal('WKScriptMessage.name', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_name);
-    return objc.NSString.fromPointer($ret, retain: true, release: true);
-  }
-}
-
-late final _sel_userContentController_didReceiveScriptMessage_ = objc.registerName(
-  "userContentController:didReceiveScriptMessage:",
-);
-
-/// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>`.
-abstract final class ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage {
-  /// Returns a block that wraps the given raw block pointer.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> fromPointer(
-    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
-    bool retain = false,
-    bool release = false,
-  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
-    pointer,
-    retain: retain,
-    release: release,
-  );
-
-  /// Creates a block from a C function pointer.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>
-  fromFunctionPointer(
-    ffi.Pointer<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<ffi.Void> arg0,
-          ffi.Pointer<objc.ObjCObjectImpl> arg1,
-          ffi.Pointer<objc.ObjCObjectImpl> arg2,
-        )
-      >
-    >
-    ptr,
-  ) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
-    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a block from a Dart function.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>
-  fromFunction(
-    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
-    bool keepIsolateAlive = true,
-  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
-    objc.newClosureBlock(
-      _closureCallable,
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKUserContentController.fromPointer(arg1, retain: true, release: true),
-        WKScriptMessage.fromPointer(arg2, retain: true, release: true),
-      ),
-      keepIsolateAlive,
-    ),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a listener block from a Dart function.
-  ///
-  /// This is based on FFI's NativeCallable.listener, and has the same
-  /// capabilities and limitations. This block can be invoked from any thread,
-  /// but only supports void functions, and is not run synchronously. See
-  /// NativeCallable.listener for more details.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> listener(
-    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _listenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKUserContentController.fromPointer(arg1, retain: false, release: true),
-        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapListenerBlock_fjrv01(raw);
-    objc.objectRelease(raw.cast());
-    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
-      wrapper,
-      retain: false,
-      release: true,
-    );
-  }
-
-  /// Creates a blocking block from a Dart function.
-  ///
-  /// This callback can be invoked from any native thread, and will block the
-  /// caller until the callback is handled by the Dart isolate that created
-  /// the block. Async functions are not supported.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
-  /// has shut down, and the block is invoked by native code, it may block
-  /// indefinitely, or have other undefined behavior.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> blocking(
-    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _blockingCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKUserContentController.fromPointer(arg1, retain: false, release: true),
-        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final rawListener = objc.newClosureBlock(
-      _blockingListenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKUserContentController.fromPointer(arg1, retain: false, release: true),
-        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapBlockingBlock_fjrv01(raw, rawListener, objc.objCContext);
-    objc.objectRelease(raw.cast());
-    objc.objectRelease(rawListener.cast());
-    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
-      wrapper,
-      retain: false,
-      release: true,
-    );
-  }
-
-  static void _listenerTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) {
-    (objc.getBlockClosure(block)
-        as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-      arg0,
-      arg1,
-      arg2,
-    );
-    objc.objectRelease(block.cast());
-  }
-
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _listenerCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.listener(_listenerTrampoline)
-        ..keepIsolateAlive = false;
-  static void _blockingTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> waiter,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) {
-    try {
-      (objc.getBlockClosure(block)
-          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-        arg0,
-        arg1,
-        arg2,
-      );
-    } catch (e) {
-    } finally {
-      objc.signalWaiter(waiter);
-      objc.objectRelease(block.cast());
-    }
-  }
-
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _blockingCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.isolateLocal(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _blockingListenerCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.listener(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static void _fnPtrTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) => block.ref.target
-      .cast<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<ffi.Void> arg0,
-            ffi.Pointer<objc.ObjCObjectImpl> arg1,
-            ffi.Pointer<objc.ObjCObjectImpl> arg2,
-          )
-        >
-      >()
-      .asFunction<
-        void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>)
-      >()(arg0, arg1, arg2);
-  static ffi.Pointer<ffi.Void> _fnPtrCallable =
-      ffi.Pointer.fromFunction<
-            ffi.Void Function(
-              ffi.Pointer<objc.ObjCBlockImpl>,
-              ffi.Pointer<ffi.Void>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-            )
-          >(_fnPtrTrampoline)
-          .cast();
-  static void _closureTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) =>
-      (objc.getBlockClosure(block)
-          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-        arg0,
-        arg1,
-        arg2,
-      );
-  static ffi.Pointer<ffi.Void> _closureCallable =
-      ffi.Pointer.fromFunction<
-            ffi.Void Function(
-              ffi.Pointer<objc.ObjCBlockImpl>,
-              ffi.Pointer<ffi.Void>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-            )
-          >(_closureTrampoline)
-          .cast();
-}
-
-/// Call operator for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>`.
-extension ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage$CallExtension
-    on objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> {
-  void call(ffi.Pointer<ffi.Void> arg0, WKUserContentController arg1, WKScriptMessage arg2) => ref.pointer.ref.invoke
-      .cast<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl> block,
-            ffi.Pointer<ffi.Void> arg0,
-            ffi.Pointer<objc.ObjCObjectImpl> arg1,
-            ffi.Pointer<objc.ObjCObjectImpl> arg2,
-          )
-        >
-      >()
-      .asFunction<
-        void Function(
-          ffi.Pointer<objc.ObjCBlockImpl>,
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-        )
-      >()(ref.pointer, arg0, arg1.ref.pointer, arg2.ref.pointer);
-}
-
-/// WKScriptMessageHandler
-extension type WKScriptMessageHandler._(objc.ObjCProtocol object$) implements objc.ObjCProtocol, objc.NSObjectProtocol {
-  /// Constructs a [WKScriptMessageHandler] that points to the same underlying object as [other].
-  WKScriptMessageHandler.as(objc.ObjCObject other) : object$ = other;
-
-  /// Constructs a [WKScriptMessageHandler] that wraps the given raw object pointer.
-  WKScriptMessageHandler.fromPointer(
-    ffi.Pointer<objc.ObjCObjectImpl> other, {
-    bool retain = false,
-    bool release = false,
-  }) : object$ = objc.ObjCProtocol(other, retain: retain, release: release);
-
-  /// Returns whether [obj] is an instance of [WKScriptMessageHandler].
-  static bool conformsTo(objc.ObjCObject obj) {
-    return _objc_msgSend_e3qsqz(obj.ref.pointer, _sel_conformsToProtocol_, _protocol_WKScriptMessageHandler);
-  }
-}
-
-extension WKScriptMessageHandler$Methods on WKScriptMessageHandler {
-  /// userContentController:didReceiveScriptMessage:
-  void userContentController(
-    WKUserContentController userContentController, {
-    required WKScriptMessage didReceiveScriptMessage,
-  }) {
-    _objc_msgSend_pfv6jd(
-      object$.ref.pointer,
-      _sel_userContentController_didReceiveScriptMessage_,
-      userContentController.ref.pointer,
-      didReceiveScriptMessage.ref.pointer,
-    );
-  }
-}
-
-interface class WKScriptMessageHandler$Builder {
-  /// Returns the [objc.Protocol] object for this protocol.
-  static objc.Protocol get $protocol => objc.Protocol.fromPointer(_protocol_WKScriptMessageHandler.cast());
-
-  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
-  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly.
-  ///
-  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
-  /// alive until it is garbage collected by both Dart and ObjC.
-  static WKScriptMessageHandler implement({
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implement(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
-  }
-
-  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
-  /// [objc.ObjCProtocolBuilder].
-  ///
-  /// Note: You cannot call this method after you have called `builder.build`.
-  static void addToBuilder(
-    objc.ObjCProtocolBuilder builder, {
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implement(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-  }
-
-  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
-  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly. All
-  /// methods that can be implemented as listeners will be.
-  ///
-  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
-  /// alive until it is garbage collected by both Dart and ObjC.
-  static WKScriptMessageHandler implementAsListener({
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsListener(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
-  }
-
-  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
-  /// [objc.ObjCProtocolBuilder]. All methods that can be implemented as listeners will
-  /// be.
-  ///
-  /// Note: You cannot call this method after you have called `builder.build`.
-  static void addToBuilderAsListener(
-    objc.ObjCProtocolBuilder builder, {
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsListener(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-  }
-
-  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
-  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly. All
-  /// methods that can be implemented as blocking listeners will be.
-  ///
-  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
-  /// alive until it is garbage collected by both Dart and ObjC.
-  static WKScriptMessageHandler implementAsBlocking({
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsBlocking(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
-  }
-
-  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
-  /// [objc.ObjCProtocolBuilder]. All methods that can be implemented as blocking
-  /// listeners will be.
-  ///
-  /// Note: You cannot call this method after you have called `builder.build`.
-  static void addToBuilderAsBlocking(
-    objc.ObjCProtocolBuilder builder, {
-    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
-    bool $keepIsolateAlive = true,
-  }) {
-    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsBlocking(
-      builder,
-      userContentController_didReceiveScriptMessage_,
-    );
-    builder.addProtocol($protocol);
-  }
-
-  /// userContentController:didReceiveScriptMessage:
-  static final userContentController_didReceiveScriptMessage_ =
-      objc.ObjCProtocolListenableMethod<void Function(WKUserContentController, WKScriptMessage)>(
-        _protocol_WKScriptMessageHandler,
-        _sel_userContentController_didReceiveScriptMessage_,
-        ffi.Native.addressOf<
-              ffi.NativeFunction<
-                ffi.Void Function(
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<ffi.Void>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                )
-              >
-            >(_NativeLibrary_protocolTrampoline_fjrv01)
-            .cast(),
-        objc.getProtocolMethodSignature(
-          _protocol_WKScriptMessageHandler,
-          _sel_userContentController_didReceiveScriptMessage_,
-          isRequired: true,
-          isInstanceMethod: true,
-        ),
-        (void Function(WKUserContentController, WKScriptMessage) func) =>
-            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.fromFunction(
-              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
-            ),
-        (void Function(WKUserContentController, WKScriptMessage) func) =>
-            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.listener(
-              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
-            ),
-        (void Function(WKUserContentController, WKScriptMessage) func) =>
-            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.blocking(
-              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
-            ),
-      );
-}
-
-late final _sel_addScriptMessageHandler_name_ = objc.registerName("addScriptMessageHandler:name:");
-late final _sel_removeScriptMessageHandlerForName_ = objc.registerName("removeScriptMessageHandlerForName:");
-late final _sel_addContentRuleList_ = objc.registerName("addContentRuleList:");
-late final _sel_removeAllContentRuleLists = objc.registerName("removeAllContentRuleLists");
-late final _sel_init = objc.registerName("init");
-late final _sel_new = objc.registerName("new");
-
-/// WKUserContentController
-extension type WKUserContentController._(objc.ObjCObject object$)
-    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding {
-  /// Constructs a [WKUserContentController] that points to the same underlying object as [other].
-  WKUserContentController.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKUserContentController', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKUserContentController] that wraps the given raw object pointer.
-  WKUserContentController.fromPointer(
-    ffi.Pointer<objc.ObjCObjectImpl> other, {
-    bool retain = false,
-    bool release = false,
-  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKUserContentController', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKUserContentController].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKUserContentController);
-
-  /// alloc
-  static WKUserContentController alloc() {
-    final $ret = _objc_msgSend_151sglz(_class_WKUserContentController, _sel_alloc);
-    return WKUserContentController.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// new
-  static WKUserContentController new$() {
-    final $ret = _objc_msgSend_151sglz(_class_WKUserContentController, _sel_new);
-    return WKUserContentController.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// Returns a new instance of WKUserContentController constructed with the default `new` method.
-  WKUserContentController() : this.as(new$().object$);
-}
-
-extension WKUserContentController$Methods on WKUserContentController {
-  /// addContentRuleList:
-  void addContentRuleList(WKContentRuleList contentRuleList) {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.addContentRuleList:',
-      iOS: (false, (11, 0, 0)),
-      macOS: (false, (10, 13, 0)),
-    );
-    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_addContentRuleList_, contentRuleList.ref.pointer);
-  }
-
-  /// addScriptMessageHandler:name:
-  void addScriptMessageHandler(WKScriptMessageHandler scriptMessageHandler, {required objc.NSString name}) {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.addScriptMessageHandler:name:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    _objc_msgSend_pfv6jd(
-      object$.ref.pointer,
-      _sel_addScriptMessageHandler_name_,
-      scriptMessageHandler.ref.pointer,
-      name.ref.pointer,
-    );
-  }
-
-  /// addUserScript:
-  void addUserScript(WKUserScript userScript) {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.addUserScript:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_addUserScript_, userScript.ref.pointer);
-  }
-
-  /// init
-  WKUserContentController init() {
-    objc.checkOsVersionInternal('WKUserContentController.init', iOS: (false, (2, 0, 0)), macOS: (false, (10, 0, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.retainAndReturnPointer(), _sel_init);
-    return WKUserContentController.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// removeAllContentRuleLists
-  void removeAllContentRuleLists() {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.removeAllContentRuleLists',
-      iOS: (false, (11, 0, 0)),
-      macOS: (false, (10, 13, 0)),
-    );
-    _objc_msgSend_1pl9qdv(object$.ref.pointer, _sel_removeAllContentRuleLists);
-  }
-
-  /// removeAllUserScripts
-  void removeAllUserScripts() {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.removeAllUserScripts',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    _objc_msgSend_1pl9qdv(object$.ref.pointer, _sel_removeAllUserScripts);
-  }
-
-  /// removeScriptMessageHandlerForName:
-  void removeScriptMessageHandlerForName(objc.NSString name) {
-    objc.checkOsVersionInternal(
-      'WKUserContentController.removeScriptMessageHandlerForName:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_removeScriptMessageHandlerForName_, name.ref.pointer);
-  }
-}
-
-late final _sel_userContentController = objc.registerName("userContentController");
-late final _sel_setUserContentController_ = objc.registerName("setUserContentController:");
-late final _class_WKWebsiteDataStore = objc.getClass("WKWebsiteDataStore");
-late final _sel_nonPersistentDataStore = objc.registerName("nonPersistentDataStore");
-late final _sel_isPersistent = objc.registerName("isPersistent");
-late final _sel_allWebsiteDataTypes = objc.registerName("allWebsiteDataTypes");
-
-/// Construction methods for `objc.ObjCBlock<ffi.Void Function(objc.NSArray)>`.
-abstract final class ObjCBlock_ffiVoid_NSArray {
-  /// Returns a block that wraps the given raw block pointer.
-  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromPointer(
-    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
-    bool retain = false,
-    bool release = false,
-  }) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(pointer, retain: retain, release: release);
-
-  /// Creates a block from a C function pointer.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromFunctionPointer(
-    ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> arg0)>> ptr,
-  ) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(
-    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a block from a Dart function.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromFunction(
-    void Function(objc.NSArray) fn, {
-    bool keepIsolateAlive = true,
-  }) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(
-    objc.newClosureBlock(
-      _closureCallable,
-      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: true, release: true)),
-      keepIsolateAlive,
-    ),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a listener block from a Dart function.
-  ///
-  /// This is based on FFI's NativeCallable.listener, and has the same
-  /// capabilities and limitations. This block can be invoked from any thread,
-  /// but only supports void functions, and is not run synchronously. See
-  /// NativeCallable.listener for more details.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> listener(
-    void Function(objc.NSArray) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _listenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapListenerBlock_xtuoz7(raw);
-    objc.objectRelease(raw.cast());
-    return objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(wrapper, retain: false, release: true);
-  }
-
-  /// Creates a blocking block from a Dart function.
-  ///
-  /// This callback can be invoked from any native thread, and will block the
-  /// caller until the callback is handled by the Dart isolate that created
-  /// the block. Async functions are not supported.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
-  /// has shut down, and the block is invoked by native code, it may block
-  /// indefinitely, or have other undefined behavior.
-  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> blocking(
-    void Function(objc.NSArray) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _blockingCallable.nativeFunction.cast(),
-      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
-      keepIsolateAlive,
-    );
-    final rawListener = objc.newClosureBlock(
-      _blockingListenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapBlockingBlock_xtuoz7(raw, rawListener, objc.objCContext);
-    objc.objectRelease(raw.cast());
-    objc.objectRelease(rawListener.cast());
-    return objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(wrapper, retain: false, release: true);
-  }
-
-  static void _listenerTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) {
-    (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
-    objc.objectRelease(block.cast());
-  }
-
-  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>
-  _listenerCallable =
-      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>.listener(
-        _listenerTrampoline,
-      )..keepIsolateAlive = false;
-  static void _blockingTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> waiter,
-    ffi.Pointer<objc.ObjCObjectImpl> arg0,
-  ) {
-    try {
-      (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
-    } catch (e) {
-    } finally {
-      objc.signalWaiter(waiter);
-      objc.objectRelease(block.cast());
-    }
-  }
-
-  static ffi.NativeCallable<
-    ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
-  >
-  _blockingCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
-        >.isolateLocal(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static ffi.NativeCallable<
-    ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
-  >
-  _blockingListenerCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
-        >.listener(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static void _fnPtrTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) => block
-      .ref
-      .target
-      .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> arg0)>>()
-      .asFunction<void Function(ffi.Pointer<objc.ObjCObjectImpl>)>()(arg0);
-  static ffi.Pointer<ffi.Void> _fnPtrCallable =
-      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>(
-        _fnPtrTrampoline,
-      ).cast();
-  static void _closureTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) =>
-      (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
-  static ffi.Pointer<ffi.Void> _closureCallable =
-      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>(
-        _closureTrampoline,
-      ).cast();
-}
-
-/// Call operator for `objc.ObjCBlock<ffi.Void Function(objc.NSArray)>`.
-extension ObjCBlock_ffiVoid_NSArray$CallExtension on objc.ObjCBlock<ffi.Void Function(objc.NSArray)> {
-  void call(objc.NSArray arg0) =>
-      ref.pointer.ref.invoke
-          .cast<
-            ffi.NativeFunction<
-              ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0)
-            >
-          >()
-          .asFunction<void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>()(
-        ref.pointer,
-        arg0.ref.pointer,
-      );
-}
-
-late final _sel_fetchDataRecordsOfTypes_completionHandler_ = objc.registerName(
-  "fetchDataRecordsOfTypes:completionHandler:",
-);
-final _objc_msgSend_o762yo = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCBlockImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      void Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCBlockImpl>,
-      )
-    >();
-
-/// Construction methods for `objc.ObjCBlock<ffi.Void Function()>`.
-abstract final class ObjCBlock_ffiVoid {
-  /// Returns a block that wraps the given raw block pointer.
-  static objc.ObjCBlock<ffi.Void Function()> fromPointer(
-    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
-    bool retain = false,
-    bool release = false,
-  }) => objc.ObjCBlock<ffi.Void Function()>(pointer, retain: retain, release: release);
-
-  /// Creates a block from a C function pointer.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  static objc.ObjCBlock<ffi.Void Function()> fromFunctionPointer(
-    ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>> ptr,
-  ) => objc.ObjCBlock<ffi.Void Function()>(
-    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a block from a Dart function.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function()> fromFunction(void Function() fn, {bool keepIsolateAlive = true}) =>
-      objc.ObjCBlock<ffi.Void Function()>(
-        objc.newClosureBlock(_closureCallable, () => fn(), keepIsolateAlive),
-        retain: false,
-        release: true,
-      );
-
-  /// Creates a listener block from a Dart function.
-  ///
-  /// This is based on FFI's NativeCallable.listener, and has the same
-  /// capabilities and limitations. This block can be invoked from any thread,
-  /// but only supports void functions, and is not run synchronously. See
-  /// NativeCallable.listener for more details.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function()> listener(void Function() fn, {bool keepIsolateAlive = true}) {
-    final raw = objc.newClosureBlock(_listenerCallable.nativeFunction.cast(), () => fn(), keepIsolateAlive);
-    final wrapper = _NativeLibrary_wrapListenerBlock_1pl9qdv(raw);
-    objc.objectRelease(raw.cast());
-    return objc.ObjCBlock<ffi.Void Function()>(wrapper, retain: false, release: true);
-  }
-
-  /// Creates a blocking block from a Dart function.
-  ///
-  /// This callback can be invoked from any native thread, and will block the
-  /// caller until the callback is handled by the Dart isolate that created
-  /// the block. Async functions are not supported.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
-  /// has shut down, and the block is invoked by native code, it may block
-  /// indefinitely, or have other undefined behavior.
-  static objc.ObjCBlock<ffi.Void Function()> blocking(void Function() fn, {bool keepIsolateAlive = true}) {
-    final raw = objc.newClosureBlock(_blockingCallable.nativeFunction.cast(), () => fn(), keepIsolateAlive);
-    final rawListener = objc.newClosureBlock(
-      _blockingListenerCallable.nativeFunction.cast(),
-      () => fn(),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapBlockingBlock_1pl9qdv(raw, rawListener, objc.objCContext);
-    objc.objectRelease(raw.cast());
-    objc.objectRelease(rawListener.cast());
-    return objc.ObjCBlock<ffi.Void Function()>(wrapper, retain: false, release: true);
-  }
-
-  static void _listenerTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-  ) {
-    (objc.getBlockClosure(block) as void Function())();
-    objc.objectRelease(block.cast());
-  }
-
-  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)> _listenerCallable =
-      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>.listener(_listenerTrampoline)
-        ..keepIsolateAlive = false;
-  static void _blockingTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<ffi.Void> waiter) {
-    try {
-      (objc.getBlockClosure(block) as void Function())();
-    } catch (e) {
-    } finally {
-      objc.signalWaiter(waiter);
-      objc.objectRelease(block.cast());
-    }
-  }
-
-  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>
-  _blockingCallable =
-      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>.isolateLocal(
-        _blockingTrampoline,
-      )..keepIsolateAlive = false;
-  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>
-  _blockingListenerCallable =
-      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>.listener(
-        _blockingTrampoline,
-      )..keepIsolateAlive = false;
-  static void _fnPtrTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-  ) => block.ref.target.cast<ffi.NativeFunction<ffi.Void Function()>>().asFunction<void Function()>()();
-  static ffi.Pointer<ffi.Void> _fnPtrCallable =
-      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>(_fnPtrTrampoline).cast();
-  static void _closureTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-  ) => (objc.getBlockClosure(block) as void Function())();
-  static ffi.Pointer<ffi.Void> _closureCallable =
-      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>(_closureTrampoline).cast();
-}
-
-/// Call operator for `objc.ObjCBlock<ffi.Void Function()>`.
-extension ObjCBlock_ffiVoid$CallExtension on objc.ObjCBlock<ffi.Void Function()> {
-  void call() =>
-      ref.pointer.ref.invoke
-          .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl> block)>>()
-          .asFunction<void Function(ffi.Pointer<objc.ObjCBlockImpl>)>()(
-        ref.pointer,
-      );
-}
-
-late final _sel_removeDataOfTypes_modifiedSince_completionHandler_ = objc.registerName(
-  "removeDataOfTypes:modifiedSince:completionHandler:",
-);
-late final _class_WKHTTPCookieStore = objc.getClass("WKHTTPCookieStore");
-late final _sel_getAllCookies_ = objc.registerName("getAllCookies:");
-final _objc_msgSend_f167m6 = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCBlockImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, ffi.Pointer<objc.ObjCBlockImpl>)
-    >();
-late final _sel_setCookie_completionHandler_ = objc.registerName("setCookie:completionHandler:");
-
-/// WKHTTPCookieStore
-extension type WKHTTPCookieStore._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
-  /// Constructs a [WKHTTPCookieStore] that points to the same underlying object as [other].
-  WKHTTPCookieStore.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKHTTPCookieStore', iOS: (false, (11, 0, 0)), macOS: (false, (10, 13, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKHTTPCookieStore] that wraps the given raw object pointer.
-  WKHTTPCookieStore.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
-    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKHTTPCookieStore', iOS: (false, (11, 0, 0)), macOS: (false, (10, 13, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKHTTPCookieStore].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKHTTPCookieStore);
-}
-
-extension WKHTTPCookieStore$Methods on WKHTTPCookieStore {
-  /// getAllCookies:
-  void getAllCookies(objc.ObjCBlock<ffi.Void Function(objc.NSArray)> completionHandler) {
-    objc.checkOsVersionInternal(
-      'WKHTTPCookieStore.getAllCookies:',
-      iOS: (false, (11, 0, 0)),
-      macOS: (false, (10, 13, 0)),
-    );
-    _objc_msgSend_f167m6(object$.ref.pointer, _sel_getAllCookies_, completionHandler.ref.pointer);
-  }
-
-  /// setCookie:completionHandler:
-  void setCookie(NSHTTPCookie cookie, {objc.ObjCBlock<ffi.Void Function()>? completionHandler}) {
-    objc.checkOsVersionInternal(
-      'WKHTTPCookieStore.setCookie:completionHandler:',
-      iOS: (false, (11, 0, 0)),
-      macOS: (false, (10, 13, 0)),
-    );
-    _objc_msgSend_o762yo(
-      object$.ref.pointer,
-      _sel_setCookie_completionHandler_,
-      cookie.ref.pointer,
-      completionHandler?.ref.pointer ?? ffi.nullptr,
-    );
-  }
-}
-
-late final _sel_httpCookieStore = objc.registerName("httpCookieStore");
-
-/// WKWebsiteDataStore
-extension type WKWebsiteDataStore._(objc.ObjCObject object$)
-    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding {
-  /// Constructs a [WKWebsiteDataStore] that points to the same underlying object as [other].
-  WKWebsiteDataStore.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKWebsiteDataStore', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKWebsiteDataStore] that wraps the given raw object pointer.
-  WKWebsiteDataStore.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
-    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKWebsiteDataStore', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKWebsiteDataStore].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKWebsiteDataStore);
-
-  /// allWebsiteDataTypes
-  static objc.NSSet allWebsiteDataTypes() {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.allWebsiteDataTypes',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(_class_WKWebsiteDataStore, _sel_allWebsiteDataTypes);
-    return objc.NSSet.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// nonPersistentDataStore
-  static WKWebsiteDataStore nonPersistentDataStore() {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.nonPersistentDataStore',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(_class_WKWebsiteDataStore, _sel_nonPersistentDataStore);
-    return WKWebsiteDataStore.fromPointer($ret, retain: true, release: true);
-  }
-}
-
-extension WKWebsiteDataStore$Methods on WKWebsiteDataStore {
-  /// fetchDataRecordsOfTypes:completionHandler:
-  void fetchDataRecordsOfTypes(
-    objc.NSSet dataTypes, {
-    required objc.ObjCBlock<ffi.Void Function(objc.NSArray)> completionHandler,
-  }) {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.fetchDataRecordsOfTypes:completionHandler:',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    _objc_msgSend_o762yo(
-      object$.ref.pointer,
-      _sel_fetchDataRecordsOfTypes_completionHandler_,
-      dataTypes.ref.pointer,
-      completionHandler.ref.pointer,
-    );
-  }
-
-  /// httpCookieStore
-  WKHTTPCookieStore get httpCookieStore {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.httpCookieStore',
-      iOS: (false, (11, 0, 0)),
-      macOS: (false, (10, 13, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_httpCookieStore);
-    return WKHTTPCookieStore.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// isPersistent
-  bool get isPersistent {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.isPersistent',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    return _objc_msgSend_91o635(object$.ref.pointer, _sel_isPersistent);
-  }
-
-  /// removeDataOfTypes:modifiedSince:completionHandler:
-  void removeDataOfTypes(
-    objc.NSSet dataTypes, {
-    required objc.NSDate modifiedSince,
-    required objc.ObjCBlock<ffi.Void Function()> completionHandler,
-  }) {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataStore.removeDataOfTypes:modifiedSince:completionHandler:',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    _objc_msgSend_18qun1e(
-      object$.ref.pointer,
-      _sel_removeDataOfTypes_modifiedSince_completionHandler_,
-      dataTypes.ref.pointer,
-      modifiedSince.ref.pointer,
-      completionHandler.ref.pointer,
-    );
-  }
-}
-
-late final _sel_websiteDataStore = objc.registerName("websiteDataStore");
-late final _sel_setWebsiteDataStore_ = objc.registerName("setWebsiteDataStore:");
-
-/// WKWebViewConfiguration
-extension type WKWebViewConfiguration._(objc.ObjCObject object$)
-    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding, objc.NSCopying {
-  /// Constructs a [WKWebViewConfiguration] that points to the same underlying object as [other].
-  WKWebViewConfiguration.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKWebViewConfiguration', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKWebViewConfiguration] that wraps the given raw object pointer.
-  WKWebViewConfiguration.fromPointer(
-    ffi.Pointer<objc.ObjCObjectImpl> other, {
-    bool retain = false,
-    bool release = false,
-  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKWebViewConfiguration', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKWebViewConfiguration].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKWebViewConfiguration);
-
-  /// alloc
-  static WKWebViewConfiguration alloc() {
-    final $ret = _objc_msgSend_151sglz(_class_WKWebViewConfiguration, _sel_alloc);
-    return WKWebViewConfiguration.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// new
-  static WKWebViewConfiguration new$() {
-    final $ret = _objc_msgSend_151sglz(_class_WKWebViewConfiguration, _sel_new);
-    return WKWebViewConfiguration.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// Returns a new instance of WKWebViewConfiguration constructed with the default `new` method.
-  WKWebViewConfiguration() : this.as(new$().object$);
-}
-
-extension WKWebViewConfiguration$Methods on WKWebViewConfiguration {
-  /// init
-  WKWebViewConfiguration init() {
-    objc.checkOsVersionInternal('WKWebViewConfiguration.init', iOS: (false, (2, 0, 0)), macOS: (false, (10, 0, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.retainAndReturnPointer(), _sel_init);
-    return WKWebViewConfiguration.fromPointer($ret, retain: false, release: true);
-  }
-
-  /// setUserContentController:
-  set userContentController(WKUserContentController value) {
-    objc.checkOsVersionInternal(
-      'WKWebViewConfiguration.setUserContentController:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_setUserContentController_, value.ref.pointer);
-  }
-
-  /// setWebsiteDataStore:
-  set websiteDataStore(WKWebsiteDataStore value) {
-    objc.checkOsVersionInternal(
-      'WKWebViewConfiguration.setWebsiteDataStore:',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_setWebsiteDataStore_, value.ref.pointer);
-  }
-
-  /// userContentController
-  WKUserContentController get userContentController {
-    objc.checkOsVersionInternal(
-      'WKWebViewConfiguration.userContentController',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_userContentController);
-    return WKUserContentController.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// websiteDataStore
-  WKWebsiteDataStore get websiteDataStore {
-    objc.checkOsVersionInternal(
-      'WKWebViewConfiguration.websiteDataStore',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_websiteDataStore);
-    return WKWebsiteDataStore.fromPointer($ret, retain: true, release: true);
-  }
-}
-
-late final _sel_configuration = objc.registerName("configuration");
-late final _protocol_WKNavigationDelegate = objc.getProtocol("WKNavigationDelegate");
-late final _class_WKNavigationAction = objc.getClass("WKNavigationAction");
-late final _sel_sourceFrame = objc.registerName("sourceFrame");
 late final _sel_targetFrame = objc.registerName("targetFrame");
-
-enum WKNavigationType {
-  WKNavigationTypeLinkActivated(0),
-  WKNavigationTypeFormSubmitted(1),
-  WKNavigationTypeBackForward(2),
-  WKNavigationTypeReload(3),
-  WKNavigationTypeFormResubmitted(4),
-  WKNavigationTypeOther(-1);
-
-  final int value;
-  const WKNavigationType(this.value);
-
-  static WKNavigationType fromValue(int value) => switch (value) {
-    0 => WKNavigationTypeLinkActivated,
-    1 => WKNavigationTypeFormSubmitted,
-    2 => WKNavigationTypeBackForward,
-    3 => WKNavigationTypeReload,
-    4 => WKNavigationTypeFormResubmitted,
-    -1 => WKNavigationTypeOther,
-    _ => throw ArgumentError('Unknown value for WKNavigationType: $value'),
-  };
-}
-
-late final _sel_navigationType = objc.registerName("navigationType");
-final _objc_msgSend_1upida5 = objc.msgSendPointer
-    .cast<ffi.NativeFunction<ffi.Long Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>>()
-    .asFunction<int Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
+late final _sel_request = objc.registerName("request");
 
 /// WKNavigationAction
 extension type WKNavigationAction._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
@@ -2783,29 +1313,11 @@ extension type WKNavigationAction._(objc.ObjCObject object$) implements objc.Obj
 }
 
 extension WKNavigationAction$Methods on WKNavigationAction {
-  /// navigationType
-  WKNavigationType get navigationType {
-    objc.checkOsVersionInternal(
-      'WKNavigationAction.navigationType',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    final $ret = _objc_msgSend_1upida5(object$.ref.pointer, _sel_navigationType);
-    return WKNavigationType.fromValue($ret);
-  }
-
   /// request
   NSURLRequest get request {
     objc.checkOsVersionInternal('WKNavigationAction.request', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
     final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_request);
     return NSURLRequest.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// sourceFrame
-  WKFrameInfo get sourceFrame {
-    objc.checkOsVersionInternal('WKNavigationAction.sourceFrame', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_sourceFrame);
-    return WKFrameInfo.fromPointer($ret, retain: true, release: true);
   }
 
   /// targetFrame
@@ -4255,314 +2767,6 @@ extension type WKNavigation._(objc.ObjCObject object$) implements objc.ObjCObjec
 
 extension WKNavigation$Methods on WKNavigation {}
 
-late final _sel_webView_didStartProvisionalNavigation_ = objc.registerName("webView:didStartProvisionalNavigation:");
-
-/// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>`.
-abstract final class ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation {
-  /// Returns a block that wraps the given raw block pointer.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromPointer(
-    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
-    bool retain = false,
-    bool release = false,
-  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
-    pointer,
-    retain: retain,
-    release: release,
-  );
-
-  /// Creates a block from a C function pointer.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromFunctionPointer(
-    ffi.Pointer<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<ffi.Void> arg0,
-          ffi.Pointer<objc.ObjCObjectImpl> arg1,
-          ffi.Pointer<objc.ObjCObjectImpl> arg2,
-        )
-      >
-    >
-    ptr,
-  ) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
-    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a block from a Dart function.
-  ///
-  /// This block must be invoked by native code running on the same thread as
-  /// the isolate that registered it. Invoking the block on the wrong thread
-  /// will result in a crash.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromFunction(
-    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
-    bool keepIsolateAlive = true,
-  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
-    objc.newClosureBlock(
-      _closureCallable,
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKWebView.fromPointer(arg1, retain: true, release: true),
-        WKNavigation.fromPointer(arg2, retain: true, release: true),
-      ),
-      keepIsolateAlive,
-    ),
-    retain: false,
-    release: true,
-  );
-
-  /// Creates a listener block from a Dart function.
-  ///
-  /// This is based on FFI's NativeCallable.listener, and has the same
-  /// capabilities and limitations. This block can be invoked from any thread,
-  /// but only supports void functions, and is not run synchronously. See
-  /// NativeCallable.listener for more details.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> listener(
-    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _listenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKWebView.fromPointer(arg1, retain: false, release: true),
-        WKNavigation.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapListenerBlock_fjrv01(raw);
-    objc.objectRelease(raw.cast());
-    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
-      wrapper,
-      retain: false,
-      release: true,
-    );
-  }
-
-  /// Creates a blocking block from a Dart function.
-  ///
-  /// This callback can be invoked from any native thread, and will block the
-  /// caller until the callback is handled by the Dart isolate that created
-  /// the block. Async functions are not supported.
-  ///
-  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
-  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
-  /// has shut down, and the block is invoked by native code, it may block
-  /// indefinitely, or have other undefined behavior.
-  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> blocking(
-    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
-    bool keepIsolateAlive = true,
-  }) {
-    final raw = objc.newClosureBlock(
-      _blockingCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKWebView.fromPointer(arg1, retain: false, release: true),
-        WKNavigation.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final rawListener = objc.newClosureBlock(
-      _blockingListenerCallable.nativeFunction.cast(),
-      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
-        arg0,
-        WKWebView.fromPointer(arg1, retain: false, release: true),
-        WKNavigation.fromPointer(arg2, retain: false, release: true),
-      ),
-      keepIsolateAlive,
-    );
-    final wrapper = _NativeLibrary_wrapBlockingBlock_fjrv01(raw, rawListener, objc.objCContext);
-    objc.objectRelease(raw.cast());
-    objc.objectRelease(rawListener.cast());
-    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
-      wrapper,
-      retain: false,
-      release: true,
-    );
-  }
-
-  static void _listenerTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) {
-    (objc.getBlockClosure(block)
-        as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-      arg0,
-      arg1,
-      arg2,
-    );
-    objc.objectRelease(block.cast());
-  }
-
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _listenerCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.listener(_listenerTrampoline)
-        ..keepIsolateAlive = false;
-  static void _blockingTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> waiter,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) {
-    try {
-      (objc.getBlockClosure(block)
-          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-        arg0,
-        arg1,
-        arg2,
-      );
-    } catch (e) {
-    } finally {
-      objc.signalWaiter(waiter);
-      objc.objectRelease(block.cast());
-    }
-  }
-
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _blockingCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.isolateLocal(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static ffi.NativeCallable<
-    ffi.Void Function(
-      ffi.Pointer<objc.ObjCBlockImpl>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<ffi.Void>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-      ffi.Pointer<objc.ObjCObjectImpl>,
-    )
-  >
-  _blockingListenerCallable =
-      ffi.NativeCallable<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-            ffi.Pointer<objc.ObjCObjectImpl>,
-          )
-        >.listener(_blockingTrampoline)
-        ..keepIsolateAlive = false;
-  static void _fnPtrTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) => block.ref.target
-      .cast<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<ffi.Void> arg0,
-            ffi.Pointer<objc.ObjCObjectImpl> arg1,
-            ffi.Pointer<objc.ObjCObjectImpl> arg2,
-          )
-        >
-      >()
-      .asFunction<
-        void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>)
-      >()(arg0, arg1, arg2);
-  static ffi.Pointer<ffi.Void> _fnPtrCallable =
-      ffi.Pointer.fromFunction<
-            ffi.Void Function(
-              ffi.Pointer<objc.ObjCBlockImpl>,
-              ffi.Pointer<ffi.Void>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-            )
-          >(_fnPtrTrampoline)
-          .cast();
-  static void _closureTrampoline(
-    ffi.Pointer<objc.ObjCBlockImpl> block,
-    ffi.Pointer<ffi.Void> arg0,
-    ffi.Pointer<objc.ObjCObjectImpl> arg1,
-    ffi.Pointer<objc.ObjCObjectImpl> arg2,
-  ) =>
-      (objc.getBlockClosure(block)
-          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
-        arg0,
-        arg1,
-        arg2,
-      );
-  static ffi.Pointer<ffi.Void> _closureCallable =
-      ffi.Pointer.fromFunction<
-            ffi.Void Function(
-              ffi.Pointer<objc.ObjCBlockImpl>,
-              ffi.Pointer<ffi.Void>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-              ffi.Pointer<objc.ObjCObjectImpl>,
-            )
-          >(_closureTrampoline)
-          .cast();
-}
-
-/// Call operator for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>`.
-extension ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation$CallExtension
-    on objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> {
-  void call(ffi.Pointer<ffi.Void> arg0, WKWebView arg1, WKNavigation arg2) => ref.pointer.ref.invoke
-      .cast<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<objc.ObjCBlockImpl> block,
-            ffi.Pointer<ffi.Void> arg0,
-            ffi.Pointer<objc.ObjCObjectImpl> arg1,
-            ffi.Pointer<objc.ObjCObjectImpl> arg2,
-          )
-        >
-      >()
-      .asFunction<
-        void Function(
-          ffi.Pointer<objc.ObjCBlockImpl>,
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-        )
-      >()(ref.pointer, arg0, arg1.ref.pointer, arg2.ref.pointer);
-}
-
-late final _sel_webView_didReceiveServerRedirectForProvisionalNavigation_ = objc.registerName(
-  "webView:didReceiveServerRedirectForProvisionalNavigation:",
-);
 late final _sel_webView_didFailProvisionalNavigation_withError_ = objc.registerName(
   "webView:didFailProvisionalNavigation:withError:",
 );
@@ -4941,9 +3145,326 @@ extension ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation_NSError$CallExtension
 }
 
 late final _sel_webView_didCommitNavigation_ = objc.registerName("webView:didCommitNavigation:");
+
+/// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>`.
+abstract final class ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation {
+  /// Returns a block that wraps the given raw block pointer.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromPointer(
+    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
+    bool retain = false,
+    bool release = false,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
+    pointer,
+    retain: retain,
+    release: release,
+  );
+
+  /// Creates a block from a C function pointer.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromFunctionPointer(
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void> arg0,
+          ffi.Pointer<objc.ObjCObjectImpl> arg1,
+          ffi.Pointer<objc.ObjCObjectImpl> arg2,
+        )
+      >
+    >
+    ptr,
+  ) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
+    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a block from a Dart function.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> fromFunction(
+    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
+    bool keepIsolateAlive = true,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
+    objc.newClosureBlock(
+      _closureCallable,
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKWebView.fromPointer(arg1, retain: true, release: true),
+        WKNavigation.fromPointer(arg2, retain: true, release: true),
+      ),
+      keepIsolateAlive,
+    ),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a listener block from a Dart function.
+  ///
+  /// This is based on FFI's NativeCallable.listener, and has the same
+  /// capabilities and limitations. This block can be invoked from any thread,
+  /// but only supports void functions, and is not run synchronously. See
+  /// NativeCallable.listener for more details.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> listener(
+    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _listenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKWebView.fromPointer(arg1, retain: false, release: true),
+        WKNavigation.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapListenerBlock_fjrv01(raw);
+    objc.objectRelease(raw.cast());
+    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
+      wrapper,
+      retain: false,
+      release: true,
+    );
+  }
+
+  /// Creates a blocking block from a Dart function.
+  ///
+  /// This callback can be invoked from any native thread, and will block the
+  /// caller until the callback is handled by the Dart isolate that created
+  /// the block. Async functions are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
+  /// has shut down, and the block is invoked by native code, it may block
+  /// indefinitely, or have other undefined behavior.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> blocking(
+    void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _blockingCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKWebView.fromPointer(arg1, retain: false, release: true),
+        WKNavigation.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final rawListener = objc.newClosureBlock(
+      _blockingListenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKWebView.fromPointer(arg1, retain: false, release: true),
+        WKNavigation.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapBlockingBlock_fjrv01(raw, rawListener, objc.objCContext);
+    objc.objectRelease(raw.cast());
+    objc.objectRelease(rawListener.cast());
+    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>(
+      wrapper,
+      retain: false,
+      release: true,
+    );
+  }
+
+  static void _listenerTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) {
+    (objc.getBlockClosure(block)
+        as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+      arg0,
+      arg1,
+      arg2,
+    );
+    objc.objectRelease(block.cast());
+  }
+
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _listenerCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.listener(_listenerTrampoline)
+        ..keepIsolateAlive = false;
+  static void _blockingTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> waiter,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) {
+    try {
+      (objc.getBlockClosure(block)
+          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+        arg0,
+        arg1,
+        arg2,
+      );
+    } catch (e) {
+    } finally {
+      objc.signalWaiter(waiter);
+      objc.objectRelease(block.cast());
+    }
+  }
+
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _blockingCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.isolateLocal(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _blockingListenerCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.listener(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static void _fnPtrTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) => block.ref.target
+      .cast<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<ffi.Void> arg0,
+            ffi.Pointer<objc.ObjCObjectImpl> arg1,
+            ffi.Pointer<objc.ObjCObjectImpl> arg2,
+          )
+        >
+      >()
+      .asFunction<
+        void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>)
+      >()(arg0, arg1, arg2);
+  static ffi.Pointer<ffi.Void> _fnPtrCallable =
+      ffi.Pointer.fromFunction<
+            ffi.Void Function(
+              ffi.Pointer<objc.ObjCBlockImpl>,
+              ffi.Pointer<ffi.Void>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+            )
+          >(_fnPtrTrampoline)
+          .cast();
+  static void _closureTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) =>
+      (objc.getBlockClosure(block)
+          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+        arg0,
+        arg1,
+        arg2,
+      );
+  static ffi.Pointer<ffi.Void> _closureCallable =
+      ffi.Pointer.fromFunction<
+            ffi.Void Function(
+              ffi.Pointer<objc.ObjCBlockImpl>,
+              ffi.Pointer<ffi.Void>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+            )
+          >(_closureTrampoline)
+          .cast();
+}
+
+/// Call operator for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)>`.
+extension ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation$CallExtension
+    on objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView, WKNavigation)> {
+  void call(ffi.Pointer<ffi.Void> arg0, WKWebView arg1, WKNavigation arg2) => ref.pointer.ref.invoke
+      .cast<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl> block,
+            ffi.Pointer<ffi.Void> arg0,
+            ffi.Pointer<objc.ObjCObjectImpl> arg1,
+            ffi.Pointer<objc.ObjCObjectImpl> arg2,
+          )
+        >
+      >()
+      .asFunction<
+        void Function(
+          ffi.Pointer<objc.ObjCBlockImpl>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+        )
+      >()(ref.pointer, arg0, arg1.ref.pointer, arg2.ref.pointer);
+}
+
 late final _sel_webView_didFinishNavigation_ = objc.registerName("webView:didFinishNavigation:");
 late final _sel_webView_didFailNavigation_withError_ = objc.registerName("webView:didFailNavigation:withError:");
 late final _sel_webViewWebContentProcessDidTerminate_ = objc.registerName("webViewWebContentProcessDidTerminate:");
+final _objc_msgSend_xtuoz7 = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, ffi.Pointer<objc.ObjCObjectImpl>)
+    >();
 
 /// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKWebView)>`.
 abstract final class ObjCBlock_ffiVoid_ffiVoid_WKWebView {
@@ -5286,35 +3807,6 @@ extension WKNavigationDelegate$Methods on WKNavigationDelegate {
     );
   }
 
-  /// webView:didReceiveServerRedirectForProvisionalNavigation:
-  void webView$6(WKWebView webView, {required WKNavigation didReceiveServerRedirectForProvisionalNavigation}) {
-    if (!objc.respondsToSelector(object$.ref.pointer, _sel_webView_didReceiveServerRedirectForProvisionalNavigation_)) {
-      throw objc.UnimplementedOptionalMethodException(
-        'WKNavigationDelegate',
-        'webView:didReceiveServerRedirectForProvisionalNavigation:',
-      );
-    }
-    _objc_msgSend_pfv6jd(
-      object$.ref.pointer,
-      _sel_webView_didReceiveServerRedirectForProvisionalNavigation_,
-      webView.ref.pointer,
-      didReceiveServerRedirectForProvisionalNavigation.ref.pointer,
-    );
-  }
-
-  /// webView:didStartProvisionalNavigation:
-  void webView$7(WKWebView webView, {required WKNavigation didStartProvisionalNavigation}) {
-    if (!objc.respondsToSelector(object$.ref.pointer, _sel_webView_didStartProvisionalNavigation_)) {
-      throw objc.UnimplementedOptionalMethodException('WKNavigationDelegate', 'webView:didStartProvisionalNavigation:');
-    }
-    _objc_msgSend_pfv6jd(
-      object$.ref.pointer,
-      _sel_webView_didStartProvisionalNavigation_,
-      webView.ref.pointer,
-      didStartProvisionalNavigation.ref.pointer,
-    );
-  }
-
   /// webViewWebContentProcessDidTerminate:
   void webViewWebContentProcessDidTerminate(WKWebView webView) {
     objc.checkOsVersionInternal(
@@ -5347,8 +3839,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5371,14 +3861,6 @@ interface class WKNavigationDelegate$Builder {
       webView_didFailProvisionalNavigation_withError_,
     );
     WKNavigationDelegate$Builder.webView_didFinishNavigation_.implement(builder, webView_didFinishNavigation_);
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implement(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implement(
-      builder,
-      webView_didStartProvisionalNavigation_,
-    );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implement(
       builder,
       webViewWebContentProcessDidTerminate_,
@@ -5401,8 +3883,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5424,14 +3904,6 @@ interface class WKNavigationDelegate$Builder {
       webView_didFailProvisionalNavigation_withError_,
     );
     WKNavigationDelegate$Builder.webView_didFinishNavigation_.implement(builder, webView_didFinishNavigation_);
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implement(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implement(
-      builder,
-      webView_didStartProvisionalNavigation_,
-    );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implement(
       builder,
       webViewWebContentProcessDidTerminate_,
@@ -5454,8 +3926,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5483,14 +3953,6 @@ interface class WKNavigationDelegate$Builder {
     WKNavigationDelegate$Builder.webView_didFinishNavigation_.implementAsListener(
       builder,
       webView_didFinishNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implementAsListener(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implementAsListener(
-      builder,
-      webView_didStartProvisionalNavigation_,
     );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implementAsListener(
       builder,
@@ -5515,8 +3977,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5544,14 +4004,6 @@ interface class WKNavigationDelegate$Builder {
       builder,
       webView_didFinishNavigation_,
     );
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implementAsListener(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implementAsListener(
-      builder,
-      webView_didStartProvisionalNavigation_,
-    );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implementAsListener(
       builder,
       webViewWebContentProcessDidTerminate_,
@@ -5574,8 +4026,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5604,14 +4054,6 @@ interface class WKNavigationDelegate$Builder {
       builder,
       webView_didFinishNavigation_,
     );
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implementAsBlocking(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implementAsBlocking(
-      builder,
-      webView_didStartProvisionalNavigation_,
-    );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implementAsBlocking(
       builder,
       webViewWebContentProcessDidTerminate_,
@@ -5635,8 +4077,6 @@ interface class WKNavigationDelegate$Builder {
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailNavigation_withError_,
     void Function(WKWebView, WKNavigation, objc.NSError)? webView_didFailProvisionalNavigation_withError_,
     void Function(WKWebView, WKNavigation)? webView_didFinishNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didReceiveServerRedirectForProvisionalNavigation_,
-    void Function(WKWebView, WKNavigation)? webView_didStartProvisionalNavigation_,
     void Function(WKWebView)? webViewWebContentProcessDidTerminate_,
     bool $keepIsolateAlive = true,
   }) {
@@ -5663,14 +4103,6 @@ interface class WKNavigationDelegate$Builder {
     WKNavigationDelegate$Builder.webView_didFinishNavigation_.implementAsBlocking(
       builder,
       webView_didFinishNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didReceiveServerRedirectForProvisionalNavigation_.implementAsBlocking(
-      builder,
-      webView_didReceiveServerRedirectForProvisionalNavigation_,
-    );
-    WKNavigationDelegate$Builder.webView_didStartProvisionalNavigation_.implementAsBlocking(
-      builder,
-      webView_didStartProvisionalNavigation_,
     );
     WKNavigationDelegate$Builder.webViewWebContentProcessDidTerminate_.implementAsBlocking(
       builder,
@@ -5925,72 +4357,6 @@ interface class WKNavigationDelegate$Builder {
     ),
   );
 
-  /// webView:didReceiveServerRedirectForProvisionalNavigation:
-  static final webView_didReceiveServerRedirectForProvisionalNavigation_ =
-      objc.ObjCProtocolListenableMethod<void Function(WKWebView, WKNavigation)>(
-        _protocol_WKNavigationDelegate,
-        _sel_webView_didReceiveServerRedirectForProvisionalNavigation_,
-        ffi.Native.addressOf<
-              ffi.NativeFunction<
-                ffi.Void Function(
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<ffi.Void>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                )
-              >
-            >(_NativeLibrary_protocolTrampoline_fjrv01)
-            .cast(),
-        objc.getProtocolMethodSignature(
-          _protocol_WKNavigationDelegate,
-          _sel_webView_didReceiveServerRedirectForProvisionalNavigation_,
-          isRequired: false,
-          isInstanceMethod: true,
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.fromFunction(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.listener(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.blocking(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-      );
-
-  /// webView:didStartProvisionalNavigation:
-  static final webView_didStartProvisionalNavigation_ =
-      objc.ObjCProtocolListenableMethod<void Function(WKWebView, WKNavigation)>(
-        _protocol_WKNavigationDelegate,
-        _sel_webView_didStartProvisionalNavigation_,
-        ffi.Native.addressOf<
-              ffi.NativeFunction<
-                ffi.Void Function(
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<ffi.Void>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                  ffi.Pointer<objc.ObjCObjectImpl>,
-                )
-              >
-            >(_NativeLibrary_protocolTrampoline_fjrv01)
-            .cast(),
-        objc.getProtocolMethodSignature(
-          _protocol_WKNavigationDelegate,
-          _sel_webView_didStartProvisionalNavigation_,
-          isRequired: false,
-          isInstanceMethod: true,
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.fromFunction(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.listener(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-        (void Function(WKWebView, WKNavigation) func) => ObjCBlock_ffiVoid_ffiVoid_WKWebView_WKNavigation.blocking(
-          (ffi.Pointer<ffi.Void> _, WKWebView arg1, WKNavigation arg2) => func(arg1, arg2),
-        ),
-      );
-
   /// webViewWebContentProcessDidTerminate:
   static final webViewWebContentProcessDidTerminate_ = objc.ObjCProtocolListenableMethod<void Function(WKWebView)>(
     _protocol_WKNavigationDelegate,
@@ -6016,8 +4382,1274 @@ interface class WKNavigationDelegate$Builder {
   );
 }
 
-late final _sel_navigationDelegate = objc.registerName("navigationDelegate");
 late final _sel_setNavigationDelegate_ = objc.registerName("setNavigationDelegate:");
+late final _class_WKWebViewConfiguration = objc.getClass("WKWebViewConfiguration");
+late final _class_WKUserContentController = objc.getClass("WKUserContentController");
+late final _class_WKUserScript = objc.getClass("WKUserScript");
+
+enum WKUserScriptInjectionTime {
+  WKUserScriptInjectionTimeAtDocumentStart(0),
+  WKUserScriptInjectionTimeAtDocumentEnd(1);
+
+  final int value;
+  const WKUserScriptInjectionTime(this.value);
+
+  static WKUserScriptInjectionTime fromValue(int value) => switch (value) {
+    0 => WKUserScriptInjectionTimeAtDocumentStart,
+    1 => WKUserScriptInjectionTimeAtDocumentEnd,
+    _ => throw ArgumentError('Unknown value for WKUserScriptInjectionTime: $value'),
+  };
+}
+
+late final _sel_initWithSource_injectionTime_forMainFrameOnly_ = objc.registerName(
+  "initWithSource:injectionTime:forMainFrameOnly:",
+);
+final _objc_msgSend_lvb01z = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Pointer<objc.ObjCObjectImpl> Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Long,
+          ffi.Bool,
+        )
+      >
+    >()
+    .asFunction<
+      ffi.Pointer<objc.ObjCObjectImpl> Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        bool,
+      )
+    >();
+late final _sel_alloc = objc.registerName("alloc");
+
+/// WKUserScript
+extension type WKUserScript._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject, objc.NSCopying {
+  /// Constructs a [WKUserScript] that points to the same underlying object as [other].
+  WKUserScript.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKUserScript', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKUserScript] that wraps the given raw object pointer.
+  WKUserScript.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
+    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKUserScript', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKUserScript].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKUserScript);
+
+  /// alloc
+  static WKUserScript alloc() {
+    final $ret = _objc_msgSend_151sglz(_class_WKUserScript, _sel_alloc);
+    return WKUserScript.fromPointer($ret, retain: false, release: true);
+  }
+}
+
+extension WKUserScript$Methods on WKUserScript {
+  /// initWithSource:injectionTime:forMainFrameOnly:
+  WKUserScript initWithSource(
+    objc.NSString source, {
+    required WKUserScriptInjectionTime injectionTime,
+    required bool forMainFrameOnly,
+  }) {
+    objc.checkOsVersionInternal(
+      'WKUserScript.initWithSource:injectionTime:forMainFrameOnly:',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    final $ret = _objc_msgSend_lvb01z(
+      object$.ref.retainAndReturnPointer(),
+      _sel_initWithSource_injectionTime_forMainFrameOnly_,
+      source.ref.pointer,
+      injectionTime.value,
+      forMainFrameOnly,
+    );
+    return WKUserScript.fromPointer($ret, retain: false, release: true);
+  }
+}
+
+late final _sel_addUserScript_ = objc.registerName("addUserScript:");
+late final _sel_removeAllUserScripts = objc.registerName("removeAllUserScripts");
+final _objc_msgSend_1pl9qdv = objc.msgSendPointer
+    .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>>()
+    .asFunction<void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
+late final _protocol_WKScriptMessageHandler = objc.getProtocol("WKScriptMessageHandler");
+late final _class_WKScriptMessage = objc.getClass("WKScriptMessage");
+late final _sel_body = objc.registerName("body");
+late final _sel_frameInfo = objc.registerName("frameInfo");
+
+/// WKScriptMessage
+extension type WKScriptMessage._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
+  /// Constructs a [WKScriptMessage] that points to the same underlying object as [other].
+  WKScriptMessage.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKScriptMessage', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKScriptMessage] that wraps the given raw object pointer.
+  WKScriptMessage.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
+    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKScriptMessage', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKScriptMessage].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKScriptMessage);
+}
+
+extension WKScriptMessage$Methods on WKScriptMessage {
+  /// body
+  objc.ObjCObject get body {
+    objc.checkOsVersionInternal('WKScriptMessage.body', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_body);
+    return objc.ObjCObject($ret, retain: true, release: true);
+  }
+
+  /// frameInfo
+  WKFrameInfo get frameInfo {
+    objc.checkOsVersionInternal('WKScriptMessage.frameInfo', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_frameInfo);
+    return WKFrameInfo.fromPointer($ret, retain: true, release: true);
+  }
+}
+
+late final _sel_userContentController_didReceiveScriptMessage_ = objc.registerName(
+  "userContentController:didReceiveScriptMessage:",
+);
+
+/// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>`.
+abstract final class ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage {
+  /// Returns a block that wraps the given raw block pointer.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> fromPointer(
+    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
+    bool retain = false,
+    bool release = false,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
+    pointer,
+    retain: retain,
+    release: release,
+  );
+
+  /// Creates a block from a C function pointer.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>
+  fromFunctionPointer(
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void> arg0,
+          ffi.Pointer<objc.ObjCObjectImpl> arg1,
+          ffi.Pointer<objc.ObjCObjectImpl> arg2,
+        )
+      >
+    >
+    ptr,
+  ) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
+    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a block from a Dart function.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>
+  fromFunction(
+    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
+    bool keepIsolateAlive = true,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
+    objc.newClosureBlock(
+      _closureCallable,
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKUserContentController.fromPointer(arg1, retain: true, release: true),
+        WKScriptMessage.fromPointer(arg2, retain: true, release: true),
+      ),
+      keepIsolateAlive,
+    ),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a listener block from a Dart function.
+  ///
+  /// This is based on FFI's NativeCallable.listener, and has the same
+  /// capabilities and limitations. This block can be invoked from any thread,
+  /// but only supports void functions, and is not run synchronously. See
+  /// NativeCallable.listener for more details.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> listener(
+    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _listenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKUserContentController.fromPointer(arg1, retain: false, release: true),
+        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapListenerBlock_fjrv01(raw);
+    objc.objectRelease(raw.cast());
+    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
+      wrapper,
+      retain: false,
+      release: true,
+    );
+  }
+
+  /// Creates a blocking block from a Dart function.
+  ///
+  /// This callback can be invoked from any native thread, and will block the
+  /// caller until the callback is handled by the Dart isolate that created
+  /// the block. Async functions are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
+  /// has shut down, and the block is invoked by native code, it may block
+  /// indefinitely, or have other undefined behavior.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> blocking(
+    void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _blockingCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKUserContentController.fromPointer(arg1, retain: false, release: true),
+        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final rawListener = objc.newClosureBlock(
+      _blockingListenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<ffi.Void> arg0, ffi.Pointer<objc.ObjCObjectImpl> arg1, ffi.Pointer<objc.ObjCObjectImpl> arg2) => fn(
+        arg0,
+        WKUserContentController.fromPointer(arg1, retain: false, release: true),
+        WKScriptMessage.fromPointer(arg2, retain: false, release: true),
+      ),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapBlockingBlock_fjrv01(raw, rawListener, objc.objCContext);
+    objc.objectRelease(raw.cast());
+    objc.objectRelease(rawListener.cast());
+    return objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>(
+      wrapper,
+      retain: false,
+      release: true,
+    );
+  }
+
+  static void _listenerTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) {
+    (objc.getBlockClosure(block)
+        as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+      arg0,
+      arg1,
+      arg2,
+    );
+    objc.objectRelease(block.cast());
+  }
+
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _listenerCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.listener(_listenerTrampoline)
+        ..keepIsolateAlive = false;
+  static void _blockingTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> waiter,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) {
+    try {
+      (objc.getBlockClosure(block)
+          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+        arg0,
+        arg1,
+        arg2,
+      );
+    } catch (e) {
+    } finally {
+      objc.signalWaiter(waiter);
+      objc.objectRelease(block.cast());
+    }
+  }
+
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _blockingCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.isolateLocal(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static ffi.NativeCallable<
+    ffi.Void Function(
+      ffi.Pointer<objc.ObjCBlockImpl>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<ffi.Void>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+      ffi.Pointer<objc.ObjCObjectImpl>,
+    )
+  >
+  _blockingListenerCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+            ffi.Pointer<objc.ObjCObjectImpl>,
+          )
+        >.listener(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static void _fnPtrTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) => block.ref.target
+      .cast<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<ffi.Void> arg0,
+            ffi.Pointer<objc.ObjCObjectImpl> arg1,
+            ffi.Pointer<objc.ObjCObjectImpl> arg2,
+          )
+        >
+      >()
+      .asFunction<
+        void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>)
+      >()(arg0, arg1, arg2);
+  static ffi.Pointer<ffi.Void> _fnPtrCallable =
+      ffi.Pointer.fromFunction<
+            ffi.Void Function(
+              ffi.Pointer<objc.ObjCBlockImpl>,
+              ffi.Pointer<ffi.Void>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+            )
+          >(_fnPtrTrampoline)
+          .cast();
+  static void _closureTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> arg0,
+    ffi.Pointer<objc.ObjCObjectImpl> arg1,
+    ffi.Pointer<objc.ObjCObjectImpl> arg2,
+  ) =>
+      (objc.getBlockClosure(block)
+          as void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCObjectImpl>))(
+        arg0,
+        arg1,
+        arg2,
+      );
+  static ffi.Pointer<ffi.Void> _closureCallable =
+      ffi.Pointer.fromFunction<
+            ffi.Void Function(
+              ffi.Pointer<objc.ObjCBlockImpl>,
+              ffi.Pointer<ffi.Void>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+              ffi.Pointer<objc.ObjCObjectImpl>,
+            )
+          >(_closureTrampoline)
+          .cast();
+}
+
+/// Call operator for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)>`.
+extension ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage$CallExtension
+    on objc.ObjCBlock<ffi.Void Function(ffi.Pointer<ffi.Void>, WKUserContentController, WKScriptMessage)> {
+  void call(ffi.Pointer<ffi.Void> arg0, WKUserContentController arg1, WKScriptMessage arg2) => ref.pointer.ref.invoke
+      .cast<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<objc.ObjCBlockImpl> block,
+            ffi.Pointer<ffi.Void> arg0,
+            ffi.Pointer<objc.ObjCObjectImpl> arg1,
+            ffi.Pointer<objc.ObjCObjectImpl> arg2,
+          )
+        >
+      >()
+      .asFunction<
+        void Function(
+          ffi.Pointer<objc.ObjCBlockImpl>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+        )
+      >()(ref.pointer, arg0, arg1.ref.pointer, arg2.ref.pointer);
+}
+
+/// WKScriptMessageHandler
+extension type WKScriptMessageHandler._(objc.ObjCProtocol object$) implements objc.ObjCProtocol, objc.NSObjectProtocol {
+  /// Constructs a [WKScriptMessageHandler] that points to the same underlying object as [other].
+  WKScriptMessageHandler.as(objc.ObjCObject other) : object$ = other;
+
+  /// Constructs a [WKScriptMessageHandler] that wraps the given raw object pointer.
+  WKScriptMessageHandler.fromPointer(
+    ffi.Pointer<objc.ObjCObjectImpl> other, {
+    bool retain = false,
+    bool release = false,
+  }) : object$ = objc.ObjCProtocol(other, retain: retain, release: release);
+
+  /// Returns whether [obj] is an instance of [WKScriptMessageHandler].
+  static bool conformsTo(objc.ObjCObject obj) {
+    return _objc_msgSend_e3qsqz(obj.ref.pointer, _sel_conformsToProtocol_, _protocol_WKScriptMessageHandler);
+  }
+}
+
+extension WKScriptMessageHandler$Methods on WKScriptMessageHandler {
+  /// userContentController:didReceiveScriptMessage:
+  void userContentController(
+    WKUserContentController userContentController, {
+    required WKScriptMessage didReceiveScriptMessage,
+  }) {
+    _objc_msgSend_pfv6jd(
+      object$.ref.pointer,
+      _sel_userContentController_didReceiveScriptMessage_,
+      userContentController.ref.pointer,
+      didReceiveScriptMessage.ref.pointer,
+    );
+  }
+}
+
+interface class WKScriptMessageHandler$Builder {
+  /// Returns the [objc.Protocol] object for this protocol.
+  static objc.Protocol get $protocol => objc.Protocol.fromPointer(_protocol_WKScriptMessageHandler.cast());
+
+  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
+  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly.
+  ///
+  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
+  /// alive until it is garbage collected by both Dart and ObjC.
+  static WKScriptMessageHandler implement({
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implement(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
+  }
+
+  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
+  /// [objc.ObjCProtocolBuilder].
+  ///
+  /// Note: You cannot call this method after you have called `builder.build`.
+  static void addToBuilder(
+    objc.ObjCProtocolBuilder builder, {
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implement(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+  }
+
+  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
+  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly. All
+  /// methods that can be implemented as listeners will be.
+  ///
+  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
+  /// alive until it is garbage collected by both Dart and ObjC.
+  static WKScriptMessageHandler implementAsListener({
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsListener(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
+  }
+
+  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
+  /// [objc.ObjCProtocolBuilder]. All methods that can be implemented as listeners will
+  /// be.
+  ///
+  /// Note: You cannot call this method after you have called `builder.build`.
+  static void addToBuilderAsListener(
+    objc.ObjCProtocolBuilder builder, {
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsListener(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+  }
+
+  /// Builds an object that implements the WKScriptMessageHandler protocol. To implement
+  /// multiple protocols, use [addToBuilder] or [objc.ObjCProtocolBuilder] directly. All
+  /// methods that can be implemented as blocking listeners will be.
+  ///
+  /// If `$keepIsolateAlive` is true, this protocol will keep this isolate
+  /// alive until it is garbage collected by both Dart and ObjC.
+  static WKScriptMessageHandler implementAsBlocking({
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    final builder = objc.ObjCProtocolBuilder(debugName: 'WKScriptMessageHandler');
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsBlocking(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+    return WKScriptMessageHandler.as(builder.build(keepIsolateAlive: $keepIsolateAlive));
+  }
+
+  /// Adds the implementation of the WKScriptMessageHandler protocol to an existing
+  /// [objc.ObjCProtocolBuilder]. All methods that can be implemented as blocking
+  /// listeners will be.
+  ///
+  /// Note: You cannot call this method after you have called `builder.build`.
+  static void addToBuilderAsBlocking(
+    objc.ObjCProtocolBuilder builder, {
+    required void Function(WKUserContentController, WKScriptMessage) userContentController_didReceiveScriptMessage_,
+    bool $keepIsolateAlive = true,
+  }) {
+    WKScriptMessageHandler$Builder.userContentController_didReceiveScriptMessage_.implementAsBlocking(
+      builder,
+      userContentController_didReceiveScriptMessage_,
+    );
+    builder.addProtocol($protocol);
+  }
+
+  /// userContentController:didReceiveScriptMessage:
+  static final userContentController_didReceiveScriptMessage_ =
+      objc.ObjCProtocolListenableMethod<void Function(WKUserContentController, WKScriptMessage)>(
+        _protocol_WKScriptMessageHandler,
+        _sel_userContentController_didReceiveScriptMessage_,
+        ffi.Native.addressOf<
+              ffi.NativeFunction<
+                ffi.Void Function(
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                  ffi.Pointer<ffi.Void>,
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                )
+              >
+            >(_NativeLibrary_protocolTrampoline_fjrv01)
+            .cast(),
+        objc.getProtocolMethodSignature(
+          _protocol_WKScriptMessageHandler,
+          _sel_userContentController_didReceiveScriptMessage_,
+          isRequired: true,
+          isInstanceMethod: true,
+        ),
+        (void Function(WKUserContentController, WKScriptMessage) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.fromFunction(
+              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
+            ),
+        (void Function(WKUserContentController, WKScriptMessage) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.listener(
+              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
+            ),
+        (void Function(WKUserContentController, WKScriptMessage) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_WKUserContentController_WKScriptMessage.blocking(
+              (ffi.Pointer<ffi.Void> _, WKUserContentController arg1, WKScriptMessage arg2) => func(arg1, arg2),
+            ),
+      );
+}
+
+late final _sel_addScriptMessageHandler_name_ = objc.registerName("addScriptMessageHandler:name:");
+late final _sel_removeScriptMessageHandlerForName_ = objc.registerName("removeScriptMessageHandlerForName:");
+late final _sel_addContentRuleList_ = objc.registerName("addContentRuleList:");
+late final _sel_new = objc.registerName("new");
+
+/// WKUserContentController
+extension type WKUserContentController._(objc.ObjCObject object$)
+    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding {
+  /// Constructs a [WKUserContentController] that points to the same underlying object as [other].
+  WKUserContentController.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKUserContentController', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKUserContentController] that wraps the given raw object pointer.
+  WKUserContentController.fromPointer(
+    ffi.Pointer<objc.ObjCObjectImpl> other, {
+    bool retain = false,
+    bool release = false,
+  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKUserContentController', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKUserContentController].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKUserContentController);
+
+  /// new
+  static WKUserContentController new$() {
+    final $ret = _objc_msgSend_151sglz(_class_WKUserContentController, _sel_new);
+    return WKUserContentController.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// Returns a new instance of WKUserContentController constructed with the default `new` method.
+  WKUserContentController() : this.as(new$().object$);
+}
+
+extension WKUserContentController$Methods on WKUserContentController {
+  /// addContentRuleList:
+  void addContentRuleList(WKContentRuleList contentRuleList) {
+    objc.checkOsVersionInternal(
+      'WKUserContentController.addContentRuleList:',
+      iOS: (false, (11, 0, 0)),
+      macOS: (false, (10, 13, 0)),
+    );
+    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_addContentRuleList_, contentRuleList.ref.pointer);
+  }
+
+  /// addScriptMessageHandler:name:
+  void addScriptMessageHandler(WKScriptMessageHandler scriptMessageHandler, {required objc.NSString name}) {
+    objc.checkOsVersionInternal(
+      'WKUserContentController.addScriptMessageHandler:name:',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    _objc_msgSend_pfv6jd(
+      object$.ref.pointer,
+      _sel_addScriptMessageHandler_name_,
+      scriptMessageHandler.ref.pointer,
+      name.ref.pointer,
+    );
+  }
+
+  /// addUserScript:
+  void addUserScript(WKUserScript userScript) {
+    objc.checkOsVersionInternal(
+      'WKUserContentController.addUserScript:',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_addUserScript_, userScript.ref.pointer);
+  }
+
+  /// removeAllUserScripts
+  void removeAllUserScripts() {
+    objc.checkOsVersionInternal(
+      'WKUserContentController.removeAllUserScripts',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    _objc_msgSend_1pl9qdv(object$.ref.pointer, _sel_removeAllUserScripts);
+  }
+
+  /// removeScriptMessageHandlerForName:
+  void removeScriptMessageHandlerForName(objc.NSString name) {
+    objc.checkOsVersionInternal(
+      'WKUserContentController.removeScriptMessageHandlerForName:',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_removeScriptMessageHandlerForName_, name.ref.pointer);
+  }
+}
+
+late final _sel_setUserContentController_ = objc.registerName("setUserContentController:");
+late final _class_WKWebsiteDataStore = objc.getClass("WKWebsiteDataStore");
+late final _sel_nonPersistentDataStore = objc.registerName("nonPersistentDataStore");
+late final _sel_allWebsiteDataTypes = objc.registerName("allWebsiteDataTypes");
+
+/// Construction methods for `objc.ObjCBlock<ffi.Void Function(objc.NSArray)>`.
+abstract final class ObjCBlock_ffiVoid_NSArray {
+  /// Returns a block that wraps the given raw block pointer.
+  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromPointer(
+    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
+    bool retain = false,
+    bool release = false,
+  }) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(pointer, retain: retain, release: release);
+
+  /// Creates a block from a C function pointer.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromFunctionPointer(
+    ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> arg0)>> ptr,
+  ) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(
+    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a block from a Dart function.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> fromFunction(
+    void Function(objc.NSArray) fn, {
+    bool keepIsolateAlive = true,
+  }) => objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(
+    objc.newClosureBlock(
+      _closureCallable,
+      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: true, release: true)),
+      keepIsolateAlive,
+    ),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a listener block from a Dart function.
+  ///
+  /// This is based on FFI's NativeCallable.listener, and has the same
+  /// capabilities and limitations. This block can be invoked from any thread,
+  /// but only supports void functions, and is not run synchronously. See
+  /// NativeCallable.listener for more details.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> listener(
+    void Function(objc.NSArray) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _listenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapListenerBlock_xtuoz7(raw);
+    objc.objectRelease(raw.cast());
+    return objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(wrapper, retain: false, release: true);
+  }
+
+  /// Creates a blocking block from a Dart function.
+  ///
+  /// This callback can be invoked from any native thread, and will block the
+  /// caller until the callback is handled by the Dart isolate that created
+  /// the block. Async functions are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
+  /// has shut down, and the block is invoked by native code, it may block
+  /// indefinitely, or have other undefined behavior.
+  static objc.ObjCBlock<ffi.Void Function(objc.NSArray)> blocking(
+    void Function(objc.NSArray) fn, {
+    bool keepIsolateAlive = true,
+  }) {
+    final raw = objc.newClosureBlock(
+      _blockingCallable.nativeFunction.cast(),
+      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
+      keepIsolateAlive,
+    );
+    final rawListener = objc.newClosureBlock(
+      _blockingListenerCallable.nativeFunction.cast(),
+      (ffi.Pointer<objc.ObjCObjectImpl> arg0) => fn(objc.NSArray.fromPointer(arg0, retain: false, release: true)),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapBlockingBlock_xtuoz7(raw, rawListener, objc.objCContext);
+    objc.objectRelease(raw.cast());
+    objc.objectRelease(rawListener.cast());
+    return objc.ObjCBlock<ffi.Void Function(objc.NSArray)>(wrapper, retain: false, release: true);
+  }
+
+  static void _listenerTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) {
+    (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
+    objc.objectRelease(block.cast());
+  }
+
+  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>
+  _listenerCallable =
+      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>.listener(
+        _listenerTrampoline,
+      )..keepIsolateAlive = false;
+  static void _blockingTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+    ffi.Pointer<ffi.Void> waiter,
+    ffi.Pointer<objc.ObjCObjectImpl> arg0,
+  ) {
+    try {
+      (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
+    } catch (e) {
+    } finally {
+      objc.signalWaiter(waiter);
+      objc.objectRelease(block.cast());
+    }
+  }
+
+  static ffi.NativeCallable<
+    ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
+  >
+  _blockingCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
+        >.isolateLocal(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static ffi.NativeCallable<
+    ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
+  >
+  _blockingListenerCallable =
+      ffi.NativeCallable<
+          ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>, ffi.Pointer<objc.ObjCObjectImpl>)
+        >.listener(_blockingTrampoline)
+        ..keepIsolateAlive = false;
+  static void _fnPtrTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) => block
+      .ref
+      .target
+      .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> arg0)>>()
+      .asFunction<void Function(ffi.Pointer<objc.ObjCObjectImpl>)>()(arg0);
+  static ffi.Pointer<ffi.Void> _fnPtrCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>(
+        _fnPtrTrampoline,
+      ).cast();
+  static void _closureTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0) =>
+      (objc.getBlockClosure(block) as void Function(ffi.Pointer<objc.ObjCObjectImpl>))(arg0);
+  static ffi.Pointer<ffi.Void> _closureCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>(
+        _closureTrampoline,
+      ).cast();
+}
+
+/// Call operator for `objc.ObjCBlock<ffi.Void Function(objc.NSArray)>`.
+extension ObjCBlock_ffiVoid_NSArray$CallExtension on objc.ObjCBlock<ffi.Void Function(objc.NSArray)> {
+  void call(objc.NSArray arg0) =>
+      ref.pointer.ref.invoke
+          .cast<
+            ffi.NativeFunction<
+              ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<objc.ObjCObjectImpl> arg0)
+            >
+          >()
+          .asFunction<void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<objc.ObjCObjectImpl>)>()(
+        ref.pointer,
+        arg0.ref.pointer,
+      );
+}
+
+late final _sel_fetchDataRecordsOfTypes_completionHandler_ = objc.registerName(
+  "fetchDataRecordsOfTypes:completionHandler:",
+);
+final _objc_msgSend_o762yo = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCBlockImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCBlockImpl>,
+      )
+    >();
+
+/// Construction methods for `objc.ObjCBlock<ffi.Void Function()>`.
+abstract final class ObjCBlock_ffiVoid {
+  /// Returns a block that wraps the given raw block pointer.
+  static objc.ObjCBlock<ffi.Void Function()> fromPointer(
+    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
+    bool retain = false,
+    bool release = false,
+  }) => objc.ObjCBlock<ffi.Void Function()>(pointer, retain: retain, release: release);
+
+  /// Creates a block from a C function pointer.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  static objc.ObjCBlock<ffi.Void Function()> fromFunctionPointer(
+    ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>> ptr,
+  ) => objc.ObjCBlock<ffi.Void Function()>(
+    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a block from a Dart function.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function()> fromFunction(void Function() fn, {bool keepIsolateAlive = true}) =>
+      objc.ObjCBlock<ffi.Void Function()>(
+        objc.newClosureBlock(_closureCallable, () => fn(), keepIsolateAlive),
+        retain: false,
+        release: true,
+      );
+
+  /// Creates a listener block from a Dart function.
+  ///
+  /// This is based on FFI's NativeCallable.listener, and has the same
+  /// capabilities and limitations. This block can be invoked from any thread,
+  /// but only supports void functions, and is not run synchronously. See
+  /// NativeCallable.listener for more details.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function()> listener(void Function() fn, {bool keepIsolateAlive = true}) {
+    final raw = objc.newClosureBlock(_listenerCallable.nativeFunction.cast(), () => fn(), keepIsolateAlive);
+    final wrapper = _NativeLibrary_wrapListenerBlock_1pl9qdv(raw);
+    objc.objectRelease(raw.cast());
+    return objc.ObjCBlock<ffi.Void Function()>(wrapper, retain: false, release: true);
+  }
+
+  /// Creates a blocking block from a Dart function.
+  ///
+  /// This callback can be invoked from any native thread, and will block the
+  /// caller until the callback is handled by the Dart isolate that created
+  /// the block. Async functions are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
+  /// has shut down, and the block is invoked by native code, it may block
+  /// indefinitely, or have other undefined behavior.
+  static objc.ObjCBlock<ffi.Void Function()> blocking(void Function() fn, {bool keepIsolateAlive = true}) {
+    final raw = objc.newClosureBlock(_blockingCallable.nativeFunction.cast(), () => fn(), keepIsolateAlive);
+    final rawListener = objc.newClosureBlock(
+      _blockingListenerCallable.nativeFunction.cast(),
+      () => fn(),
+      keepIsolateAlive,
+    );
+    final wrapper = _NativeLibrary_wrapBlockingBlock_1pl9qdv(raw, rawListener, objc.objCContext);
+    objc.objectRelease(raw.cast());
+    objc.objectRelease(rawListener.cast());
+    return objc.ObjCBlock<ffi.Void Function()>(wrapper, retain: false, release: true);
+  }
+
+  static void _listenerTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+  ) {
+    (objc.getBlockClosure(block) as void Function())();
+    objc.objectRelease(block.cast());
+  }
+
+  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)> _listenerCallable =
+      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>.listener(_listenerTrampoline)
+        ..keepIsolateAlive = false;
+  static void _blockingTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Pointer<ffi.Void> waiter) {
+    try {
+      (objc.getBlockClosure(block) as void Function())();
+    } catch (e) {
+    } finally {
+      objc.signalWaiter(waiter);
+      objc.objectRelease(block.cast());
+    }
+  }
+
+  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>
+  _blockingCallable =
+      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>.isolateLocal(
+        _blockingTrampoline,
+      )..keepIsolateAlive = false;
+  static ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>
+  _blockingListenerCallable =
+      ffi.NativeCallable<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Pointer<ffi.Void>)>.listener(
+        _blockingTrampoline,
+      )..keepIsolateAlive = false;
+  static void _fnPtrTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+  ) => block.ref.target.cast<ffi.NativeFunction<ffi.Void Function()>>().asFunction<void Function()>()();
+  static ffi.Pointer<ffi.Void> _fnPtrCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>(_fnPtrTrampoline).cast();
+  static void _closureTrampoline(
+    ffi.Pointer<objc.ObjCBlockImpl> block,
+  ) => (objc.getBlockClosure(block) as void Function())();
+  static ffi.Pointer<ffi.Void> _closureCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>)>(_closureTrampoline).cast();
+}
+
+/// Call operator for `objc.ObjCBlock<ffi.Void Function()>`.
+extension ObjCBlock_ffiVoid$CallExtension on objc.ObjCBlock<ffi.Void Function()> {
+  void call() =>
+      ref.pointer.ref.invoke
+          .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl> block)>>()
+          .asFunction<void Function(ffi.Pointer<objc.ObjCBlockImpl>)>()(
+        ref.pointer,
+      );
+}
+
+late final _sel_removeDataOfTypes_modifiedSince_completionHandler_ = objc.registerName(
+  "removeDataOfTypes:modifiedSince:completionHandler:",
+);
+late final _class_WKHTTPCookieStore = objc.getClass("WKHTTPCookieStore");
+late final _sel_getAllCookies_ = objc.registerName("getAllCookies:");
+final _objc_msgSend_f167m6 = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCBlockImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, ffi.Pointer<objc.ObjCBlockImpl>)
+    >();
+late final _sel_setCookie_completionHandler_ = objc.registerName("setCookie:completionHandler:");
+
+/// WKHTTPCookieStore
+extension type WKHTTPCookieStore._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
+  /// Constructs a [WKHTTPCookieStore] that points to the same underlying object as [other].
+  WKHTTPCookieStore.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKHTTPCookieStore', iOS: (false, (11, 0, 0)), macOS: (false, (10, 13, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKHTTPCookieStore] that wraps the given raw object pointer.
+  WKHTTPCookieStore.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
+    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKHTTPCookieStore', iOS: (false, (11, 0, 0)), macOS: (false, (10, 13, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKHTTPCookieStore].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKHTTPCookieStore);
+}
+
+extension WKHTTPCookieStore$Methods on WKHTTPCookieStore {
+  /// getAllCookies:
+  void getAllCookies(objc.ObjCBlock<ffi.Void Function(objc.NSArray)> completionHandler) {
+    objc.checkOsVersionInternal(
+      'WKHTTPCookieStore.getAllCookies:',
+      iOS: (false, (11, 0, 0)),
+      macOS: (false, (10, 13, 0)),
+    );
+    _objc_msgSend_f167m6(object$.ref.pointer, _sel_getAllCookies_, completionHandler.ref.pointer);
+  }
+
+  /// setCookie:completionHandler:
+  void setCookie(NSHTTPCookie cookie, {objc.ObjCBlock<ffi.Void Function()>? completionHandler}) {
+    objc.checkOsVersionInternal(
+      'WKHTTPCookieStore.setCookie:completionHandler:',
+      iOS: (false, (11, 0, 0)),
+      macOS: (false, (10, 13, 0)),
+    );
+    _objc_msgSend_o762yo(
+      object$.ref.pointer,
+      _sel_setCookie_completionHandler_,
+      cookie.ref.pointer,
+      completionHandler?.ref.pointer ?? ffi.nullptr,
+    );
+  }
+}
+
+late final _sel_httpCookieStore = objc.registerName("httpCookieStore");
+
+/// WKWebsiteDataStore
+extension type WKWebsiteDataStore._(objc.ObjCObject object$)
+    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding {
+  /// Constructs a [WKWebsiteDataStore] that points to the same underlying object as [other].
+  WKWebsiteDataStore.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKWebsiteDataStore', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKWebsiteDataStore] that wraps the given raw object pointer.
+  WKWebsiteDataStore.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
+    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKWebsiteDataStore', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKWebsiteDataStore].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKWebsiteDataStore);
+
+  /// allWebsiteDataTypes
+  static objc.NSSet allWebsiteDataTypes() {
+    objc.checkOsVersionInternal(
+      'WKWebsiteDataStore.allWebsiteDataTypes',
+      iOS: (false, (9, 0, 0)),
+      macOS: (false, (10, 11, 0)),
+    );
+    final $ret = _objc_msgSend_151sglz(_class_WKWebsiteDataStore, _sel_allWebsiteDataTypes);
+    return objc.NSSet.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// nonPersistentDataStore
+  static WKWebsiteDataStore nonPersistentDataStore() {
+    objc.checkOsVersionInternal(
+      'WKWebsiteDataStore.nonPersistentDataStore',
+      iOS: (false, (9, 0, 0)),
+      macOS: (false, (10, 11, 0)),
+    );
+    final $ret = _objc_msgSend_151sglz(_class_WKWebsiteDataStore, _sel_nonPersistentDataStore);
+    return WKWebsiteDataStore.fromPointer($ret, retain: true, release: true);
+  }
+}
+
+extension WKWebsiteDataStore$Methods on WKWebsiteDataStore {
+  /// fetchDataRecordsOfTypes:completionHandler:
+  void fetchDataRecordsOfTypes(
+    objc.NSSet dataTypes, {
+    required objc.ObjCBlock<ffi.Void Function(objc.NSArray)> completionHandler,
+  }) {
+    objc.checkOsVersionInternal(
+      'WKWebsiteDataStore.fetchDataRecordsOfTypes:completionHandler:',
+      iOS: (false, (9, 0, 0)),
+      macOS: (false, (10, 11, 0)),
+    );
+    _objc_msgSend_o762yo(
+      object$.ref.pointer,
+      _sel_fetchDataRecordsOfTypes_completionHandler_,
+      dataTypes.ref.pointer,
+      completionHandler.ref.pointer,
+    );
+  }
+
+  /// httpCookieStore
+  WKHTTPCookieStore get httpCookieStore {
+    objc.checkOsVersionInternal(
+      'WKWebsiteDataStore.httpCookieStore',
+      iOS: (false, (11, 0, 0)),
+      macOS: (false, (10, 13, 0)),
+    );
+    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_httpCookieStore);
+    return WKHTTPCookieStore.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// removeDataOfTypes:modifiedSince:completionHandler:
+  void removeDataOfTypes(
+    objc.NSSet dataTypes, {
+    required objc.NSDate modifiedSince,
+    required objc.ObjCBlock<ffi.Void Function()> completionHandler,
+  }) {
+    objc.checkOsVersionInternal(
+      'WKWebsiteDataStore.removeDataOfTypes:modifiedSince:completionHandler:',
+      iOS: (false, (9, 0, 0)),
+      macOS: (false, (10, 11, 0)),
+    );
+    _objc_msgSend_18qun1e(
+      object$.ref.pointer,
+      _sel_removeDataOfTypes_modifiedSince_completionHandler_,
+      dataTypes.ref.pointer,
+      modifiedSince.ref.pointer,
+      completionHandler.ref.pointer,
+    );
+  }
+}
+
+late final _sel_setWebsiteDataStore_ = objc.registerName("setWebsiteDataStore:");
+
+/// WKWebViewConfiguration
+extension type WKWebViewConfiguration._(objc.ObjCObject object$)
+    implements objc.ObjCObject, objc.NSObject, objc.NSSecureCoding, objc.NSCopying {
+  /// Constructs a [WKWebViewConfiguration] that points to the same underlying object as [other].
+  WKWebViewConfiguration.as(objc.ObjCObject other) : object$ = other {
+    objc.checkOsVersionInternal('WKWebViewConfiguration', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Constructs a [WKWebViewConfiguration] that wraps the given raw object pointer.
+  WKWebViewConfiguration.fromPointer(
+    ffi.Pointer<objc.ObjCObjectImpl> other, {
+    bool retain = false,
+    bool release = false,
+  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    objc.checkOsVersionInternal('WKWebViewConfiguration', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [WKWebViewConfiguration].
+  static bool isA(objc.ObjCObject obj) =>
+      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKWebViewConfiguration);
+
+  /// new
+  static WKWebViewConfiguration new$() {
+    final $ret = _objc_msgSend_151sglz(_class_WKWebViewConfiguration, _sel_new);
+    return WKWebViewConfiguration.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// Returns a new instance of WKWebViewConfiguration constructed with the default `new` method.
+  WKWebViewConfiguration() : this.as(new$().object$);
+}
+
+extension WKWebViewConfiguration$Methods on WKWebViewConfiguration {
+  /// setUserContentController:
+  set userContentController(WKUserContentController value) {
+    objc.checkOsVersionInternal(
+      'WKWebViewConfiguration.setUserContentController:',
+      iOS: (false, (8, 0, 0)),
+      macOS: (false, (10, 10, 0)),
+    );
+    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_setUserContentController_, value.ref.pointer);
+  }
+
+  /// setWebsiteDataStore:
+  set websiteDataStore(WKWebsiteDataStore value) {
+    objc.checkOsVersionInternal(
+      'WKWebViewConfiguration.setWebsiteDataStore:',
+      iOS: (false, (9, 0, 0)),
+      macOS: (false, (10, 11, 0)),
+    );
+    _objc_msgSend_xtuoz7(object$.ref.pointer, _sel_setWebsiteDataStore_, value.ref.pointer);
+  }
+}
+
 late final _sel_initWithFrame_configuration_ = objc.registerName("initWithFrame:configuration:");
 final _objc_msgSend_gxusyk = objc.msgSendPointer
     .cast<
@@ -6039,26 +5671,6 @@ final _objc_msgSend_gxusyk = objc.msgSendPointer
       )
     >();
 late final _sel_loadRequest_ = objc.registerName("loadRequest:");
-late final _sel_loadHTMLString_baseURL_ = objc.registerName("loadHTMLString:baseURL:");
-final _objc_msgSend_15qeuct = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Pointer<objc.ObjCObjectImpl> Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      ffi.Pointer<objc.ObjCObjectImpl> Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-      )
-    >();
 late final _sel_loadData_MIMEType_characterEncodingName_baseURL_ = objc.registerName(
   "loadData:MIMEType:characterEncodingName:baseURL:",
 );
@@ -6085,8 +5697,6 @@ final _objc_msgSend_s92gih = objc.msgSendPointer
         ffi.Pointer<objc.ObjCObjectImpl>,
       )
     >();
-late final _sel_title = objc.registerName("title");
-late final _sel_isLoading = objc.registerName("isLoading");
 late final _sel_stopLoading = objc.registerName("stopLoading");
 
 /// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl>, objc.NSError?)>`.
@@ -6383,9 +5993,7 @@ final _objc_msgSend_e1wgee = objc.msgSendPointer
         ffi.Pointer<objc.ObjCBlockImpl>,
       )
     >();
-late final _sel_customUserAgent = objc.registerName("customUserAgent");
 late final _sel_setCustomUserAgent_ = objc.registerName("setCustomUserAgent:");
-late final _sel_isInspectable = objc.registerName("isInspectable");
 late final _sel_setInspectable_ = objc.registerName("setInspectable:");
 final _objc_msgSend_1s56lr9 = objc.msgSendPointer
     .cast<
@@ -6450,20 +6058,6 @@ extension WKWebView$Methods on WKWebView {
     );
   }
 
-  /// configuration
-  WKWebViewConfiguration get configuration {
-    objc.checkOsVersionInternal('WKWebView.configuration', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_configuration);
-    return WKWebViewConfiguration.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// customUserAgent
-  objc.NSString? get customUserAgent {
-    objc.checkOsVersionInternal('WKWebView.customUserAgent', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_customUserAgent);
-    return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
-  }
-
   /// evaluateJavaScript:completionHandler:
   void evaluateJavaScript(
     objc.NSString javaScriptString, {
@@ -6498,18 +6092,6 @@ extension WKWebView$Methods on WKWebView {
     return WKWebView.fromPointer($ret, retain: false, release: true);
   }
 
-  /// isInspectable
-  bool get isInspectable {
-    objc.checkOsVersionInternal('WKWebView.isInspectable', iOS: (false, (16, 4, 0)), macOS: (false, (13, 3, 0)));
-    return _objc_msgSend_91o635(object$.ref.pointer, _sel_isInspectable);
-  }
-
-  /// isLoading
-  bool get isLoading {
-    objc.checkOsVersionInternal('WKWebView.isLoading', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    return _objc_msgSend_91o635(object$.ref.pointer, _sel_isLoading);
-  }
-
   /// loadData:MIMEType:characterEncodingName:baseURL:
   WKNavigation? loadData(
     objc.NSData data, {
@@ -6533,34 +6115,11 @@ extension WKWebView$Methods on WKWebView {
     return $ret.address == 0 ? null : WKNavigation.fromPointer($ret, retain: true, release: true);
   }
 
-  /// loadHTMLString:baseURL:
-  WKNavigation? loadHTMLString(objc.NSString string, {objc.NSURL? baseURL}) {
-    objc.checkOsVersionInternal(
-      'WKWebView.loadHTMLString:baseURL:',
-      iOS: (false, (8, 0, 0)),
-      macOS: (false, (10, 10, 0)),
-    );
-    final $ret = _objc_msgSend_15qeuct(
-      object$.ref.pointer,
-      _sel_loadHTMLString_baseURL_,
-      string.ref.pointer,
-      baseURL?.ref.pointer ?? ffi.nullptr,
-    );
-    return $ret.address == 0 ? null : WKNavigation.fromPointer($ret, retain: true, release: true);
-  }
-
   /// loadRequest:
   WKNavigation? loadRequest(NSURLRequest request) {
     objc.checkOsVersionInternal('WKWebView.loadRequest:', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
     final $ret = _objc_msgSend_1sotr3r(object$.ref.pointer, _sel_loadRequest_, request.ref.pointer);
     return $ret.address == 0 ? null : WKNavigation.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// navigationDelegate
-  WKNavigationDelegate? get navigationDelegate {
-    objc.checkOsVersionInternal('WKWebView.navigationDelegate', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_navigationDelegate);
-    return $ret.address == 0 ? null : WKNavigationDelegate.fromPointer($ret, retain: true, release: true);
   }
 
   /// setCustomUserAgent:
@@ -6589,56 +6148,5 @@ extension WKWebView$Methods on WKWebView {
   void stopLoading() {
     objc.checkOsVersionInternal('WKWebView.stopLoading', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
     _objc_msgSend_1pl9qdv(object$.ref.pointer, _sel_stopLoading);
-  }
-
-  /// title
-  objc.NSString? get title {
-    objc.checkOsVersionInternal('WKWebView.title', iOS: (false, (8, 0, 0)), macOS: (false, (10, 10, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_title);
-    return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
-  }
-}
-
-late final _class_WKWebsiteDataRecord = objc.getClass("WKWebsiteDataRecord");
-late final _sel_displayName = objc.registerName("displayName");
-late final _sel_dataTypes = objc.registerName("dataTypes");
-
-/// WKWebsiteDataRecord
-extension type WKWebsiteDataRecord._(objc.ObjCObject object$) implements objc.ObjCObject, objc.NSObject {
-  /// Constructs a [WKWebsiteDataRecord] that points to the same underlying object as [other].
-  WKWebsiteDataRecord.as(objc.ObjCObject other) : object$ = other {
-    objc.checkOsVersionInternal('WKWebsiteDataRecord', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    assert(isA(object$));
-  }
-
-  /// Constructs a [WKWebsiteDataRecord] that wraps the given raw object pointer.
-  WKWebsiteDataRecord.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
-    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
-    objc.checkOsVersionInternal('WKWebsiteDataRecord', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    assert(isA(object$));
-  }
-
-  /// Returns whether [obj] is an instance of [WKWebsiteDataRecord].
-  static bool isA(objc.ObjCObject obj) =>
-      _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_WKWebsiteDataRecord);
-}
-
-extension WKWebsiteDataRecord$Methods on WKWebsiteDataRecord {
-  /// dataTypes
-  objc.NSSet get dataTypes {
-    objc.checkOsVersionInternal('WKWebsiteDataRecord.dataTypes', iOS: (false, (9, 0, 0)), macOS: (false, (10, 11, 0)));
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_dataTypes);
-    return objc.NSSet.fromPointer($ret, retain: true, release: true);
-  }
-
-  /// displayName
-  objc.NSString get displayName {
-    objc.checkOsVersionInternal(
-      'WKWebsiteDataRecord.displayName',
-      iOS: (false, (9, 0, 0)),
-      macOS: (false, (10, 11, 0)),
-    );
-    final $ret = _objc_msgSend_151sglz(object$.ref.pointer, _sel_displayName);
-    return objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 }
