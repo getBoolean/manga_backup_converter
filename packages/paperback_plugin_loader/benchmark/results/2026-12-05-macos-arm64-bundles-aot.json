@@ -1,0 +1,235 @@
+{
+  "benchmark": "paperback-bundles-v1",
+  "engine": "0.18.0",
+  "os": "macos",
+  "osVersion": "Version 27.0 (Build 26A428)",
+  "dartVersion": "3.14.0",
+  "executable": "bundle_benchmark_main",
+  "device": {
+    "physicalMemoryBytes": 17179869184,
+    "threadStackBytes": 1057551,
+    "processors": 8,
+    "calibrationMicros": 27492
+  },
+  "threadStackAvailableBytes": 1057599,
+  "stackCeilingBytes": 528799,
+  "jsFrameStackBytes": 1011,
+  "maxRecursionDepthAtStackCeiling": 523,
+  "workloads": {
+    "inkdex-0.9/MangaDex:load": {
+      "medianMicros": 55791,
+      "p95Micros": 58494,
+      "peakAllocatedBytes": 5380680,
+      "minimalHeapLimitBytes": 5529447,
+      "minimalStackLimitBytes": 36661,
+      "deadlineOvershootMicros": [
+        394,
+        3111,
+        11451,
+        11960,
+        22478,
+        30534
+      ]
+    },
+    "inkdex-0.9/MangaDex:search": {
+      "medianMicros": 867,
+      "p95Micros": 1260,
+      "peakAllocatedBytes": 3849351,
+      "minimalHeapLimitBytes": 5478041,
+      "minimalStackLimitBytes": 36661,
+      "deadlineOvershootMicros": [
+        41,
+        71,
+        118,
+        175,
+        316
+      ]
+    },
+    "inkdex-0.9/MangaDex:details": {
+      "medianMicros": 13117,
+      "p95Micros": 13736,
+      "peakAllocatedBytes": 9595357,
+      "minimalHeapLimitBytes": 9716542,
+      "minimalStackLimitBytes": 36661,
+      "deadlineOvershootMicros": [
+        269,
+        572,
+        916,
+        3615,
+        6083
+      ]
+    },
+    "inkdex-0.9/WeebCentral:load": {
+      "medianMicros": 45705,
+      "p95Micros": 47042,
+      "peakAllocatedBytes": 4540013,
+      "minimalHeapLimitBytes": 4584299,
+      "minimalStackLimitBytes": 28527,
+      "deadlineOvershootMicros": [
+        384,
+        2494,
+        9504,
+        12405,
+        18718,
+        26861
+      ]
+    },
+    "inkdex-0.9/WeebCentral:search": {
+      "medianMicros": 7299,
+      "p95Micros": 7486,
+      "peakAllocatedBytes": 3170646,
+      "minimalHeapLimitBytes": 4619056,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        71,
+        107,
+        124,
+        142,
+        144,
+        145,
+        172
+      ]
+    },
+    "inkdex-0.9/WeebCentral:details": {
+      "medianMicros": 237185,
+      "p95Micros": 242430,
+      "peakAllocatedBytes": 6449882,
+      "minimalHeapLimitBytes": 6481705,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        31,
+        38,
+        115,
+        158,
+        300,
+        443
+      ]
+    },
+    "gabrielcwt-0.8/WeebCentral:load": {
+      "medianMicros": 29886,
+      "p95Micros": 31067,
+      "peakAllocatedBytes": 3647783,
+      "minimalHeapLimitBytes": 3676874,
+      "minimalStackLimitBytes": 32594,
+      "deadlineOvershootMicros": [
+        986,
+        5435,
+        5753,
+        11100,
+        11297
+      ]
+    },
+    "gabrielcwt-0.8/WeebCentral:search": {
+      "medianMicros": 7239,
+      "p95Micros": 7405,
+      "peakAllocatedBytes": 2645794,
+      "minimalHeapLimitBytes": 3847153,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        38,
+        96,
+        159,
+        208,
+        222,
+        242
+      ]
+    },
+    "gabrielcwt-0.8/WeebCentral:details": {
+      "medianMicros": 233433,
+      "p95Micros": 239170,
+      "peakAllocatedBytes": 5760057,
+      "minimalHeapLimitBytes": 5867329,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        67,
+        78,
+        148,
+        155,
+        158
+      ]
+    },
+    "numby-0.8/WeebCentral:load": {
+      "medianMicros": 62260,
+      "p95Micros": 65054,
+      "peakAllocatedBytes": 6258483,
+      "minimalHeapLimitBytes": 6311240,
+      "minimalStackLimitBytes": 32594,
+      "deadlineOvershootMicros": [
+        417,
+        3663,
+        12369,
+        17378,
+        24459,
+        35293
+      ]
+    },
+    "numby-0.8/WeebCentral:search": {
+      "medianMicros": 7197,
+      "p95Micros": 7336,
+      "peakAllocatedBytes": 4158325,
+      "minimalHeapLimitBytes": 6404700,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        42,
+        107,
+        114,
+        125,
+        148,
+        168
+      ]
+    },
+    "numby-0.8/WeebCentral:details": {
+      "medianMicros": 233554,
+      "p95Micros": 235348,
+      "peakAllocatedBytes": 7423481,
+      "minimalHeapLimitBytes": 7514612,
+      "minimalStackLimitBytes": 48863,
+      "deadlineOvershootMicros": [
+        84,
+        127,
+        140,
+        143,
+        290
+      ]
+    },
+    "community-0.8/MangaDex:load": {
+      "medianMicros": 36498,
+      "p95Micros": 39163,
+      "peakAllocatedBytes": 4204349,
+      "minimalHeapLimitBytes": 4301082,
+      "minimalStackLimitBytes": 24460,
+      "deadlineOvershootMicros": [
+        1664,
+        7406,
+        7451,
+        12826,
+        14640
+      ]
+    },
+    "inkdex-0.9/MangaFire:load": {
+      "medianMicros": 22461,
+      "p95Micros": 23024,
+      "peakAllocatedBytes": 3559024,
+      "minimalHeapLimitBytes": 3606145,
+      "minimalStackLimitBytes": 24460,
+      "deadlineOvershootMicros": [
+        1138,
+        1355,
+        2176,
+        6366,
+        11258
+      ]
+    }
+  },
+  "slowestOperation": "inkdex-0.9/WeebCentral:details",
+  "maxDeadlineOvershootMicros": 35293,
+  "largestReplyToDartMicros": 1700,
+  "largestReplyEncodeMicros": 1374,
+  "profile": {
+    "source": "U6 real Paperback bundles (14 workloads, replayed captures), macos, bundle_benchmark_main",
+    "peakHeapBytes": 9716542,
+    "peakStackBytes": 48863,
+    "slowestOperationMicros": 242430,
+    "referenceCalibrationMicros": 27492
+  }
+}
