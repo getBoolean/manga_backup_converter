@@ -246,12 +246,13 @@ Always run `melos run generate` after modifying annotated model classes. The env
 
 ## CI
 
-GitHub Actions runs on all branches: format verification, analysis, tests with coverage (Codecov), then platform builds (iOS, Android, Web, Windows, Linux). Flutter 3.50.0 stable (Dart 3.14).
-- All `actions/checkout@v4` steps require `submodules: true` — wasm3 vendored source is a git submodule at `packages/wasm3/vendor/wasm3`
+GitHub Actions CI is disabled (`ci.yml` is kept unchanged but disabled in the repository settings); all tests and verification run locally before a merge. `docs/CI.md` maps each of the 15 former required checks and the extra gates (format, JNI binding drift, notices `--check`, Android/iOS package checks, evidence receipts, benchmark results, packaging smoke) to local commands per host, and `dart run tool/verify_local.dart` runs the Windows or Linux portion in order with a pass/fail summary. Flutter 3.50.0 stable (Dart 3.14).
+- Submodules must be initialised (`git submodule update --init --recursive`) — wasm3 and QuickJS-ng vendored sources are submodules
 - `test_with_coverage` defaults to VM service port 8181; concurrent `melos exec` causes port conflicts and hangs — test scripts use `concurrency: 1`
-- CI `test` job installs Rust toolchain (`dtolnay/rust-toolchain@stable`) on Windows/Linux before tests — scraper build hook needs `cargo`; without it, the hook downloads rustup from scratch and hangs
-- CI `test` job has `timeout-minutes: 30` as a safety net against hangs
-- CI flutter build jobs run from repo root — build artifacts are under `build/`
+- Desktop test hosts need Rust (`cargo`) before tests — the scraper build hook needs it; without it, the hook downloads rustup from scratch and hangs
+- Run the Gradle `installDist fixtureJar_prefs fixtureJar_cloudflare` tasks before the Dart suites, or the Tachi loader/e2e tests skip
+- Linux verification in WSL2 runs from a clone on the Linux filesystem, never `/mnt/c` (shared `.dart_tool`/`build/` corrupt both hosts)
+- Flutter builds run from repo root — build artifacts are under `build/`
 
 ## Commits
 
