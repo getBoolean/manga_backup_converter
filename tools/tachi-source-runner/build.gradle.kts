@@ -56,12 +56,6 @@ tasks.register<Jar>("androidFixtureJar") {
     from(androidFixtureExt.output)
 }
 
-// Manual capture tool: records live site responses once. Never run by tests.
-val capture: SourceSet by sourceSets.creating {
-    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
-    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
-}
-
 dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlin.reflect)
@@ -154,15 +148,6 @@ tasks.test {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showStandardStreams = false
     }
-}
-
-tasks.register<JavaExec>("capture") {
-    group = "verification"
-    description = "Manual one-time capture of qualification source responses (never run by tests)."
-    classpath = capture.runtimeClasspath
-    mainClass = "mangabackup.tachi.capture.CaptureToolKt"
-    workingDir = repoRoot
-    args = (project.findProperty("captureArgs") as String?)?.split(' ')?.filter { it.isNotBlank() } ?: emptyList()
 }
 
 // Resolves every configuration so `--write-locks` covers the whole graph.

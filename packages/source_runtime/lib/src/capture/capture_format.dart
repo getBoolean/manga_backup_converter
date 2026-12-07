@@ -16,6 +16,9 @@ const String captureBodiesDirName = 'bodies';
 /// The only body path a capture manifest may name.
 final RegExp captureBodyFilePattern = RegExp(r'^bodies/[0-9a-f]{64}\.bin$');
 
+/// The only response headers stored in captures for replay.
+const Set<String> recordedResponseHeaders = <String>{'content-type', 'location', 'retry-after', 'cf-mitigated'};
+
 /// Lowercase hex SHA-256 of [bytes].
 String sha256Hex(List<int> bytes) => sha256.convert(bytes).toString();
 

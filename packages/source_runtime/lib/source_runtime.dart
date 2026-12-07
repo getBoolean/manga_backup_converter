@@ -17,4 +17,3 @@ export 'src/backends/worker_source_session.dart';
 export 'src/backends/worker_supervisor.dart';
 export 'src/capture/capture_format.dart';
 export 'src/capture/capture_http.dart';
-export 'src/capture/capture_recorder.dart';

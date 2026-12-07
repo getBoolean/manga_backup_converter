@@ -7,7 +7,6 @@ import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_runtime.dart';
 import 'package:test/scaffolding.dart';
@@ -18,52 +17,51 @@ void main() {
   setUp(() => temp = Directory.systemTemp.createTempSync('capture_test'));
   tearDown(() => temp.deleteSync(recursive: true));
 
-  /// Records through a MockClient (no network) and writes a capture directory.
-  Future<Directory> record({required String body, Set<String> volatile = const <String>{}}) async {
-    final upstream = MockClient(
-      (http.Request r) async => http.Response(
-        body,
-        200,
-        headers: <String, String>{
-          'content-type': 'text/html',
-          'set-cookie': 'session=leak',
-          'content-encoding': 'gzip',
-        },
-      ),
-    );
-    final recorder = RecordingHttpClient(
-      upstream,
-      minInterval: Duration.zero,
-      licence: 'test licence',
-      volatileQueryParameters: volatile,
-    );
-    await recorder.get(Uri.parse('https://source.test/search?q=onimai&ts=1&page=1'));
-    await recorder.post(
-      Uri.parse('https://source.test/api'),
-      body: '{"a":1}',
-      headers: <String, String>{'cookie': 'c=1'},
-    );
+  /// Writes a synthetic capture directory with a GET and a POST exchange.
+  Directory writeCapture({
+    required String body,
+    Set<String> volatile = const <String>{},
+    Map<String, CapturedCookieValue> allowList = const <String, CapturedCookieValue>{},
+    List<CapturedCookie> cookies = const <CapturedCookie>[],
+  }) {
     final dir = Directory(p.join(temp.path, 'test', 'src'));
-    recorder.writeTo(dir, ecosystem: 'test', source: 'src');
+    Directory(p.join(dir.path, captureBodiesDirName)).createSync(recursive: true);
+    final Uint8List bytes = Uint8List.fromList(utf8.encode(body));
+    final String digest = sha256Hex(bytes);
+    final String bodyFile = '$captureBodiesDirName/$digest.bin';
+    File(p.join(dir.path, bodyFile)).writeAsBytesSync(bytes);
+    final Uri getUrl = Uri.parse('https://source.test/search?q=onimai&ts=1&page=1');
+    final Uri postUrl = Uri.parse('https://source.test/api');
+    final manifest = CaptureManifest(
+      ecosystem: 'test',
+      source: 'src',
+      recordedAt: DateTime.utc(2026, 11, 1),
+      volatileQueryParameters: volatile,
+      setCookieAllowList: allowList,
+      exchanges: <CaptureExchange>[
+        CaptureExchange(
+          key: CaptureKey(method: 'GET', url: getUrl, volatile: volatile),
+          status: 200,
+          headers: const <String, String>{'content-type': 'text/html'},
+          bodyFile: bodyFile,
+          artifact: CaptureArtifact(sourceUrl: '$getUrl', sha256: digest, size: bytes.length, licence: 'test licence'),
+          setCookies: cookies,
+        ),
+        CaptureExchange(
+          key: CaptureKey.forRequest('POST', postUrl, utf8.encode('{"a":1}'), volatile: volatile),
+          status: 200,
+          headers: const <String, String>{'content-type': 'text/html'},
+          bodyFile: bodyFile,
+          artifact: CaptureArtifact(sourceUrl: '$postUrl', sha256: digest, size: bytes.length, licence: 'test licence'),
+        ),
+      ],
+    );
+    File(p.join(dir.path, captureManifestFileName)).writeAsStringSync(manifest.encode());
     return dir;
   }
 
-  test('records provenance per artifact and never stores cookies or framing headers', () async {
-    final Directory dir = await record(body: '<html>ok</html>');
-    final String manifest = File(p.join(dir.path, captureManifestFileName)).readAsStringSync();
-    check(manifest).not((Subject<String> it) => it.contains('session=leak'));
-    check(manifest).not((Subject<String> it) => it.contains('c=1'));
-    check(manifest).not((Subject<String> it) => it.contains('content-encoding'));
-    final parsed = CaptureManifest.fromJson(jsonDecode(manifest) as Map<String, Object?>);
-    for (final CaptureExchange e in parsed.exchanges) {
-      check(e.artifact.licence).equals('test licence');
-      check(e.artifact.sourceUrl).startsWith('https://source.test/');
-      check(e.artifact.sha256).equals(sha256Hex(File(p.join(dir.path, e.bodyFile)).readAsBytesSync()));
-    }
-  });
-
   test('replay serves committed captures with query order ignored', () async {
-    final Directory dir = await record(body: '<html>ok</html>');
+    final Directory dir = writeCapture(body: '<html>ok</html>');
     final replay = ReplayHttpClient(loadCaptureSet(dir));
     final http.Response r = await replay.get(Uri.parse('https://source.test/search?page=1&ts=1&q=onimai'));
     check(r.body).equals('<html>ok</html>');
@@ -73,7 +71,7 @@ void main() {
   });
 
   test('replay fails any request without a capture and records the miss', () async {
-    final Directory dir = await record(body: 'x');
+    final Directory dir = writeCapture(body: 'x');
     final replay = ReplayHttpClient(loadCaptureSet(dir));
     await check(replay.get(Uri.parse('https://source.test/other'))).throws<CaptureMissException>();
     await check(replay.post(Uri.parse('https://source.test/api'), body: '{"a":2}')).throws<CaptureMissException>();
@@ -81,26 +79,17 @@ void main() {
   });
 
   test('volatile query parameters match by name only', () async {
-    final Directory dir = await record(body: 'x', volatile: <String>{'ts'});
+    final Directory dir = writeCapture(body: 'x', volatile: <String>{'ts'});
     final replay = ReplayHttpClient(loadCaptureSet(dir));
     check((await replay.get(Uri.parse('https://source.test/search?q=onimai&ts=999&page=1'))).body).equals('x');
     await check(replay.get(Uri.parse('https://source.test/search?q=other&ts=1&page=1'))).throws<CaptureMissException>();
   });
 
-  test('a body that no longer matches its recorded SHA-256 refuses to load', () async {
-    final Directory dir = await record(body: 'original');
+  test('a body that no longer matches its recorded SHA-256 refuses to load', () {
+    final Directory dir = writeCapture(body: 'original');
     final File body = Directory(p.join(dir.path, captureBodiesDirName)).listSync().whereType<File>().first;
     body.writeAsStringSync('changed');
     check(() => loadCaptureSet(dir)).throws<FormatException>();
-  });
-
-  test('the recorder refuses URLs that carry credentials', () async {
-    final recorder = RecordingHttpClient(
-      MockClient((_) async => http.Response('', 200)),
-      minInterval: Duration.zero,
-      licence: 'l',
-    );
-    await check(recorder.get(Uri.parse('https://source.test/x?access_token=abc'))).throws<StateError>();
   });
 
   test('committed Aidoku captures load and verify', () {
@@ -116,30 +105,7 @@ void main() {
     }
   });
 
-  group('protocol 1.3 capture cookies and challenge headers', () {
-    const token = 'tok-9f8e7d6c5b4a';
-    final Uri search = Uri.parse('https://mangahub.test/search?q=onimai');
-
-    MockClient upstream() => MockClient((http.Request r) async {
-      if (r.url.path == '/search') {
-        return http.Response(
-          '<html>results</html>',
-          200,
-          headers: <String, String>{
-            'content-type': 'text/html',
-            // package:http joins repeated Set-Cookie headers with commas; the
-            // Expires date has a comma of its own.
-            'set-cookie': <String>[
-              'mhub_access=$token; Path=/; Domain=mangahub.test; Expires=Wed, 21 Oct 2026 07:28:00 GMT; HttpOnly',
-              'consent=yes; Path=/',
-              'tracker=abc; Max-Age=60',
-            ].join(','),
-          },
-        );
-      }
-      return http.Response('challenge', 403, headers: <String, String>{'cf-mitigated': 'challenge'});
-    });
-
+  group('capture cookies and integrity', () {
     test('splits a joined Set-Cookie header without breaking Expires dates', () {
       final List<ParsedSetCookie> cookies = parseSetCookieHeader(
         'a=1; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT, b=2; Domain=x.test,c=3',
@@ -150,71 +116,28 @@ void main() {
       check(parseSetCookieHeader('novalue; Path=/')).isEmpty();
     });
 
-    test('records only allow-listed cookies, redacted where asked, and keeps cf-mitigated', () async {
-      final recorder = RecordingHttpClient(
-        upstream(),
-        minInterval: Duration.zero,
-        licence: 'test licence',
-        setCookieAllowList: const <String, CapturedCookieValue>{
+    test('replay serves allow-listed cookies as a joined Set-Cookie header', () async {
+      final Directory dir = writeCapture(
+        body: '<html>ok</html>',
+        allowList: const <String, CapturedCookieValue>{
           'mhub_access': CapturedCookieValue.redact,
           'consent': CapturedCookieValue.keep,
         },
+        cookies: const <CapturedCookie>[
+          CapturedCookie(
+            name: 'mhub_access',
+            value: CapturedCookie.redactedValue,
+            path: '/',
+            domain: 'mangahub.test',
+            redacted: true,
+          ),
+          CapturedCookie(name: 'consent', value: 'yes', path: '/'),
+        ],
       );
-      final http.Response live = await recorder.get(search);
-      // The live scenario keeps working with the real token.
-      check(live.headers['set-cookie']).equals('mhub_access=$token; Path=/; Domain=mangahub.test, consent=yes; Path=/');
-      final http.Response challenged = await recorder.get(Uri.parse('https://mangahub.test/manga/onimai'));
-      check(challenged.headers['cf-mitigated']).equals('challenge');
-      // The token is now a known secret: a URL carrying it aborts the recording.
-      await check(recorder.get(Uri.parse('https://mangahub.test/api?access=$token'))).throws<StateError>();
-
-      final dir = Directory(p.join(temp.path, 'mangahub'));
-      recorder.writeTo(dir, ecosystem: 'test', source: 'mangahub');
-      final String manifest = File(p.join(dir.path, captureManifestFileName)).readAsStringSync();
-      check(manifest).not((Subject<String> it) => it.contains(token));
-      check(manifest).not((Subject<String> it) => it.contains('tracker'));
-      check(manifest).not((Subject<String> it) => it.contains('Expires'));
-
-      final CaptureSet set = loadCaptureSet(dir);
-      check(set.manifest.setCookieAllowList).deepEquals(<String, CapturedCookieValue>{
-        'mhub_access': CapturedCookieValue.redact,
-        'consent': CapturedCookieValue.keep,
-      });
-      final CapturedResponse r = set.lookup(set.manifest.keyFor('GET', search, null));
-      check(r.setCookies).deepEquals(const <CapturedCookie>[
-        CapturedCookie(
-          name: 'mhub_access',
-          value: CapturedCookie.redactedValue,
-          path: '/',
-          domain: 'mangahub.test',
-          redacted: true,
-        ),
-        CapturedCookie(name: 'consent', value: 'yes', path: '/'),
-      ]);
-
-      final replay = ReplayHttpClient(set);
-      final http.Response replayed = await replay.get(search);
-      check(replayed.headers['set-cookie'])
+      final replay = ReplayHttpClient(loadCaptureSet(dir));
+      final http.Response r = await replay.get(Uri.parse('https://source.test/search?q=onimai&ts=1&page=1'));
+      check(r.headers['set-cookie'])
           .equals('mhub_access=redacted; Path=/; Domain=mangahub.test, consent=yes; Path=/');
-      final http.Response replayedChallenge = await replay.get(Uri.parse('https://mangahub.test/manga/onimai'));
-      check(replayedChallenge.statusCode).equals(403);
-      check(replayedChallenge.headers['cf-mitigated']).equals('challenge');
-      check(replay.misses).isEmpty();
-    });
-
-    test('records no cookie by default, and a manifest without cookies encodes as before', () async {
-      final recorder = RecordingHttpClient(upstream(), minInterval: Duration.zero, licence: 'test licence');
-      check(recorder.setCookieAllowList).isEmpty();
-      final http.Response live = await recorder.get(search);
-      check(live.headers.containsKey('set-cookie')).isFalse();
-      final dir = Directory(p.join(temp.path, 'plain'));
-      recorder.writeTo(dir, ecosystem: 'test', source: 'plain');
-      final json =
-          jsonDecode(File(p.join(dir.path, captureManifestFileName)).readAsStringSync()) as Map<String, Object?>;
-      check(json.containsKey('setCookieAllowList')).isFalse();
-      final exchange = (json['exchanges']! as List<Object?>).single! as Map<String, Object?>;
-      check((exchange['response']! as Map<String, Object?>).containsKey('setCookies')).isFalse();
-      check(json['format']).equals(captureFormatVersion);
     });
 
     test('a manifest cannot name a body outside bodies/<sha256>.bin (L5)', () {
@@ -244,9 +167,7 @@ void main() {
         final String text = File(p.join(dir.path, captureManifestFileName)).readAsStringSync();
         final committed = jsonDecode(text) as Map<String, Object?>;
         final reencoded = jsonDecode(set.manifest.encode()) as Map<String, Object?>;
-        // Other recorders (the Kotlin and Paperback tools) sign their own name.
         reencoded['recordedBy'] = committed['recordedBy'];
-        // They also write timestamps with other precision; compare instants.
         check(
           because: dir.path,
           DateTime.parse(reencoded['recordedAt']! as String),
