@@ -170,33 +170,34 @@ void runBrowserPortContractSuite(
         ).isA<BrowserCompleted<BrowserPage>>();
       });
 
-      for (final url in <String>[
-        'file:///etc/passwd',
-        'file:///C:/Windows/win.ini',
-        'content://com.example/data',
-        'app://local/index.html',
-        'javascript:alert(1)',
-        'data:text/html,<p>x</p>',
-      ]) {
-        test('refuses loading $url', () async {
-          final BrowserSession s = await open(sourceA);
-          check(await s.loadUrl(Uri.parse(url))).isA<BrowserCapabilityUnavailable<BrowserPage>>();
-        });
-      }
+      test('refuses loading forbidden URL schemes', () async {
+        final BrowserSession s = await open(sourceA);
+        for (final url in <String>[
+          'file:///etc/passwd',
+          'file:///C:/Windows/win.ini',
+          'content://com.example/data',
+          'app://local/index.html',
+          'javascript:alert(1)',
+          'data:text/html,<p>x</p>',
+        ]) {
+          check(because: url, await s.loadUrl(Uri.parse(url))).isA<BrowserCapabilityUnavailable<BrowserPage>>();
+        }
+      });
 
       test('refuses a redirect to file://', () async {
         final BrowserSession s = await open(sourceA);
         check(await s.loadUrl(harness.redirectToFileUrl)).isA<BrowserCapabilityUnavailable<BrowserPage>>();
       });
 
-      for (final base in <String>['file:///tmp/', 'about:blank', 'app://local/']) {
-        test('refuses loadData with base URL $base', () async {
-          final BrowserSession s = await open(sourceA);
+      test('refuses loadData with forbidden base URLs', () async {
+        final BrowserSession s = await open(sourceA);
+        for (final base in <String>['file:///tmp/', 'about:blank', 'app://local/']) {
           check(
+            because: base,
             await s.loadData('<p>x</p>', baseUrl: Uri.parse(base)),
           ).isA<BrowserCapabilityUnavailable<BrowserPage>>();
-        });
-      }
+        }
+      });
     });
 
     group('storage', () {
@@ -361,17 +362,17 @@ void runBrowserPortContractSuite(
         check(blank).deepEquals(<String>['page']);
       });
 
-      for (final name in <String>['', '1bridge', 'a.b', 'a-b', 'a b', 'x;alert(1)']) {
-        test('refuses channel name "$name"', () async {
-          final BrowserSession s = await open(sourceA);
-          check(await s.setMessageHandler(name, (_) {})).isA<BrowserCapabilityUnavailable<void>>();
-        });
-      }
+      test('refuses invalid channel names', () async {
+        final BrowserSession s = await open(sourceA);
+        for (final name in <String>['', '1bridge', 'a.b', 'a-b', 'a b', 'x;alert(1)']) {
+          check(because: name, await s.setMessageHandler(name, (_) {})).isA<BrowserCapabilityUnavailable<void>>();
+        }
+      });
 
       test('showForInteraction reports interaction-required without a display', () async {
-        // With a display, the protocol 1.3 interaction cases cover the show.
+        // With a display, the interaction completion cases cover the show.
         if (harness.canShowInteraction) {
-          markTestSkipped('the harness has a display; the protocol 1.3 interaction cases cover the show');
+          markTestSkipped('the harness has a display; the interaction completion cases cover the show');
           return;
         }
         final BrowserSession s = await open(sourceA);
@@ -442,7 +443,7 @@ void runBrowserPortContractSuite(
       });
     });
 
-    group('protocol 1.3 interaction completion', () {
+    group('interaction completion', () {
       test('the interaction ends when the page signals completion, and the session stays usable', () async {
         final BrowserSession s = await open(sourceA);
         check(await s.loadUrl(harness.pageUrl)).isA<BrowserCompleted<BrowserPage>>();

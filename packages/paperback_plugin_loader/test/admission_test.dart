@@ -50,7 +50,7 @@ void main() {
           .not((Subject<ArtifactIncompatibleFailure> it) => it.isA<TrustFailure>());
     });
 
-    group('apiFamily (protocol 1.3)', () {
+    group('apiFamily', () {
       ArtifactBinding generic(Uint8List bytes) =>
           ArtifactBinding(sha256: bundleDigest(bytes), kind: 'paperback-bundle', version: '1');
 

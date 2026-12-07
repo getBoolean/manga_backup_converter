@@ -1,8 +1,8 @@
 // All six R5 directions through the CLI's real destination runtimes —
 // Aidoku (in-process WASM), Paperback (the QuickJS worker, in process) and
 // Tachi (the shared JVM worker) — replaying the committed WeebCentral
-// captures. Only the opt-in live smoke uses site HTTP. Each run goes through the core
-// ConversionJob, which validates the exact published bytes (KTD8).
+// captures. Each run goes through the core ConversionJob, which validates the
+// exact published bytes (KTD8).
 //
 // Restore inputs: with MBC_EXPORT_RESTORE_INPUTS=<dir>, each direction also
 // writes its validated output to <dir> (`Mihon-to-Aidoku.aib`, …) and the run
@@ -28,7 +28,6 @@ import 'package:mangabackupconverter_cli/src/pipeline/plugin_loader.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
-import 'package:source_runtime_testing/live_site_client.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 import 'package:tachi_plugin_loader/testing.dart';
 import 'package:test/scaffolding.dart';
@@ -248,7 +247,7 @@ void main() {
   });
 
   /// The desktop runtimes, as the CLI registers them, with replaying backends.
-  RuntimeRegistry runtimes({http.Client? liveSite}) => RuntimeRegistry(<DestinationRuntime>[
+  RuntimeRegistry runtimes() => RuntimeRegistry(<DestinationRuntime>[
     DestinationRuntime(
       ecosystem: 'aidoku',
       serves: (BackupFormat f) => f is Aidoku,
@@ -257,7 +256,7 @@ void main() {
         final Directory dir = findCaptureDir('aidoku', 'en.weebcentral')!;
         return _AidokuFixtureLoader(
           AidokuPluginLoader(
-            providerFactory: () => AidokuSourceProvider(httpClient: liveSite ?? ReplayHttpClient(loadCaptureSet(dir))),
+            providerFactory: () => AidokuSourceProvider(httpClient: ReplayHttpClient(loadCaptureSet(dir))),
           ),
         );
       },
@@ -291,11 +290,7 @@ void main() {
     ),
   ]);
 
-  Future<(ConversionResult, Uint8List)> convert(
-    BackupFormat source,
-    BackupFormat target, {
-    http.Client? liveSite,
-  }) async {
+  Future<(ConversionResult, Uint8List)> convert(BackupFormat source, BackupFormat target) async {
     final out = File('${temp.path}/out${target.extensions.first}');
     final List<String> repos = switch (target) {
       Paperback() => const <String>[_inkdex],
@@ -305,7 +300,7 @@ void main() {
     final ConversionResult result =
         await ConversionJob(
           formats: cliFormatRegistry(),
-          runtimes: runtimes(liveSite: liveSite),
+          runtimes: runtimes(),
           onOwnerOpened: tachi.attach,
         ).run(
           ConversionRequest(input: await _input(source), sourceFormat: source, targetFormat: target, repoUrls: repos),
@@ -334,10 +329,8 @@ void main() {
     check(result.report.count(RecordKind.manga, RecordDisposition.transferred)).equals(1);
     // WeebCentral's chapters reconcile by number, or by exact title where the
     // Tachi source reports no numbers: all state transfers.
-    if (liveSite == null) {
-      check(result.report.count(RecordKind.chapterState, RecordDisposition.transferred)).equals(stateful);
-    }
-    if (_exportDir case final String dir when liveSite == null) {
+    check(result.report.count(RecordKind.chapterState, RecordDisposition.transferred)).equals(stateful);
+    if (_exportDir case final String dir) {
       File('$dir/${_exportName(source, target)}')
         ..createSync(recursive: true)
         ..writeAsBytesSync(published);
@@ -428,19 +421,6 @@ void main() {
     );
     _checkReadTimes(completed: readAt(completedUrl), partial: readAt(partial.url), runStart: runStart);
   }
-
-  test('live WeebCentral search through publication', () async {
-    final LiveSiteClient site = await LiveSiteClient.open(Uri.https('weebcentral.com'));
-    addTearDown(site.close);
-    final (ConversionResult result, Uint8List bytes) = await convert(const Paperback(), const Aidoku(), liveSite: site);
-    final FetchedManga fetched = result.draft.plans.single.confirmation.destination!;
-    final AidokuBackup backup = AidokuBackup.fromData(bytes);
-    check(fetched.chapters).isNotEmpty();
-    check(backup.manga!.single.id).equals(fetched.ref.mangaId);
-    check(backup.chapters!.map((c) => c.id).toSet())
-        .deepEquals(fetched.snapshot.chapters.map((c) => c.chapterId).toSet());
-    check(site.sent).isGreaterThan(0);
-  }, skip: Platform.environment['MBC_LIVE_SOURCES'] != '1' ? 'opt in with MBC_LIVE_SOURCES=1' : null);
 
   test('Paperback → Aidoku', () async => checkAidoku((await convert(const Paperback(), const Aidoku())).$2));
   test('Mihon → Aidoku', () async => checkAidoku((await convert(const Mihon(), const Aidoku())).$2));

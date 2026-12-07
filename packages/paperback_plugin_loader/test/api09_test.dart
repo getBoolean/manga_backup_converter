@@ -286,7 +286,7 @@ void main() {
       }
     });
 
-    test('a 1.3 engine: the settled result comes back as the evaluate reply', () async {
+    test('an async-evaluating engine: the settled result comes back as the evaluate reply', () async {
       final port = ScriptedBrowserPort(
         respond: (ScriptedPage page) => <String, Object?>{'via': 'evaluate'},
         awaitsPromises: true,

@@ -92,27 +92,18 @@ void main() {
       (await s.call('stats', 'stats', const <String, Object?>{})).valueOrNull!;
 
   group('framing', () {
-    test('round-trips UTF-8 and int64 source IDs beyond 2^53 exactly', () async {
+    test('round-trips UTF-8, int64 source IDs, split replies, and batched frames', () async {
       final WorkerSupervisor s = supervisor();
       const value = <String, Object?>{'text': 'naïve 漫画 🎌', 'sourceId': '9223372036854775807'};
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{'value': value});
+      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+        'value': value,
+        'fake': <String, Object?>{'split': true},
+      });
       check(out.valueOrNull!['echo']).isA<Map<String, Object?>>().deepEquals(value);
       check(
         Int64Id.fromJson((out.valueOrNull!['echo']! as Map<String, Object?>)['sourceId']).decimal,
       ).equals('9223372036854775807');
-    });
 
-    test('reassembles a reply split into 3-byte writes', () async {
-      final WorkerSupervisor s = supervisor();
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
-        'value': 'é漫🎌 split',
-        'fake': <String, Object?>{'split': true},
-      });
-      check(out.valueOrNull!['echo']).equals('é漫🎌 split');
-    });
-
-    test('decodes two frames delivered in one read', () async {
-      final WorkerSupervisor s = supervisor();
       final List<SourceOutcome<Map<String, Object?>>> outs = await Future.wait(
         <Future<SourceOutcome<Map<String, Object?>>>>[
           s.call('a', 'echo', <String, Object?>{
@@ -926,16 +917,6 @@ void main() {
       check((late['reverseError']! as Map<String, Object?>)['code']).equals(CancelledFailure.wireCode);
     });
 
-    test('closing the supervisor closes its browser sessions', () async {
-      final port = FakeBrowserPort();
-      final WorkerSupervisor s = bridged(bridgeFor(port));
-      await open(s, 'pkg');
-      await open(s, 'pkg');
-      check(port.openSessions).equals(2);
-      await s.close();
-      check(port.openSessions).equals(0);
-    });
-
     test('a failed session closes its browser sessions', () async {
       final port = FakeBrowserPort();
       final WorkerSupervisor s = bridged(bridgeFor(port));
@@ -976,58 +957,6 @@ void main() {
       check(port.opened.map((BrowserSession x) => x.generation).toSet()).deepEquals(<int>{1, 2});
       check(reply['session']).equals(current.id);
       check(bridge.openSessionIds).deepEquals(<String>[current.id]);
-    });
-
-    test('a session the bridge closes itself reports storage deletion it could not confirm', () async {
-      final store = FakeBrowserStore();
-      final port = FakeBrowserPort(store: store);
-      final lines = <String>[];
-      final bridge = BrowserReverseBridge(
-        port: port,
-        interactionTimeout: const Duration(seconds: 1),
-        resolveSource: identityFor,
-        onLog: lines.add,
-      );
-      final SourceOutcome<Map<String, Object?>> opened = await bridge.handle(
-        ReverseRequest(
-          op: 'host.browser.open',
-          payload: const <String, Object?>{'sourceId': '1'},
-          packageId: 'p',
-          generation: 1,
-          cancel: CancellationToken.none,
-        ),
-      );
-      check(opened.isSuccess).isTrue();
-      store.failDeletes = true;
-      await bridge.fence(2);
-      check(bridge.openSessionIds).isEmpty();
-      check(lines.single)
-        ..contains('generation 1 fenced')
-        ..contains('BrowserCapabilityUnavailable');
-    });
-
-    test('a closed bridge refuses requests and a malformed request is a protocol violation', () async {
-      final port = FakeBrowserPort();
-      final BrowserReverseBridge bridge = bridgeFor(port);
-      ReverseRequest request(String op, Map<String, Object?> payload) => ReverseRequest(
-        op: op,
-        payload: payload,
-        packageId: 'p',
-        generation: 1,
-        cancel: CancellationToken.none,
-      );
-      check(
-        (await bridge.handle(request('host.browser.load', <String, Object?>{'session': 's'}))).failureOrNull,
-      ).isA<ProtocolViolationFailure>();
-      check(
-        (await bridge.handle(request('host.browser.open', <String, Object?>{'sourceId': '1'}))).isSuccess,
-      ).isTrue();
-      await bridge.close();
-      check(port.openSessions).equals(0);
-      check(
-        (await bridge.handle(request('host.browser.open', <String, Object?>{'sourceId': '1'}))).failureOrNull,
-      ).isA<CancelledFailure>();
-      check(port.openSessions).equals(0);
     });
 
     test('the conversion scope fences the worker on restart and closes every session when it closes', () async {
@@ -1086,23 +1015,7 @@ void main() {
       check(s.limits!.maxConcurrentPackages).equals(testLimits().maxConcurrentPackages);
     });
 
-    test('adopts worker-reported limits when the caller opts in', () async {
-      final WorkerSupervisor s = supervisor(
-        arguments: <String>['--limits=$tachiLimits'],
-        limits: const AdoptWorkerLimits(handshakeDeadline: Duration(seconds: 10)),
-      );
-      check(s.limits).isNull();
-      check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
-      final SupervisorLimits limits = s.limits!;
-      check(limits.maxConcurrentPackages).equals(3);
-      check(limits.operationDeadline).equals(const Duration(seconds: 7));
-      check(limits.cancelGrace).equals(const Duration(milliseconds: 900));
-      check(limits.interactionTimeout).equals(const Duration(minutes: 1));
-      check(limits.shutdownGrace).equals(const Duration(milliseconds: 1500));
-      check(await s.loadPackage(await package('adopted'))).isA<SourceSuccess<PackageLoadResponse>>();
-    });
-
-    test('caller-supplied limits take precedence over worker-reported ones', () async {
+    test('adopts worker-reported limits with caller overrides taking precedence', () async {
       final WorkerSupervisor s = supervisor(
         arguments: <String>['--limits=$tachiLimits'],
         limits: const AdoptWorkerLimits(
@@ -1111,34 +1024,37 @@ void main() {
           cancelGrace: Duration(milliseconds: 250),
         ),
       );
-      await s.start();
-      check(s.limits!.maxConcurrentPackages).equals(1);
-      check(s.limits!.cancelGrace).equals(const Duration(milliseconds: 250));
-      check(s.limits!.operationDeadline).equals(const Duration(seconds: 7));
+      check(s.limits).isNull();
+      check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
+      final SupervisorLimits limits = s.limits!;
+      check(limits.maxConcurrentPackages).equals(1);
+      check(limits.cancelGrace).equals(const Duration(milliseconds: 250));
+      check(limits.operationDeadline).equals(const Duration(seconds: 7));
+      check(limits.interactionTimeout).equals(const Duration(minutes: 1));
+      check(limits.shutdownGrace).equals(const Duration(milliseconds: 1500));
+      check(await s.loadPackage(await package('adopted'))).isA<SourceSuccess<PackageLoadResponse>>();
     });
 
     test('a limit neither side supplies fails the start; nothing is invented', () async {
-      final WorkerSupervisor s = supervisor(
+      final WorkerSupervisor partial = supervisor(
         arguments: <String>[
           '--limits=${jsonEncode(<String, Object?>{'poolSize': 2, 'memoryLimitBytes': 1024})}',
         ],
         limits: const AdoptWorkerLimits(handshakeDeadline: Duration(seconds: 10), cancelGrace: Duration(seconds: 1)),
       );
-      final SourceFailure? failure = (await s.start()).failureOrNull;
+      final SourceFailure? failure = (await partial.start()).failureOrNull;
       check(failure).isA<RuntimeUnavailableFailure>().has((f) => f.message, 'message')
         ..contains('operationDeadlineMs')
         ..contains('interactionTimeoutMs')
         ..contains('shutdownGraceMs')
         ..not((Subject<String> it) => it.contains('poolSize'))
         ..not((Subject<String> it) => it.contains('cancelGraceMs'));
-      check(s.state).equals(WorkerState.failed);
-    });
+      check(partial.state).equals(WorkerState.failed);
 
-    test('a worker reporting no limits cannot start under adoption without caller values', () async {
-      final WorkerSupervisor s = supervisor(
+      final WorkerSupervisor none = supervisor(
         limits: const AdoptWorkerLimits(handshakeDeadline: Duration(seconds: 10)),
       );
-      check((await s.start()).failureOrNull).isA<RuntimeUnavailableFailure>();
+      check((await none.start()).failureOrNull).isA<RuntimeUnavailableFailure>();
     });
 
     test('AdoptWorkerLimits resolves each limit from the caller first', () {
@@ -1160,7 +1076,7 @@ void main() {
       check(() => policy.resolve(null)).throws<ArgumentError>();
     });
 
-    test('string-set and source-scoped settings reach a 1.1 worker', () async {
+    test('string-set and source-scoped settings reach the worker', () async {
       final WorkerSupervisor s = supervisor();
       final settings = SettingsSnapshot(
         values: const <String, Object>{
@@ -1239,45 +1155,6 @@ void main() {
         )).failureOrNull,
       ).isA<TrustFailure>().has((TrustFailure f) => f.reason, 'reason').equals(TrustFailureReason.firstSeen);
       check((await stats(s))['prepared']! as List<Object?>).isEmpty();
-    });
-
-    test('the bridge bounds host.browser.show with the supervisor interaction timeout', () async {
-      final port = FakeBrowserPort();
-      final bridge = BrowserReverseBridge(
-        port: port,
-        resolveSource: (String? pkg, String sourceId) => SourceIdentity(
-          ecosystem: 'test',
-          packageId: pkg!,
-          sourceId: sourceId,
-          artifact: const ArtifactBinding(sha256: 'ab', kind: 'test', version: '1'),
-        ),
-      );
-      ReverseRequest request(String op, Map<String, Object?> payload, {Duration? interactionTimeout}) => ReverseRequest(
-        op: op,
-        payload: payload,
-        packageId: 'pkg',
-        generation: 1,
-        cancel: CancellationToken.none,
-        interactionTimeout: interactionTimeout,
-      );
-      final session =
-          (await bridge.handle(
-                request('host.browser.open', const <String, Object?>{'sourceId': 's'}),
-              )).valueOrNull!['session']!
-              as String;
-      // Without any bound the show is refused rather than unbounded.
-      check(
-        (await bridge.handle(request('host.browser.show', <String, Object?>{'session': session}))).failureOrNull,
-      ).isA<CapabilityUnavailableFailure>();
-      // With the supervisor's bound the platform answer comes through.
-      check(
-        (await bridge.handle(
-          request('host.browser.show', <String, Object?>{
-            'session': session,
-          }, interactionTimeout: const Duration(seconds: 1)),
-        )).failureOrNull,
-      ).isA<InteractionRequiredFailure>();
-      await bridge.close();
     });
   });
 

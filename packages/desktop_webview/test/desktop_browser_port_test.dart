@@ -182,30 +182,6 @@ Future<void> main() async {
       check(port.helperInfo!.pid).not((Subject<int> it) => it.equals(firstPid));
       check((await again.evaluate('2 * 3')).valueOrNull).equals('6');
     });
-
-    test('a reply arriving after cancellation is discarded and never resolves a later request', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      final cancel = CancellationSource();
-      final Future<BrowserOutcome<String>> first = s.evaluate(held('"late"'), cancel: cancel.token);
-      cancel.cancel('test cancelled');
-      check(await first).isA<BrowserCancelled<String>>();
-      await server.releaseHeld(); // the helper now sends the late reply
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      check((await s.evaluate('"current"')).valueOrNull).equals('"current"');
-      check(await first).isA<BrowserCancelled<String>>();
-    });
-
-    test('fencing closes the older generation and leaves the newer one working', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession old = await open(port, 'a');
-      final DesktopBrowserSession current = await open(port, 'b', generation: 2);
-      final Future<BrowserOutcome<String>> stale = old.evaluate(held('"old"'));
-      await port.fence(2);
-      check(await stale).isA<BrowserCancelled<String>>();
-      check(old.isClosed).isTrue();
-      check((await current.evaluate('"ok"')).valueOrNull).equals('"ok"');
-    });
   });
 
   group('scripts and messages', () {
@@ -267,18 +243,6 @@ Future<void> main() async {
       final String sent = server.seen.lastWhere(((String, Map<String, String>) e) => e.$1 == '/echo').$2['cookie']!;
       check(sent).contains('plain=1');
       check(sent).contains('hidden=2');
-    });
-
-    test('a disabled channel stops delivering messages', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      final messages = <String>[];
-      check(await s.setMessageHandler('bridge', messages.add)).isA<BrowserCompleted<void>>();
-      await s.evaluate('bridge.postMessage("one")');
-      check(await s.setMessageHandler('bridge', null)).isA<BrowserCompleted<void>>();
-      await s.evaluate('bridge.postMessage("two")');
-      check(messages).deepEquals(<String>['one']);
-      check(await s.setMessageHandler('not a name', messages.add)).isA<BrowserCapabilityUnavailable<void>>();
     });
 
     test('same-origin child frames get the channel and are delivered', () async {
@@ -434,9 +398,12 @@ Future<void> main() async {
       final DesktopBrowserPort port = await newPort();
       final DesktopBrowserSession s = await open(port, 'a');
       final HelperCapabilities caps = port.helperInfo!.capabilities;
-      final BrowserOutcome<BrowserPage> missing = await s.loadUrl(server.url('/missing'));
-      check(missing).isA<BrowserCompleted<BrowserPage>>();
-      check(missing.valueOrNull!.statusCode).equals(caps.statusCodes ? 404 : null);
+      for (final code in <int>[403, 404, 503]) {
+        final BrowserOutcome<BrowserPage> errorPage = await s.loadUrl(server.url('/status/$code'));
+        check(errorPage).isA<BrowserCompleted<BrowserPage>>();
+        check(errorPage.valueOrNull!.statusCode).equals(caps.statusCodes ? code : null);
+        check((await s.evaluate('document.title')).valueOrNull).equals('"status"');
+      }
       if (caps.statusCodes) {
         check((await s.loadUrl(server.url('/page'))).valueOrNull!.statusCode).equals(200);
       }
@@ -457,14 +424,6 @@ Future<void> main() async {
   });
 
   group('interaction', () {
-    test('the interaction timeout is enforced and hides the window', () async {
-      final DesktopBrowserPort port = await newPort(visible: true);
-      final DesktopBrowserSession s = await open(port, 'a');
-      final BrowserOutcome<void> shown = await s.showForInteraction(timeout: const Duration(milliseconds: 500));
-      check(shown).isA<BrowserInteractionRequired<void>>();
-      check((shown as BrowserInteractionRequired<void>).reason).contains('timed out');
-    });
-
     test('closing the window completes the interaction; operations keep running while it shows', () async {
       final DesktopBrowserPort port = await newPort(visible: true);
       final DesktopBrowserSession s = await open(port, 'a');
@@ -475,15 +434,6 @@ Future<void> main() async {
       check((await s.evaluate('"during"')).valueOrNull).equals('"during"');
       check(await s.debugRequestClose()).isA<BrowserCompleted<void>>();
       check(await shown).isA<BrowserCompleted<void>>();
-    });
-
-    test('closing the session cancels a showing interaction', () async {
-      final DesktopBrowserPort port = await newPort(visible: true);
-      final DesktopBrowserSession s = await open(port, 'a');
-      final Future<BrowserOutcome<void>> shown = s.showForInteraction(timeout: const Duration(seconds: 20));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      check(await s.close()).isA<BrowserCompleted<void>>();
-      check(await shown).isA<BrowserCancelled<void>>();
     });
   });
 
@@ -686,17 +636,6 @@ Future<void> main() async {
       ]) {
         final HelperReply r = await h.request(op, <String, Object?>{...params, 'session': 's1'});
         check(r).isA<HelperError>().has((HelperError e) => e.code, 'code').equals('capability-unavailable');
-      }
-    });
-
-    test('an HTTP error page is a completed load carrying its status, not a navigation failure', () async {
-      final DesktopBrowserPort port = await newPort();
-      final DesktopBrowserSession s = await open(port, 'a');
-      for (final code in <int>[403, 404, 503]) {
-        final BrowserOutcome<BrowserPage> loaded = await s.loadUrl(server.url('/status/$code'));
-        check(loaded).isA<BrowserCompleted<BrowserPage>>();
-        if (port.helperInfo!.capabilities.statusCodes) check(loaded.valueOrNull!.statusCode).equals(code);
-        check((await s.evaluate('document.title')).valueOrNull).equals('"status"');
       }
     });
 

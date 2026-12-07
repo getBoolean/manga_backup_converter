@@ -1,10 +1,8 @@
 // AE4 / U6 real-artifact evidence: the original pinned Paperback bundles of
 // both API families run search and details-with-chapters through their own
 // asynchronous host requests, across the network bridge, replaying the
-// committed captures (no server is contacted). The path is the desktop one:
-// provider -> supervisor -> protocol 1.3 -> worker -> adapter -> QuickJS;
-// only the process boundary is replaced by in-memory pipes (the built
-// executable runs the same scenario in e2e/paperback_worker_e2e_test.dart).
+// committed captures (no server is contacted). The path is the real
+// PaperbackSourceProvider -> killable QuickJS isolate path.
 @TestOn('vm')
 @Timeout(Duration(minutes: 45))
 library;
@@ -216,20 +214,20 @@ void main() {
       }
     });
 
-    test('a challenge without a browser is interaction-required, not a source error', () async {
-      final HostUnderTest h = await HostUnderTest.load(
-        repo.bundle('Mangahub'),
-        PaperbackApiFamily.v08,
-        client: _Gate(replay(), challengeUntilCleared: true),
+    test('a challenged search without a browser is interaction-required and stops the scenario', () async {
+      _Gate? gate;
+      final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay(
+        'mangahub',
+        wrap: (MultiReplayHttpClient replay) => gate = _Gate(replay, challengeUntilCleared: true),
       );
-      try {
-        check(await _failureOf(h.search('Oshimai')))
-            .isA<InteractionRequiredFailure>()
-            .has((SourceFailure f) => f.message, 'message')
-            .contains('CLOUDFLARE BYPASS ERROR');
-      } finally {
-        h.dispose();
-      }
+      check(client.misses).isEmpty();
+      final BundleRun run = runs.single;
+      check(run.page1)
+          .isA<SourceFailed<SearchPage>>()
+          .has((SourceFailed<SearchPage> f) => f.failure, 'failure')
+          .isA<InteractionRequiredFailure>();
+      check(run.details).isNull();
+      check(gate!.seen).length.equals(1);
     });
 
     test('a challenge is bypassed through the browser port; search, details and chapters then replay', () async {
@@ -251,70 +249,6 @@ void main() {
           return const BrowserCompleted<void>(null);
         },
       );
-      final client = _Gate(replay(), challengeUntilCleared: true, browserUserAgent: browserUa);
-      final HostUnderTest h = await HostUnderTest.load(
-        repo.bundle('Mangahub'),
-        PaperbackApiFamily.v08,
-        client: client,
-        port: port,
-        interactionTimeout: const Duration(seconds: 5),
-      );
-      try {
-        final PaperbackSearchPage page = await h.search('Oshimai');
-        check(page.items).isNotEmpty();
-        final Map<String, Object?> details = await h.details('onii-chan-wa-oshimai');
-        check((details['metadata']! as Map<String, Object?>)['title']).isA<String>().isNotEmpty();
-        check(details['chapters']! as List<Object?>).isNotEmpty();
-        // One browser session, for the source's own bypass request.
-        final ScriptedPage browser = port.pages.single;
-        check(browser.loads.single.$1).equals(Uri.parse('https://mangahub.io'));
-        check(browser.loads.single.$2).deepEquals(<String, String>{'referer': 'https://mangahub.io/'});
-        check(browser.userAgent).isNull();
-        check(port.closed).length.equals(1);
-        // 1 challenged search, then the cleared search, details and chapters.
-        check(client.challenged).equals(1);
-        check(client.seen).length.equals(4);
-        for (final http.BaseRequest r in client.seen.skip(1)) {
-          check(r.headers['user-agent']).equals(browserUa);
-          check(_cookies(r, 'cf_clearance')).deepEquals(<String>['ok']);
-          // One token, the request's own (matching its header), not the browser's.
-          check(r.headers['x-mhub-access']).equals(_cookies(r, 'mhub_access').single);
-          check(_cookies(r, 'mhub_access').single).not((Subject<String> it) => it.equals('browser'));
-        }
-      } finally {
-        h.dispose();
-      }
-    });
-
-    test('worker path: a challenged search is interaction-required and the scenario stops there', () async {
-      _Gate? gate;
-      final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay(
-        'mangahub',
-        wrap: (MultiReplayHttpClient replay) => gate = _Gate(replay, challengeUntilCleared: true),
-      );
-      check(client.misses).isEmpty();
-      final BundleRun run = runs.single;
-      check(run.page1)
-          .isA<SourceFailed<SearchPage>>()
-          .has((SourceFailed<SearchPage> f) => f.failure, 'failure')
-          .isA<InteractionRequiredFailure>();
-      check(run.details).isNull();
-      check(gate!.seen).length.equals(1);
-    });
-
-    test('worker path: the bypass runs over worker reverse requests and the scenario completes', () async {
-      const browserUa = 'ScriptedBrowser/1.0';
-      final port = ScriptedBrowserPort(
-        probe: (ScriptedPage page) => <String, Object?>{
-          'challenged': page.state['solved'] != true,
-          'userAgent': page.userAgent ?? browserUa,
-        },
-        onShow: (ScriptedPage page) {
-          page.state['solved'] = true;
-          page.cookies['cf_clearance'] = const BrowserCookie(name: 'cf_clearance', value: 'ok', domain: '.mangahub.io');
-          return const BrowserCompleted<void>(null);
-        },
-      );
       _Gate? gate;
       final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay(
         'mangahub',
@@ -326,13 +260,19 @@ void main() {
       final BundleRun run = runs.single;
       check(_page(run).hits).isNotEmpty();
       _checkChapters(_snapshot(run));
-      // `show` was served under the supervisor's interaction timeout.
-      check(port.pages.single.shown).equals(1);
+      final ScriptedPage browser = port.pages.single;
+      check(browser.loads.single.$1).equals(Uri.parse('https://mangahub.io'));
+      check(browser.loads.single.$2).deepEquals(<String, String>{'referer': 'https://mangahub.io/'});
+      check(browser.userAgent).isNull();
+      check(browser.shown).equals(1);
       check(port.closed).length.equals(1);
       check(gate!.challenged).equals(1);
       for (final http.BaseRequest r in gate!.seen.skip(1)) {
         check(r.headers['user-agent']).equals(browserUa);
         check(_cookies(r, 'cf_clearance')).deepEquals(<String>['ok']);
+        // One token, the request's own (matching its header), not the browser's.
+        check(r.headers['x-mhub-access']).equals(_cookies(r, 'mhub_access').single);
+        check(_cookies(r, 'mhub_access').single).not((Subject<String> it) => it.equals('browser'));
       }
     });
   });
@@ -359,7 +299,7 @@ void main() {
         .isA<CapabilityUnavailableFailure>();
   });
 
-  test('MangaFire 0.9 executeInWebView completes through a BrowserPort over worker reverse requests', () async {
+  test('MangaFire 0.9 executeInWebView completes through a BrowserPort', () async {
     // The fake page answers the source's VRF capture with "no match", so the
     // source reports its own timeout: the browser call completed and its
     // result reached the source. Signing against the real site needs U2's
@@ -382,15 +322,6 @@ void main() {
     // Every session the source opened was closed (its storage deleted).
     check(port.closed).length.equals(port.pages.length);
   });
-}
-
-Future<SourceFailure> _failureOf(Future<Object?> operation) async {
-  try {
-    await operation;
-  } on PaperbackRuntimeException catch (e) {
-    return e.failure;
-  }
-  throw StateError('The operation succeeded');
 }
 
 /// The values of cookie [name] in [r]'s `cookie` header.

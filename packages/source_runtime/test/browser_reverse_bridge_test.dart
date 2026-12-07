@@ -16,12 +16,16 @@ SourceIdentity _identity(String? pkg, String sourceId) => SourceIdentity(
 );
 
 final class _Rig {
-  _Rig({bool hasDisplay = false, Duration interactionTimeout = const Duration(seconds: 1)})
-    : port = FakeBrowserPort(
-        hasDisplay: hasDisplay,
-        userClosesInteraction: false,
-        pages: (Uri url) => url == _page ? const FakeWebPage(html: '<title>page</title>') : null,
-      ) {
+  _Rig({
+    bool hasDisplay = false,
+    Duration? interactionTimeout = const Duration(seconds: 1),
+    FakeBrowserStore? store,
+  }) : port = FakeBrowserPort(
+         store: store,
+         hasDisplay: hasDisplay,
+         userClosesInteraction: false,
+         pages: (Uri url) => url == _page ? const FakeWebPage(html: '<title>page</title>') : null,
+       ) {
     bridge = BrowserReverseBridge(
       port: port,
       resolveSource: _identity,
@@ -39,6 +43,7 @@ final class _Rig {
     Map<String, Object?> payload, {
     int generation = 1,
     CancellationToken? cancel,
+    Duration? interactionTimeout,
   }) => bridge.handle(
     ReverseRequest(
       op: op,
@@ -46,6 +51,7 @@ final class _Rig {
       packageId: 'pkg',
       generation: generation,
       cancel: cancel ?? CancellationToken.none,
+      interactionTimeout: interactionTimeout,
     ),
   );
 
@@ -70,13 +76,46 @@ void main() {
     check(res).deepEquals(<String, Object?>{'result': 'null', 'scriptError': 'Error: boom'});
   });
 
-  test('malformed reverse request payload fails with protocol-violation', () async {
+  test('malformed reverse request payload fails with protocol-violation and closed bridge refuses requests', () async {
     final rig = _Rig();
+    check(
+      (await rig.call('host.browser.load', const <String, Object?>{'session': 's'})).failureOrNull,
+    ).isA<ProtocolViolationFailure>();
+    await rig.open();
+    await rig.bridge.close();
+    check(rig.port.openSessions).equals(0);
+    check(
+      (await rig.call('host.browser.open', const <String, Object?>{'sourceId': '1'})).failureOrNull,
+    ).isA<CancelledFailure>();
+    check(rig.port.openSessions).equals(0);
+  });
+
+  test('a session the bridge closes on fence reports storage deletion it could not confirm', () async {
+    final store = FakeBrowserStore();
+    final rig = _Rig(store: store);
+    await rig.open();
+    store.failDeletes = true;
+    await rig.bridge.fence(2);
+    check(rig.bridge.openSessionIds).isEmpty();
+    check(rig.log.single)
+      ..contains('generation 1 fenced')
+      ..contains('BrowserCapabilityUnavailable');
+  });
+
+  test('host.browser.show requires an interaction timeout from the bridge or supervisor', () async {
+    final rig = _Rig(interactionTimeout: null);
     final String session = await rig.open();
-    final SourceOutcome<Map<String, Object?>> bad = await rig.call('host.browser.load', <String, Object?>{
-      'session': session,
-    });
-    check(bad.failureOrNull).isA<ProtocolViolationFailure>();
+    check(
+      (await rig.call('host.browser.show', <String, Object?>{'session': session})).failureOrNull,
+    ).isA<CapabilityUnavailableFailure>();
+    check(
+      (await rig.call(
+        'host.browser.show',
+        <String, Object?>{'session': session},
+        interactionTimeout: const Duration(seconds: 1),
+      )).failureOrNull,
+    ).isA<InteractionRequiredFailure>();
+    await rig.bridge.close();
   });
 
   group('host.browser.show completion', () {
