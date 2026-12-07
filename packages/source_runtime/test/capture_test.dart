@@ -136,8 +136,7 @@ void main() {
       );
       final replay = ReplayHttpClient(loadCaptureSet(dir));
       final http.Response r = await replay.get(Uri.parse('https://source.test/search?q=onimai&ts=1&page=1'));
-      check(r.headers['set-cookie'])
-          .equals('mhub_access=redacted; Path=/; Domain=mangahub.test, consent=yes; Path=/');
+      check(r.headers['set-cookie']).equals('mhub_access=redacted; Path=/; Domain=mangahub.test, consent=yes; Path=/');
     });
 
     test('a manifest cannot name a body outside bodies/<sha256>.bin (L5)', () {

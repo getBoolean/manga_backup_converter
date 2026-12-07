@@ -2,12 +2,9 @@
 //
 //   dart run tool/ffigen.dart        (from packages/source_runtime_ios)
 //
-// 1. lib/src/runtime_bindings.g.dart: the JNI invocation interface
-//    (src/include/jni_invoke.h: JNI_CreateJavaVM, JNI_GetCreatedJavaVMs,
-//    JavaVM's invoke table) and the native dispatcher's C API
-//    (src/source_runtime_ios.h).
-// 2. lib/src/webkit_bindings.g.dart + src/webkit_bindings.g.m: the WebKit
-//    classes and protocols the WKWebView probe drives, against the iOS SDK.
+// Generates lib/src/runtime_bindings.g.dart: the JNI invocation interface
+// (src/include/jni_invoke.h: JNI_GetCreatedJavaVMs, JavaVM's invoke table) and
+// the native dispatcher + WKWebView C bridge API (src/source_runtime_ios.h).
 import 'dart:io';
 
 import 'package:ffigen/ffigen.dart';
@@ -18,87 +15,6 @@ const _preamble = '''
 // AUTO GENERATED FILE, DO NOT EDIT. Regenerate with `dart run tool/ffigen.dart`.
 // ignore_for_file: type=lint, unused_import, unused_element
 ''';
-
-// The WebKit/Foundation surface `WKWebViewBrowserPort` uses.
-const _webkitMembers = <String, Set<String>>{
-  'WKWebView': {
-    'alloc',
-    'initWithFrame:configuration:',
-    'loadRequest:',
-    'loadData:MIMEType:characterEncodingName:baseURL:',
-    'setCustomUserAgent:',
-    'setNavigationDelegate:',
-    'evaluateJavaScript:completionHandler:',
-    'callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:',
-    'stopLoading',
-    'URL',
-    'setInspectable:',
-  },
-  'WKWebViewConfiguration': {'new', 'setUserContentController:', 'setWebsiteDataStore:'},
-  'WKUserContentController': {
-    'new',
-    'addUserScript:',
-    'addScriptMessageHandler:name:',
-    'removeScriptMessageHandlerForName:',
-    'removeAllUserScripts',
-    'addContentRuleList:',
-  },
-  'WKUserScript': {'alloc', 'initWithSource:injectionTime:forMainFrameOnly:'},
-  'WKWebsiteDataStore': {
-    'nonPersistentDataStore',
-    'httpCookieStore',
-    'allWebsiteDataTypes',
-    'removeDataOfTypes:modifiedSince:completionHandler:',
-    'fetchDataRecordsOfTypes:completionHandler:',
-  },
-  'WKScriptMessage': {'body', 'frameInfo'},
-  'WKHTTPCookieStore': {'getAllCookies:', 'setCookie:completionHandler:'},
-  'WKFrameInfo': {'isMainFrame', 'securityOrigin'},
-  'WKSecurityOrigin': {'protocol', 'host', 'port'},
-  'WKContentWorld': {'pageWorld'},
-  'WKContentRuleListStore': {
-    'defaultStore',
-    'compileContentRuleListForIdentifier:encodedContentRuleList:completionHandler:',
-  },
-  'WKContentRuleList': <String>{},
-  'WKNavigation': <String>{},
-  'WKNavigationAction': {'request', 'targetFrame'},
-  'WKNavigationResponse': {'response', 'isForMainFrame'},
-  'NSHTTPCookie': {
-    'cookieWithProperties:',
-    'name',
-    'value',
-    'domain',
-    'path',
-    'expiresDate',
-    'isSecure',
-    'isHTTPOnly',
-  },
-  'NSURLRequest': {'URL'},
-  'NSMutableURLRequest': {'requestWithURL:'},
-  'NSURLResponse': <String>{},
-  // WKNavigationDelegate's auth-challenge block type references it.
-  'NSURLCredential': <String>{},
-  'NSHTTPURLResponse': {'statusCode'},
-};
-
-// Foundation declares the HTTP header setter of NSMutableURLRequest in a category.
-const _categoryMembers = <String, Set<String>>{
-  'NSMutableHTTPURLRequest': {'setValue:forHTTPHeaderField:'},
-};
-
-const _protocolMembers = <String, Set<String>>{
-  'WKScriptMessageHandler': {'userContentController:didReceiveScriptMessage:'},
-  'WKNavigationDelegate': {
-    'webView:decidePolicyForNavigationAction:decisionHandler:',
-    'webView:decidePolicyForNavigationResponse:decisionHandler:',
-    'webView:didCommitNavigation:',
-    'webView:didFinishNavigation:',
-    'webView:didFailNavigation:withError:',
-    'webView:didFailProvisionalNavigation:withError:',
-    'webViewWebContentProcessDidTerminate:',
-  },
-};
 
 void main() {
   Logger.root
@@ -140,13 +56,24 @@ void main() {
       'srt_armed_deadlines',
       'srt_fired_deadlines',
       'srt_loaded_image_count',
-      'srt_webview_park',
-      'srt_webview_detach',
-      'srt_webview_present',
-      'srt_webview_dismiss',
+      'srt_wk_set_callbacks',
+      'srt_wk_compile_rules',
+      'srt_wk_release_rules',
+      'srt_wk_create',
+      'srt_wk_load_url',
+      'srt_wk_load_data',
+      'srt_wk_stop',
+      'srt_wk_evaluate',
+      'srt_wk_set_user_script',
+      'srt_wk_get_cookies',
+      'srt_wk_set_cookie',
+      'srt_wk_set_user_agent',
+      'srt_wk_present',
+      'srt_wk_dismiss',
+      'srt_wk_close',
     }),
     structs: Structs.includeSet({'JNIInvokeInterface_', 'JavaVM_'}),
-    typedefs: Typedefs.includeSet({'JavaVM', 'srt_event_callback', 'srt_stream_callback', 'srt_dismiss_callback'}),
+    typedefs: Typedefs.includeSet({'JavaVM', 'srt_event_callback', 'srt_stream_callback'}),
     macros: Macros.includeSet({
       'JNI_OK',
       'JNI_EDETACHED',
@@ -156,54 +83,16 @@ void main() {
       'SRT_STREAM_STDOUT',
       'SRT_STREAM_STDERR',
       'SRT_STREAM_EXIT',
+      'SRT_WK_EVENT_COMMIT',
+      'SRT_WK_EVENT_FINISH',
+      'SRT_WK_EVENT_FAIL',
+      'SRT_WK_EVENT_SCHEME_REFUSED',
+      'SRT_WK_EVENT_TERMINATED',
+      'SRT_WK_EVENT_MESSAGE',
+      'SRT_WK_EVENT_DISMISSED',
     }),
     output: Output(
       dartFile: root.resolve('lib/src/runtime_bindings.g.dart'),
-      preamble: _preamble,
-      style: const NativeExternalBindings(assetId: _assetId),
-    ),
-  ).generate(logger: Logger.root);
-
-  FfiGenerator(
-    headers: Headers(
-      entryPoints: [root.resolve('src/webkit_probe.h')],
-      compilerOptions: [
-        '-resource-dir',
-        resourceDir,
-        '-isysroot',
-        iosSdkPath,
-        '-target',
-        iosTarget,
-        '-x',
-        'objective-c',
-      ],
-    ),
-    objectiveC: ObjectiveC(
-      interfaces: Interfaces(
-        include: (d) => _webkitMembers.containsKey(d.originalName),
-        includeMember: (d, member) => _webkitMembers[d.originalName]?.contains(member) ?? false,
-      ),
-      protocols: Protocols(
-        include: (d) => _protocolMembers.containsKey(d.originalName),
-        includeMember: (d, member) => _protocolMembers[d.originalName]?.contains(member) ?? false,
-      ),
-      // Only the named categories: transitive inclusion would also generate
-      // every category on included interfaces (UIView's, through WKWebView's
-      // superclass).
-      categories: Categories(
-        include: (d) => _categoryMembers.containsKey(d.originalName),
-        includeMember: (d, member) => _categoryMembers[d.originalName]?.contains(member) ?? false,
-        includeTransitive: false,
-      ),
-    ),
-    enums: Enums.includeSet({
-      'WKUserScriptInjectionTime',
-      'WKNavigationActionPolicy',
-      'WKNavigationResponsePolicy',
-    }),
-    output: Output(
-      dartFile: root.resolve('lib/src/webkit_bindings.g.dart'),
-      objectiveCFile: root.resolve('src/webkit_bindings.g.m'),
       preamble: _preamble,
       style: const NativeExternalBindings(assetId: _assetId),
     ),

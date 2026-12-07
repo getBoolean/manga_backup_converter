@@ -1,12 +1,9 @@
 // WKWebView implementation of the BrowserPort contract (KTD13, KTD20, U10).
 //
-// Everything is driven from Dart through the FFIgen WebKit/UIKit bindings in
-// `webkit_bindings.g.dart`; there is no platform channel and no Objective-C
-// glue beyond FFIgen's generated block/protocol trampolines. Navigation,
-// script-message and presentation delegates are Dart-implemented protocols
-// built with `implementAsListener`, so WebKit never waits synchronously on
-// Dart: every decision handler WebKit hands over is called back
-// asynchronously, which WebKit permits.
+// Backed by the Objective-C bridge in `src/webkit_bridge.m` bound via FFIgen in
+// `runtime_bindings.g.dart`. Navigation, script-message, and sheet-dismissal
+// delegates live in Objective-C and deliver events back to Dart via
+// `NativeCallable.listener`; no platform channel is used.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
@@ -14,12 +11,10 @@ import 'dart:io' show Platform;
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
-import 'package:objective_c/objective_c.dart' as objc;
 import 'package:source_runtime/source_contracts.dart';
 import 'package:source_runtime_ios/src/runtime_bindings.g.dart' as native;
-import 'package:source_runtime_ios/src/webkit/nullable_blocks.dart';
-import 'package:source_runtime_ios/src/webkit_bindings.g.dart';
 
 /// Configuration of a [WKWebViewBrowserPort].
 final class WKWebViewBrowserConfig {
@@ -52,6 +47,73 @@ final class WKWebViewBrowserConfig {
   /// Receives diagnostic lines; pass a redacting sink (KTD9). Never receives
   /// cookie values, headers or page text.
   final void Function(String line)? onLog;
+}
+
+/// Shared native callback router for `src/webkit_bridge.m`.
+abstract final class _WkBridge {
+  static int _nextSessionId = 1;
+  static int _nextOpId = 1;
+  static bool _registered = false;
+
+  static final Map<int, WeakReference<WKWebViewBrowserSession>> _sessions =
+      <int, WeakReference<WKWebViewBrowserSession>>{};
+  static final Map<int, void Function(int status, String? payload)> _ops =
+      <int, void Function(int status, String? payload)>{};
+
+  static late final ffi.NativeCallable<ffi.Void Function(ffi.Int64, ffi.Int32, ffi.Pointer<ffi.Char>)> _eventCb;
+  static late final ffi.NativeCallable<ffi.Void Function(ffi.Int64, ffi.Int32, ffi.Pointer<ffi.Char>)> _opCb;
+
+  static void ensureCallbacks() {
+    if (_registered) return;
+    _registered = true;
+    _eventCb = ffi.NativeCallable<ffi.Void Function(ffi.Int64, ffi.Int32, ffi.Pointer<ffi.Char>)>.listener(_onEvent)
+      ..keepIsolateAlive = false;
+    _opCb = ffi.NativeCallable<ffi.Void Function(ffi.Int64, ffi.Int32, ffi.Pointer<ffi.Char>)>.listener(_onOp)
+      ..keepIsolateAlive = false;
+    native.srt_wk_set_callbacks(_eventCb.nativeFunction, _opCb.nativeFunction);
+  }
+
+  static int nextSessionId() => _nextSessionId++;
+
+  static int registerOp(void Function(int status, String? payload) callback) {
+    final int id = _nextOpId++;
+    _ops[id] = callback;
+    return id;
+  }
+
+  static void registerSession(int id, WKWebViewBrowserSession session) =>
+      _sessions[id] = WeakReference<WKWebViewBrowserSession>(session);
+
+  static void unregisterSession(int id) => _sessions.remove(id);
+
+  static String? _consume(ffi.Pointer<ffi.Char> ptr) {
+    if (ptr == ffi.nullptr) return null;
+    try {
+      return ptr.cast<Utf8>().toDartString();
+    } finally {
+      native.srt_free(ptr.cast());
+    }
+  }
+
+  static void _onEvent(int sessionId, int kind, ffi.Pointer<ffi.Char> rawPayload) {
+    final String? payload = _consume(rawPayload);
+    _sessions[sessionId]?.target?._onNativeEvent(kind, payload);
+  }
+
+  static void _onOp(int opId, int status, ffi.Pointer<ffi.Char> rawPayload) {
+    final String? payload = _consume(rawPayload);
+    _ops.remove(opId)?.call(status, payload);
+  }
+}
+
+T _withCString<T>(String? value, T Function(ffi.Pointer<ffi.Char> ptr) fn) {
+  if (value == null) return fn(ffi.nullptr);
+  final ffi.Pointer<Utf8> ptr = value.toNativeUtf8();
+  try {
+    return fn(ptr.cast<ffi.Char>());
+  } finally {
+    calloc.free(ptr);
+  }
 }
 
 /// [BrowserPort] over WKWebView (KTD13).
@@ -92,7 +154,8 @@ final class WKWebViewBrowserPort implements BrowserPort {
   int _nextId = 1;
   bool _backgrounded = false;
   bool _abandoned = false;
-  Future<WKContentRuleList?>? _offlineRules;
+  Future<int?>? _offlineRuleId;
+  int? _compiledRuleId;
   AppLifecycleListener? _lifecycle;
 
   /// Sessions currently open.
@@ -118,18 +181,19 @@ final class WKWebViewBrowserPort implements BrowserPort {
     }
     if (cancel?.isCancelled ?? false) return BrowserCancelled<BrowserSession>(cancel!.reason ?? 'cancelled');
     if (_backgrounded) return const BrowserCancelled<BrowserSession>('The app is in the background');
-    WKContentRuleList? rules;
+    var ruleId = 0;
     if (config.offlineAllowedHosts != null) {
-      rules = await (_offlineRules ??= _compileOfflineRules(config.offlineAllowedHosts!));
-      if (rules == null) {
+      final int? compiled = await (_offlineRuleId ??= _compileOfflineRules(config.offlineAllowedHosts!));
+      if (compiled == null) {
         return const BrowserCapabilityUnavailable<BrowserSession>(
           'openSession',
           'The offline content rule list did not compile; refusing to open a session that could reach a server',
         );
       }
+      ruleId = compiled;
     }
     final WKWebViewBrowserSession session = await ui.runOnPlatformThread(
-      () => WKWebViewBrowserSession._(this, 'wk-${_nextId++}', request, rules),
+      () => WKWebViewBrowserSession._(this, 'wk-${_nextId++}', request, ruleId),
     );
     // A session whose open completed after its generation was fenced closes
     // at once (protocol v1, "Late opens").
@@ -188,6 +252,11 @@ final class WKWebViewBrowserPort implements BrowserPort {
     _lifecycle?.dispose();
     _lifecycle = null;
     await fence(1 << 62);
+    final int? ruleId = _compiledRuleId;
+    _compiledRuleId = null;
+    if (ruleId != null) {
+      await ui.runOnPlatformThread(() => native.srt_wk_release_rules(ruleId));
+    }
   }
 
   /// Test hook: drops every session without closing it or deleting storage,
@@ -195,13 +264,13 @@ final class WKWebViewBrowserPort implements BrowserPort {
   void debugAbandon() {
     _abandoned = true;
     for (final WKWebViewBrowserSession s in _sessions.toList()) {
-      s._teardown('Browser port abandoned', deleteStorage: false);
+      unawaited(s._teardown('Browser port abandoned', deleteStorage: false));
     }
     _sessions.clear();
   }
 
-  Future<WKContentRuleList?> _compileOfflineRules(Set<String> allowedHosts) {
-    final completer = Completer<WKContentRuleList?>();
+  Future<int?> _compileOfflineRules(Set<String> allowedHosts) {
+    final completer = Completer<int?>();
     // WebKit's content-blocker regular expressions have no alternation, so
     // every scheme and host gets its own rule.
     const schemes = <String>['https?', 'wss?'];
@@ -221,22 +290,23 @@ final class WKWebViewBrowserPort implements BrowserPort {
     final identifier = 'srt-offline-${rules.hashCode.toUnsigned(32).toRadixString(16)}';
     unawaited(
       ui.runOnPlatformThread(() {
-        WKContentRuleListStore.defaultStore().compileContentRuleListForIdentifier(
-          identifier.toNSString(),
-          encodedContentRuleList: rules.toNSString(),
-          completionHandler: nullableObjectPairListener<ffi.Void Function(WKContentRuleList, objc.NSError)>((
-            objc.ObjCObject? list,
-            objc.ObjCObject? error,
-          ) {
-            if (list == null) {
-              _log(
-                'offline rule list failed to compile: ${error == null ? '?' : objc.NSError.as(error).localizedDescription.toDartString()}',
-              );
-              completer.complete(null);
-            } else {
-              completer.complete(WKContentRuleList.as(list));
-            }
-          }),
+        _WkBridge.ensureCallbacks();
+        late final int opId;
+        opId = _WkBridge.registerOp((int status, String? error) {
+          if (status == 1) {
+            _compiledRuleId = opId;
+            completer.complete(opId);
+          } else {
+            _log('offline rule list failed to compile: ${error ?? '?'}');
+            completer.complete(null);
+          }
+        });
+        _withCString(
+          identifier,
+          (ffi.Pointer<ffi.Char> idPtr) => _withCString(
+            rules,
+            (ffi.Pointer<ffi.Char> rulesPtr) => native.srt_wk_compile_rules(opId, idPtr, rulesPtr),
+          ),
         );
       }),
     );
@@ -268,71 +338,40 @@ final class _Op<T> {
 
 /// A pending main-frame navigation.
 final class _Nav {
-  _Nav(this.op, this.requested, {required this.isData});
+  _Nav(this.op, this.requested);
 
   final _Op<BrowserPage> op;
   final Uri requested;
-  final bool isData;
 
   /// Address of the `WKNavigation` WebKit returned for this load.
   int navigation = 0;
-  int? statusCode;
-  int actions = 0;
 }
 
 /// A WKWebView session; see [WKWebViewBrowserPort].
 final class WKWebViewBrowserSession implements BrowserSession {
-  WKWebViewBrowserSession._(this._port, this.id, BrowserSessionRequest request, WKContentRuleList? rules)
+  WKWebViewBrowserSession._(this._port, this.id, BrowserSessionRequest request, int ruleId)
     : source = request.source,
       generation = request.generation,
+      _nativeId = _WkBridge.nextSessionId(),
       _bridgeName = 'srt${_randomHex()}' {
-    _controller = WKUserContentController.new$();
-    if (rules != null) _controller.addContentRuleList(rules);
-    _store = WKWebsiteDataStore.nonPersistentDataStore();
-    final WKWebViewConfiguration configuration = WKWebViewConfiguration.new$()
-      ..userContentController = _controller
-      ..websiteDataStore = _store;
-    final objc.CGRect frame = ffi.Struct.create<objc.CGRect>();
-    frame.size.width = 390;
-    frame.size.height = 844;
-    final WKWebView webView = _webView = WKWebView.alloc().initWithFrame(frame, configuration: configuration);
-    if (_port.config.inspectable) webView.isInspectable = true;
-    final String? ua = request.userAgent;
-    if (ua != null) webView.customUserAgent = ua.toNSString();
-
-    final self = WeakReference<WKWebViewBrowserSession>(this);
-    _handler = WKScriptMessageHandler$Builder.implementAsListener(
-      userContentController_didReceiveScriptMessage_: (_, WKScriptMessage message) =>
-          self.target?._onScriptMessage(message),
-      $keepIsolateAlive: false,
+    _WkBridge.ensureCallbacks();
+    _WkBridge.registerSession(_nativeId, this);
+    final int parked = _withCString(
+      request.userAgent,
+      (ffi.Pointer<ffi.Char> uaPtr) => _withCString(
+        _bridgeName,
+        (ffi.Pointer<ffi.Char> bridgePtr) => native.srt_wk_create(
+          _nativeId,
+          uaPtr,
+          _port.config.inspectable ? 1 : 0,
+          ruleId,
+          bridgePtr,
+        ),
+      ),
     );
-    _controller.addScriptMessageHandler(_handler, name: _bridgeName.toNSString());
-    _delegate = WKNavigationDelegate$Builder.implementAsListener(
-      webView_decidePolicyForNavigationAction_decisionHandler_:
-          (_, WKNavigationAction action, objc.ObjCBlock<ffi.Void Function(ffi.Long)> decide) {
-            final WKWebViewBrowserSession? s = self.target;
-            final WKNavigationActionPolicy policy = s == null
-                ? WKNavigationActionPolicy.WKNavigationActionPolicyCancel
-                : s._decideAction(action);
-            ObjCBlock_ffiVoid_WKNavigationActionPolicy$CallExtension(decide).call(policy);
-          },
-      webView_decidePolicyForNavigationResponse_decisionHandler_:
-          (_, WKNavigationResponse response, objc.ObjCBlock<ffi.Void Function(ffi.Long)> decide) {
-            self.target?._onResponse(response);
-            ObjCBlock_ffiVoid_WKNavigationResponsePolicy$CallExtension(
-              decide,
-            ).call(WKNavigationResponsePolicy.WKNavigationResponsePolicyAllow);
-          },
-      webView_didCommitNavigation_: (_, WKNavigation n) => self.target?._onCommit(n),
-      webView_didFinishNavigation_: (_, WKNavigation n) => self.target?._onFinish(n),
-      webView_didFailNavigation_withError_: (_, WKNavigation n, objc.NSError e) => self.target?._onFail(n, e),
-      webView_didFailProvisionalNavigation_withError_: (_, WKNavigation n, objc.NSError e) =>
-          self.target?._onFail(n, e),
-      webViewWebContentProcessDidTerminate_: (_) => self.target?._onProcessTerminated(),
-      $keepIsolateAlive: false,
-    );
-    webView.navigationDelegate = _delegate;
-    if (!_park(webView)) _port._log('no foreground window: session $id runs outside the view hierarchy (throttled)');
+    if (parked == 0) {
+      _port._log('no foreground window: session $id runs outside the view hierarchy (throttled)');
+    }
   }
 
   static final Random _random = Random.secure();
@@ -341,6 +380,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
       List<String>.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 
   final WKWebViewBrowserPort _port;
+  final int _nativeId;
 
   @override
   final String id;
@@ -354,19 +394,13 @@ final class WKWebViewBrowserSession implements BrowserSession {
   /// Private script-message handler name behind every channel object.
   final String _bridgeName;
 
-  late final WKUserContentController _controller;
-  late final WKWebsiteDataStore _store;
-  WKWebView? _webView;
-  late final WKScriptMessageHandler _handler;
-  late final WKNavigationDelegate _delegate;
-
   String? _closedReason;
   Future<BrowserOutcome<void>>? _closeFuture;
   Uri? _documentUrl;
   _Nav? _nav;
   final Set<_Op<Object?>> _pending = <_Op<Object?>>{};
   final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
-  _Interaction? _interaction;
+  _Op<void>? _interactionOp;
 
   bool get isClosed => _closedReason != null;
 
@@ -377,6 +411,8 @@ final class WKWebViewBrowserSession implements BrowserSession {
   int get pendingOperations => _pending.where((_Op<Object?> o) => !o.isSettled).length + (_nav == null ? 0 : 1);
 
   bool get _fenced => generation < _port._validFrom;
+
+  bool get _ignoreCallbacks => isClosed || _fenced;
 
   BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) {
     final String? closed = _closedReason;
@@ -399,6 +435,120 @@ final class WKWebViewBrowserSession implements BrowserSession {
     return op;
   }
 
+  // --- native events ---------------------------------------------------------
+
+  void _onNativeEvent(int kind, String? payload) {
+    if (_ignoreCallbacks) return;
+    switch (kind) {
+      case native.SRT_WK_EVENT_COMMIT:
+        final Map<String, Object?>? d = _decodeMap(payload);
+        final Object? url = d?['url'];
+        _documentUrl = url is String ? Uri.tryParse(url) : null;
+      case native.SRT_WK_EVENT_FINISH:
+        final Map<String, Object?>? d = _decodeMap(payload);
+        final Object? urlStr = d?['url'];
+        final Uri? finalUrl = urlStr is String ? Uri.tryParse(urlStr) : null;
+        _documentUrl = finalUrl;
+        final _Nav? nav = _nav;
+        final int navPtr = (d?['nav'] as num?)?.toInt() ?? 0;
+        if (nav == null || !_isCurrentNav(nav, navPtr)) return;
+        if (finalUrl != null && !BrowserUrlPolicy.isNavigable(finalUrl)) {
+          nav.op.settle(
+            BrowserCapabilityUnavailable<BrowserPage>(nav.op.operation, 'Ended on scheme "${finalUrl.scheme}"'),
+          );
+          return;
+        }
+        final int? statusCode = (d?['status'] as num?)?.toInt();
+        nav.op.settle(
+          BrowserCompleted<BrowserPage>(BrowserPage(finalUrl: finalUrl ?? nav.requested, statusCode: statusCode)),
+        );
+      case native.SRT_WK_EVENT_FAIL:
+        final Map<String, Object?>? d = _decodeMap(payload);
+        final _Nav? nav = _nav;
+        final int navPtr = (d?['nav'] as num?)?.toInt() ?? 0;
+        if (nav == null || !_isCurrentNav(nav, navPtr)) return;
+        final Object? failing = d?['url'];
+        final Uri? failingUrl = failing is String ? Uri.tryParse(failing) : null;
+        if (failingUrl != null && !BrowserUrlPolicy.isNavigable(failingUrl)) {
+          nav.op.settle(
+            BrowserCapabilityUnavailable<BrowserPage>(
+              nav.op.operation,
+              'Navigation to scheme "${failingUrl.scheme}" is not allowed (only http, https, about:blank)',
+            ),
+          );
+          return;
+        }
+        final String domain = d?['domain'] as String? ?? '';
+        final int code = (d?['code'] as num?)?.toInt() ?? 0;
+        // NSURLErrorNoPermissionsToReadFile: WebKit's network layer refused a
+        // local-file target (a redirect to file:), before any delegate saw it.
+        if (domain == 'NSURLErrorDomain' && code == -1102) {
+          nav.op.settle(
+            BrowserCapabilityUnavailable<BrowserPage>(
+              nav.op.operation,
+              'WebKit refused a local-resource target (redirect to file:); only http, https and about:blank are allowed',
+            ),
+          );
+          return;
+        }
+        final String message = d?['message'] as String? ?? 'Navigation failed';
+        nav.op.settle(BrowserNavigationFailed<BrowserPage>(failingUrl ?? nav.requested, '$message ($domain $code)'));
+      case native.SRT_WK_EVENT_SCHEME_REFUSED:
+        final Map<String, Object?>? d = _decodeMap(payload);
+        final mainFrame = d?['main'] == true;
+        final String scheme = d?['scheme'] as String? ?? '';
+        _port._log('refused a ${mainFrame ? 'main-frame' : 'child-frame'} navigation to scheme "$scheme"');
+        if (mainFrame) {
+          _nav?.op.settle(
+            BrowserCapabilityUnavailable<BrowserPage>(
+              _nav!.op.operation,
+              'Navigation to scheme "$scheme" is not allowed (only http, https, about:blank)',
+            ),
+          );
+        }
+      case native.SRT_WK_EVENT_TERMINATED:
+        _port._log('web content process of session $id terminated');
+        _nav?.op.settle(BrowserNavigationFailed<BrowserPage>(_nav!.requested, 'The web content process terminated'));
+        for (final _Op<Object?> op in _pending.toList()) {
+          op.cancel('The web content process terminated');
+        }
+      case native.SRT_WK_EVENT_MESSAGE:
+        final Map<String, Object?>? d = _decodeMap(payload);
+        if (d == null) return;
+        final Object? channel = d['c'];
+        final Object? text = d['m'];
+        if (channel is! String || text is! String) return;
+        final void Function(String)? handler = _channels[channel];
+        if (handler == null) return;
+        final Uri? document = _documentUrl;
+        final String scheme = d['scheme'] as String? ?? '';
+        final String host = d['host'] as String? ?? '';
+        final int port = (d['port'] as num?)?.toInt() ?? 0;
+        if (document == null || scheme.isEmpty || host.isEmpty) return;
+        final frameOrigin = Uri(scheme: scheme, host: host, port: port == 0 ? null : port);
+        if (!BrowserMessageChannel.accepts(documentUrl: document, frameOrigin: frameOrigin)) return;
+        try {
+          handler(text);
+        } on Object catch (e) {
+          _port._log('message handler for channel "$channel" threw: $e');
+        }
+      case native.SRT_WK_EVENT_DISMISSED:
+        _interactionOp?.settle(const BrowserCompleted<void>(null));
+    }
+  }
+
+  static Map<String, Object?>? _decodeMap(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(payload);
+      return decoded is Map<String, Object?> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  bool _isCurrentNav(_Nav nav, int navPtr) => nav.navigation == 0 || nav.navigation == navPtr;
+
   // --- loads -----------------------------------------------------------------
 
   @override
@@ -414,16 +564,21 @@ final class WKWebViewBrowserSession implements BrowserSession {
       'loadUrl',
     );
     if (scheme != null) return scheme;
-    final objc.NSURL? nsUrl = objc.NSURL.URLWithString(url.toString().toNSString());
-    if (nsUrl == null) return BrowserNavigationFailed<BrowserPage>(url, 'WebKit rejected the URL');
     final _Nav nav = _beginNav(url, cancel, isData: false);
     await ui.runOnPlatformThread(() {
-      if (nav.op.isSettled || _webView == null) return;
-      final NSMutableURLRequest request = NSMutableURLRequest.requestWithURL(nsUrl);
-      for (final MapEntry<String, String> h in headers.entries) {
-        request.setValue(h.value.toNSString(), forHTTPHeaderField: h.key.toNSString());
+      if (nav.op.isSettled || isClosed) return;
+      final int res = _withCString(
+        url.toString(),
+        (ffi.Pointer<ffi.Char> u) => _withCString(
+          headers.isEmpty ? null : jsonEncode(headers),
+          (ffi.Pointer<ffi.Char> h) => native.srt_wk_load_url(_nativeId, u, h),
+        ),
+      );
+      if (res == -1) {
+        nav.op.settle(BrowserNavigationFailed<BrowserPage>(url, 'WebKit rejected the URL'));
+      } else {
+        nav.navigation = res;
       }
-      nav.navigation = _webView!.loadRequest(request)?.ref.pointer.address ?? 0;
     });
     return nav.op.future;
   }
@@ -437,23 +592,21 @@ final class WKWebViewBrowserSession implements BrowserSession {
       'loadData',
     );
     if (base != null) return base;
-    final objc.NSURL? nsBase = objc.NSURL.URLWithString(baseUrl.toString().toNSString());
-    if (nsBase == null) return BrowserNavigationFailed<BrowserPage>(baseUrl, 'WebKit rejected the base URL');
     final _Nav nav = _beginNav(baseUrl, cancel, isData: true);
     await ui.runOnPlatformThread(() {
-      if (nav.op.isSettled || _webView == null) return;
-      nav.navigation =
-          _webView!
-              .loadData(
-                utf8.encode(html).toNSData(),
-                MIMEType: 'text/html'.toNSString(),
-                characterEncodingName: 'utf-8'.toNSString(),
-                baseURL: nsBase,
-              )
-              ?.ref
-              .pointer
-              .address ??
-          0;
+      if (nav.op.isSettled || isClosed) return;
+      final int res = _withCString(
+        html,
+        (ffi.Pointer<ffi.Char> h) => _withCString(
+          baseUrl.toString(),
+          (ffi.Pointer<ffi.Char> b) => native.srt_wk_load_data(_nativeId, h, b),
+        ),
+      );
+      if (res == -1) {
+        nav.op.settle(BrowserNavigationFailed<BrowserPage>(baseUrl, 'WebKit rejected the base URL'));
+      } else {
+        nav.navigation = res;
+      }
     });
     return nav.op.future;
   }
@@ -461,120 +614,13 @@ final class WKWebViewBrowserSession implements BrowserSession {
   _Nav _beginNav(Uri url, CancellationToken? cancel, {required bool isData}) {
     _nav?.op.cancel('Superseded by a new load');
     final _Op<BrowserPage> op = _track<BrowserPage>(isData ? 'loadData' : 'loadUrl', cancel);
-    final _Nav nav = _nav = _Nav(op, url, isData: isData);
+    final _Nav nav = _nav = _Nav(op, url);
     unawaited(
       op.future.whenComplete(() {
         if (identical(_nav, nav)) _nav = null;
       }),
     );
     return nav;
-  }
-
-  bool _isCurrentNav(_Nav nav, WKNavigation navigation) =>
-      nav.navigation == 0 || nav.navigation == navigation.ref.pointer.address;
-
-  bool get _ignoreCallbacks => isClosed || _fenced;
-
-  WKNavigationActionPolicy _decideAction(WKNavigationAction action) {
-    if (_ignoreCallbacks || _webView == null) return WKNavigationActionPolicy.WKNavigationActionPolicyCancel;
-    final NSURLRequest request = action.request;
-    final Uri? url = Uri.tryParse(request.URL?.absoluteString?.toDartString() ?? '');
-    final WKFrameInfo? target = action.targetFrame;
-    final bool mainFrame = target == null || target.isMainFrame;
-    final _Nav? nav = mainFrame ? _nav : null;
-    if (nav != null) nav.actions++;
-    if (url == null || !_allowedFrameUrl(url, mainFrame: mainFrame)) {
-      _port._log('refused a ${mainFrame ? 'main-frame' : 'child-frame'} navigation to scheme "${url?.scheme}"');
-      nav?.op.settle(
-        BrowserCapabilityUnavailable<BrowserPage>(
-          nav.op.operation,
-          'Navigation to scheme "${url?.scheme}" is not allowed (only http, https, about:blank)',
-        ),
-      );
-      return WKNavigationActionPolicy.WKNavigationActionPolicyCancel;
-    }
-    return WKNavigationActionPolicy.WKNavigationActionPolicyAllow;
-  }
-
-  static bool _allowedFrameUrl(Uri url, {required bool mainFrame}) {
-    if (BrowserUrlPolicy.isNavigable(url)) return true;
-    // Child frames may also hold srcdoc documents.
-    return !mainFrame && url.scheme == 'about' && url.path == 'srcdoc';
-  }
-
-  void _onResponse(WKNavigationResponse response) {
-    if (_ignoreCallbacks || !response.isForMainFrame) return;
-    final NSURLResponse r = response.response;
-    if (NSHTTPURLResponse.isA(r)) _nav?.statusCode = NSHTTPURLResponse.as(r).statusCode;
-  }
-
-  void _onCommit(WKNavigation navigation) {
-    if (_ignoreCallbacks) return;
-    final String? url = _webView?.URL?.absoluteString?.toDartString();
-    _documentUrl = url == null ? null : Uri.tryParse(url);
-  }
-
-  void _onFinish(WKNavigation navigation) {
-    if (_ignoreCallbacks) return;
-    final String? url = _webView?.URL?.absoluteString?.toDartString();
-    final Uri? finalUrl = url == null ? null : Uri.tryParse(url);
-    _documentUrl = finalUrl;
-    final _Nav? nav = _nav;
-    if (nav == null || !_isCurrentNav(nav, navigation)) return;
-    if (finalUrl != null && !BrowserUrlPolicy.isNavigable(finalUrl)) {
-      nav.op.settle(
-        BrowserCapabilityUnavailable<BrowserPage>(nav.op.operation, 'Ended on scheme "${finalUrl.scheme}"'),
-      );
-      return;
-    }
-    nav.op.settle(
-      BrowserCompleted<BrowserPage>(BrowserPage(finalUrl: finalUrl ?? nav.requested, statusCode: nav.statusCode)),
-    );
-  }
-
-  void _onFail(WKNavigation navigation, objc.NSError error) {
-    if (_ignoreCallbacks) return;
-    final _Nav? nav = _nav;
-    if (nav == null || !_isCurrentNav(nav, navigation)) return;
-    final Object info = objc.toDartObject(error.userInfo, convertOther: (objc.ObjCObject o) => o);
-    final Object? failing = info is Map ? info['NSErrorFailingURLStringKey'] : null;
-    final Uri? failingUrl = failing is String ? Uri.tryParse(failing) : null;
-    if (failingUrl != null && !BrowserUrlPolicy.isNavigable(failingUrl)) {
-      nav.op.settle(
-        BrowserCapabilityUnavailable<BrowserPage>(
-          nav.op.operation,
-          'Navigation to scheme "${failingUrl.scheme}" is not allowed (only http, https, about:blank)',
-        ),
-      );
-      return;
-    }
-    final String domain = error.domain.toDartString();
-    // NSURLErrorNoPermissionsToReadFile: WebKit's network layer refused a
-    // local-file target (a redirect to file:), before any delegate saw it.
-    if (domain == 'NSURLErrorDomain' && error.code == -1102) {
-      nav.op.settle(
-        BrowserCapabilityUnavailable<BrowserPage>(
-          nav.op.operation,
-          'WebKit refused a local-resource target (redirect to file:); only http, https and about:blank are allowed',
-        ),
-      );
-      return;
-    }
-    nav.op.settle(
-      BrowserNavigationFailed<BrowserPage>(
-        failingUrl ?? nav.requested,
-        '${error.localizedDescription.toDartString()} ($domain ${error.code})',
-      ),
-    );
-  }
-
-  void _onProcessTerminated() {
-    if (_ignoreCallbacks) return;
-    _port._log('web content process of session $id terminated');
-    _nav?.op.settle(BrowserNavigationFailed<BrowserPage>(_nav!.requested, 'The web content process terminated'));
-    for (final _Op<Object?> op in _pending.toList()) {
-      op.cancel('The web content process terminated');
-    }
   }
 
   // --- scripts and channels ------------------------------------------------
@@ -599,26 +645,24 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     if (refused != null) return refused;
     final _Op<String> op = _track<String>('evaluate', cancel);
     await ui.runOnPlatformThread(() {
-      final WKWebView? webView = _webView;
-      if (op.isSettled || webView == null) return;
-      webView.callAsyncJavaScript(
-        _evaluateBody.toNSString(),
-        arguments: objc.NSDictionary.of(<objc.NSCopying, objc.ObjCObject>{'s'.toNSString(): script.toNSString()}),
-        inContentWorld: WKContentWorld.getPageWorld(),
-        completionHandler:
-            nullableObjectPairListener<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl>, objc.NSError?)>(
-              (objc.ObjCObject? result, objc.ObjCObject? error) => op.settle(_evaluated(result, error)),
-            ),
+      if (op.isSettled || isClosed) return;
+      final int opId = _WkBridge.registerOp((int status, String? payload) => op.settle(_evaluated(status, payload)));
+      _withCString(
+        _evaluateBody,
+        (ffi.Pointer<ffi.Char> b) => _withCString(
+          script,
+          (ffi.Pointer<ffi.Char> s) => native.srt_wk_evaluate(_nativeId, opId, b, s),
+        ),
       );
     });
     return op.future;
   }
 
-  BrowserOutcome<String> _evaluated(objc.ObjCObject? result, objc.ObjCObject? error) {
+  BrowserOutcome<String> _evaluated(int status, String? payload) {
     if (_ignoreCallbacks) return BrowserCancelled<String>(_closedReason ?? 'Generation $generation is fenced');
-    if (result != null && objc.NSString.isA(result)) {
+    if (status == 1 && payload != null) {
       try {
-        final wire = jsonDecode(objc.NSString.as(result).toDartString()) as Map<String, Object?>;
+        final wire = jsonDecode(payload) as Map<String, Object?>;
         final Object? thrown = wire['e'];
         if (thrown is String) return BrowserScriptError<String>(thrown);
         return BrowserCompleted<String>(wire['ok'] as String? ?? 'null');
@@ -626,19 +670,8 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
         return BrowserScriptError<String>('Unreadable evaluation result: ${e.message}');
       }
     }
-    if (error != null) {
-      final e = objc.NSError.as(error);
-      // WKErrorJavaScriptExceptionOccurred (4) outside the wrapper's own
-      // try/catch, for example a syntax error in the wrapper's argument.
-      if (e.domain.toDartString() == 'WKErrorDomain' && e.code == 4) {
-        final Object info = objc.toDartObject(e.userInfo, convertOther: (objc.ObjCObject o) => o);
-        final Object? message = info is Map ? info['WKJavaScriptExceptionMessage'] : null;
-        return BrowserScriptError<String>(message is String ? message : e.localizedDescription.toDartString());
-      }
-      // The document went away before the script finished (navigation,
-      // process termination): the evaluation cannot complete.
-      return BrowserCancelled<String>('Evaluation ended: ${e.localizedDescription.toDartString()} (${e.code})');
-    }
+    if (status == 2) return BrowserScriptError<String>(payload ?? 'Script error');
+    if (status == 3) return BrowserCancelled<String>('Evaluation ended: ${payload ?? 'cancelled'}');
     return const BrowserCompleted<String>('null');
   }
 
@@ -647,18 +680,12 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     final completer = Completer<void>();
     unawaited(
       ui.runOnPlatformThread(() {
-        final WKWebView? webView = _webView;
-        if (webView == null) {
+        if (isClosed) {
           completer.complete();
           return;
         }
-        webView.evaluateJavaScript(
-          script.toNSString(),
-          completionHandler:
-              nullableObjectPairListener<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl>, objc.NSError?)>(
-                (_, _) => completer.complete(),
-              ),
-        );
+        final int opId = _WkBridge.registerOp((_, _) => completer.complete());
+        _withCString(script, (ffi.Pointer<ffi.Char> s) => native.srt_wk_evaluate(_nativeId, opId, s, ffi.nullptr));
       }),
     );
     return completer.future;
@@ -683,15 +710,11 @@ void 0;
 
   /// Rebuilds the document-start user scripts for registered message channels.
   Future<void> _rebuildUserScripts() => ui.runOnPlatformThread(() {
-    if (_webView == null) return;
-    _controller.removeAllUserScripts();
-    if (_channels.isEmpty) return;
-    final WKUserScript script = WKUserScript.alloc().initWithSource(
-      _channelScript(_channels.keys).toNSString(),
-      injectionTime: WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
-      forMainFrameOnly: false,
+    if (isClosed) return;
+    _withCString(
+      _channels.isEmpty ? null : _channelScript(_channels.keys),
+      (ffi.Pointer<ffi.Char> s) => native.srt_wk_set_user_script(_nativeId, s),
     );
-    _controller.addUserScript(script);
   });
 
   @override
@@ -716,30 +739,6 @@ void 0;
     return const BrowserCompleted<void>(null);
   }
 
-  void _onScriptMessage(WKScriptMessage message) {
-    if (_ignoreCallbacks) return;
-    final Object body = objc.toDartObject(message.body, convertOther: (objc.ObjCObject o) => o);
-    if (body is! Map) return;
-    final Object? channel = body['c'];
-    final Object? text = body['m'];
-    if (channel is! String || text is! String) return;
-    final void Function(String)? handler = _channels[channel];
-    if (handler == null) return;
-    final Uri? document = _documentUrl;
-    final WKSecurityOrigin origin = message.frameInfo.securityOrigin;
-    final int port = origin.port;
-    final String scheme = origin.protocol.toDartString();
-    final String host = origin.host.toDartString();
-    if (document == null || scheme.isEmpty || host.isEmpty) return;
-    final frameOrigin = Uri(scheme: scheme, host: host, port: port == 0 ? null : port);
-    if (!BrowserMessageChannel.accepts(documentUrl: document, frameOrigin: frameOrigin)) return;
-    try {
-      handler(text);
-    } on Object catch (e) {
-      _port._log('message handler for channel "$channel" threw: $e');
-    }
-  }
-
   // --- cookies and user agent -----------------------------------------------
 
   @override
@@ -748,33 +747,38 @@ void 0;
     if (dead != null) return dead;
     final _Op<List<BrowserCookie>> op = _track<List<BrowserCookie>>('getCookies', cancel);
     await ui.runOnPlatformThread(() {
-      _store.httpCookieStore.getAllCookies(
-        ObjCBlock_ffiVoid_NSArray.listener((objc.NSArray all) {
-          if (_ignoreCallbacks) {
-            op.cancel(_closedReason ?? 'Generation $generation is fenced');
-            return;
-          }
-          final cookies = <BrowserCookie>[];
-          for (var i = 0; i < all.count; i++) {
-            final c = NSHTTPCookie.as(all.objectAtIndex(i));
-            final String domain = c.domain.toDartString();
-            final String path = c.path.toDartString();
-            if (!_cookieMatches(url, domain: domain, path: path, secure: c.isSecure)) continue;
+      if (op.isSettled || isClosed) return;
+      final int opId = _WkBridge.registerOp((int status, String? payload) {
+        if (_ignoreCallbacks) {
+          op.cancel(_closedReason ?? 'Generation $generation is fenced');
+          return;
+        }
+        final cookies = <BrowserCookie>[];
+        if (status == 1 && payload != null) {
+          final list = jsonDecode(payload) as List<Object?>;
+          for (final raw in list) {
+            final c = raw! as Map<String, Object?>;
+            final domain = c['domain']! as String;
+            final path = c['path']! as String;
+            final secure = c['secure'] == true;
+            if (!_cookieMatches(url, domain: domain, path: path, secure: secure)) continue;
+            final int? expiresMs = (c['expiresMs'] as num?)?.toInt();
             cookies.add(
               BrowserCookie(
-                name: c.name.toDartString(),
-                value: c.value.toDartString(),
+                name: c['name']! as String,
+                value: c['value']! as String,
                 domain: domain,
                 path: path,
-                expires: c.expiresDate?.toDateTime().toUtc(),
-                secure: c.isSecure,
-                httpOnly: c.isHTTPOnly,
+                expires: expiresMs == null ? null : DateTime.fromMillisecondsSinceEpoch(expiresMs, isUtc: true),
+                secure: secure,
+                httpOnly: c['httpOnly'] == true,
               ),
             );
           }
-          op.settle(BrowserCompleted<List<BrowserCookie>>(cookies));
-        }, keepIsolateAlive: false),
-      );
+        }
+        op.settle(BrowserCompleted<List<BrowserCookie>>(cookies));
+      });
+      native.srt_wk_get_cookies(_nativeId, opId);
     });
     return op.future;
   }
@@ -797,38 +801,30 @@ void 0;
     if (!BrowserUrlPolicy.isAllowedBaseUrl(url)) {
       return BrowserCapabilityUnavailable<void>('setCookie', 'Cookie URL scheme "${url.scheme}" is not http(s)');
     }
-    // NSHTTPCookie property keys (NSHTTPCookieName, ...) are these strings.
-    final properties = <String, String>{
-      'Name': cookie.name,
-      'Value': cookie.value,
-      'Domain': cookie.domain ?? url.host,
-      'Path': cookie.path ?? '/',
-      if (cookie.secure) 'Secure': 'TRUE',
-      if (cookie.httpOnly) 'HttpOnly': 'TRUE',
-    };
-    final DateTime? expires = cookie.expires;
+    final String payload = jsonEncode(<String, Object?>{
+      'name': cookie.name,
+      'value': cookie.value,
+      'domain': cookie.domain ?? url.host,
+      'path': cookie.path ?? '/',
+      'secure': cookie.secure,
+      'httpOnly': cookie.httpOnly,
+      if (cookie.expires != null) 'expiresMs': cookie.expires!.toUtc().millisecondsSinceEpoch,
+    });
     final _Op<void> op = _track<void>('setCookie', cancel);
     await ui.runOnPlatformThread(() {
-      final NSHTTPCookie? native = NSHTTPCookie.cookieWithProperties(
-        objc.NSDictionary.of(<objc.NSCopying, objc.ObjCObject>{
-          for (final MapEntry<String, String> e in properties.entries) e.key.toNSString(): e.value.toNSString(),
-          if (expires != null) 'Expires'.toNSString(): expires.toNSDate(),
-        }),
-      );
-      if (native == null) {
-        op.settle(const BrowserCapabilityUnavailable<void>('setCookie', 'WebKit rejected the cookie properties'));
-        return;
-      }
-      _store.httpCookieStore.setCookie(
-        native,
-        completionHandler: ObjCBlock_ffiVoid.listener(() {
-          op.settle(
-            _ignoreCallbacks
-                ? BrowserCancelled<void>(_closedReason ?? 'Generation $generation is fenced')
-                : const BrowserCompleted<void>(null),
-          );
-        }, keepIsolateAlive: false),
-      );
+      if (op.isSettled || isClosed) return;
+      final int opId = _WkBridge.registerOp((int status, _) {
+        if (_ignoreCallbacks) {
+          op.cancel(_closedReason ?? 'Generation $generation is fenced');
+          return;
+        }
+        if (status == 0) {
+          op.settle(const BrowserCapabilityUnavailable<void>('setCookie', 'WebKit rejected the cookie properties'));
+        } else {
+          op.settle(const BrowserCompleted<void>(null));
+        }
+      });
+      _withCString(payload, (ffi.Pointer<ffi.Char> p) => native.srt_wk_set_cookie(_nativeId, opId, p));
     });
     return op.future;
   }
@@ -837,7 +833,10 @@ void 0;
   Future<BrowserOutcome<void>> setUserAgent(String userAgent, {CancellationToken? cancel}) async {
     final BrowserCancelled<void>? dead = _dead<void>(cancel);
     if (dead != null) return dead;
-    await ui.runOnPlatformThread(() => _webView?.customUserAgent = userAgent.toNSString());
+    await ui.runOnPlatformThread(() {
+      if (isClosed) return;
+      _withCString(userAgent, (ffi.Pointer<ffi.Char> ua) => native.srt_wk_set_user_agent(_nativeId, ua));
+    });
     return const BrowserCompleted<void>(null);
   }
 
@@ -858,41 +857,43 @@ void 0;
       return const BrowserInteractionRequired<void>('Visible browser interaction is disabled for this run');
     }
     if (_port._backgrounded) return const BrowserInteractionRequired<void>('The app is in the background');
-    if (_interaction != null && !_interaction!.op.isSettled) {
+    if (_interactionOp != null && !_interactionOp!.isSettled) {
       return const BrowserCapabilityUnavailable<void>('showForInteraction', 'An interaction is already showing');
     }
     final _Op<void> op = _track<void>('showForInteraction', cancel);
-    final _Interaction interaction = _interaction = _Interaction(op);
-    final String? failure = await ui.runOnPlatformThread(() => interaction.present(this));
-    if (failure != null) {
-      op.settle(BrowserInteractionRequired<void>(failure));
+    _interactionOp = op;
+    final int presented = await ui.runOnPlatformThread(() => isClosed ? 0 : native.srt_wk_present(_nativeId));
+    if (presented == 0) {
+      op.settle(
+        const BrowserInteractionRequired<void>('No foreground window is available to present the browser in'),
+      );
       return op.future;
     }
     final timer = Timer(timeout, () {
       if (op.settle(BrowserInteractionRequired<void>('Interaction timed out after $timeout'))) {
-        unawaited(ui.runOnPlatformThread(interaction.dismiss));
+        unawaited(ui.runOnPlatformThread(() => native.srt_wk_dismiss(_nativeId)));
       }
     });
     unawaited(
       op.future.whenComplete(() {
         timer.cancel();
-        unawaited(ui.runOnPlatformThread(interaction.dismiss));
+        unawaited(ui.runOnPlatformThread(() => native.srt_wk_dismiss(_nativeId)));
       }),
     );
     return op.future;
   }
 
   /// Whether an interaction is presented now.
-  bool get isShowingInteraction => _interaction != null && !_interaction!.op.isSettled;
+  bool get isShowingInteraction => _interactionOp != null && !_interactionOp!.isSettled;
 
   /// Test hook: dismisses a shown interaction exactly as the user swiping
   /// the sheet away does (UIKit sends no dismissal callback for a
-  /// programmatic dismissal, so this calls the same handler).
+  /// programmatic dismissal, so this settles the same operation).
   Future<void> debugUserDismiss() async {
-    final _Interaction? interaction = _interaction;
-    if (interaction == null) return;
-    await ui.runOnPlatformThread(interaction.dismiss);
-    interaction.userDismissed();
+    final _Op<void>? op = _interactionOp;
+    if (op == null) return;
+    await ui.runOnPlatformThread(() => native.srt_wk_dismiss(_nativeId));
+    op.settle(const BrowserCompleted<void>(null));
   }
 
   // --- lifetime ---------------------------------------------------------
@@ -902,7 +903,7 @@ void 0;
     final _Nav? nav = _nav;
     if (nav != null) {
       nav.op.cancel('The app entered the background');
-      unawaited(ui.runOnPlatformThread(() => _webView?.stopLoading()));
+      unawaited(ui.runOnPlatformThread(() => native.srt_wk_stop(_nativeId)));
     }
     for (final _Op<Object?> op in _pending.toList()) {
       if (op.operation == 'showForInteraction') continue;
@@ -917,56 +918,25 @@ void 0;
   Future<BrowserOutcome<void>> _teardown(String reason, {required bool deleteStorage}) async {
     _closedReason ??= reason;
     _port._sessions.remove(this);
+    _WkBridge.unregisterSession(_nativeId);
     _channels.clear();
     _nav?.op.cancel(reason);
     for (final _Op<Object?> op in _pending.toList()) {
       op.cancel(reason);
     }
-    final _Interaction? interaction = _interaction;
+    if (!deleteStorage) {
+      await ui.runOnPlatformThread(() => native.srt_wk_close(_nativeId, 0, 0));
+      return const BrowserCompleted<void>(null);
+    }
+    final completer = Completer<(int, int)>();
     await ui.runOnPlatformThread(() {
-      interaction?.dismiss();
-      final WKWebView? webView = _webView;
-      if (webView == null) return;
-      webView.stopLoading();
-      webView.navigationDelegate = null;
-      native.srt_webview_detach(webView.ref.pointer.cast());
-      _controller.removeScriptMessageHandlerForName(_bridgeName.toNSString());
-      _controller.removeAllUserScripts();
+      final int opId = _WkBridge.registerOp((_, String? payload) {
+        final Map<String, Object?>? d = _decodeMap(payload);
+        completer.complete(((d?['records'] as num?)?.toInt() ?? 0, (d?['cookies'] as num?)?.toInt() ?? 0));
+      });
+      native.srt_wk_close(_nativeId, opId, 1);
     });
-    final BrowserOutcome<void> deleted = deleteStorage ? await _deleteStorage() : const BrowserCompleted<void>(null);
-    _webView = null;
-    return deleted;
-  }
-
-  /// Deletes every data type from the session's store, then confirms that
-  /// no records or cookies remain (KTD9).
-  Future<BrowserOutcome<void>> _deleteStorage() async {
-    final removed = Completer<void>();
-    final records = Completer<int>();
-    final cookies = Completer<int>();
-    await ui.runOnPlatformThread(() {
-      final objc.NSSet types = WKWebsiteDataStore.allWebsiteDataTypes();
-      _store.removeDataOfTypes(
-        types,
-        modifiedSince: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true).toNSDate(),
-        completionHandler: ObjCBlock_ffiVoid.listener(() {
-          removed.complete();
-          _store.fetchDataRecordsOfTypes(
-            types,
-            completionHandler: ObjCBlock_ffiVoid_NSArray.listener(
-              (objc.NSArray r) => records.complete(r.count),
-              keepIsolateAlive: false,
-            ),
-          );
-          _store.httpCookieStore.getAllCookies(
-            ObjCBlock_ffiVoid_NSArray.listener((objc.NSArray c) => cookies.complete(c.count), keepIsolateAlive: false),
-          );
-        }, keepIsolateAlive: false),
-      );
-    });
-    Future<(int, int)> confirmed = Future.wait(<Future<int>>[records.future, cookies.future]).then(
-      (List<int> counts) => (counts[0], counts[1]),
-    );
+    Future<(int, int)> confirmed = completer.future;
     final Duration? bound = _port.config.storageDeletionTimeout;
     if (bound != null) confirmed = confirmed.timeout(bound);
     try {
@@ -984,64 +954,3 @@ void 0;
   @override
   String toString() => 'WKWebViewBrowserSession($id, ${source.sourceId}, generation $generation)';
 }
-
-/// A visible interaction: the session's web view presented as a sheet.
-final class _Interaction {
-  _Interaction(this.op);
-
-  final _Op<void> op;
-  ffi.Pointer<ffi.Void>? _handle;
-  int? _token;
-
-  static int _nextToken = 1;
-  static final Map<int, WeakReference<_Interaction>> _active = <int, WeakReference<_Interaction>>{};
-  static ffi.NativeCallable<ffi.Void Function(ffi.Int64)>? _dismissCallback;
-
-  static void _onDismiss(int token) {
-    final _Interaction? target = _active.remove(token)?.target;
-    target?.userDismissed();
-  }
-
-  /// Presents on the platform thread; returns why it could not, or `null`.
-  String? present(WKWebViewBrowserSession session) {
-    final WKWebView? webView = session._webView;
-    if (webView == null) return 'The session is closed';
-    final ffi.NativeCallable<ffi.Void Function(ffi.Int64)> callback = _dismissCallback ??=
-        ffi.NativeCallable<ffi.Void Function(ffi.Int64)>.listener(_onDismiss)..keepIsolateAlive = false;
-    final int token = _nextToken++;
-    _active[token] = WeakReference<_Interaction>(this);
-    final ffi.Pointer<ffi.Void> handle = native.srt_webview_present(
-      webView.ref.pointer.cast(),
-      callback.nativeFunction,
-      token,
-    );
-    if (handle == ffi.nullptr) {
-      _active.remove(token);
-      return 'No foreground window is available to present the browser in';
-    }
-    _handle = handle;
-    _token = token;
-    return null;
-  }
-
-  void userDismissed() => op.settle(const BrowserCompleted<void>(null));
-
-  /// Dismisses the sheet if it is still presented (platform thread).
-  void dismiss() {
-    final int? token = _token;
-    _token = null;
-    if (token != null) _active.remove(token);
-    final ffi.Pointer<ffi.Void>? handle = _handle;
-    _handle = null;
-    if (handle == null) return;
-    native.srt_webview_dismiss(handle);
-  }
-}
-
-/// Parks [webView] in the key window, outside its visible bounds (platform
-/// thread). A WKWebView outside any window counts as hidden: WebKit then
-/// throttles its timers and lets the processes of its cross-origin frames
-/// be suspended, so pages (challenge scripts included) stall. Parked, it
-/// runs as a visible page would, without being on screen. Returns whether a
-/// window was available.
-bool _park(WKWebView webView) => native.srt_webview_park(webView.ref.pointer.cast()) != 0;

@@ -40,8 +40,7 @@ void main(List<String> args) async {
 
     final List<Uri> sources = [
       pkg.resolve('src/source_runtime_ios.c'),
-      pkg.resolve('src/webkit_presenter.m'),
-      pkg.resolve('src/webkit_bindings.g.m'),
+      pkg.resolve('src/webkit_bridge.m'),
     ];
     final Uri outDir = input.outputDirectory;
     final Uri dylib = outDir.resolve('lib$_assetName.dylib');

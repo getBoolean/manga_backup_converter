@@ -83,26 +83,100 @@ external int srt_fired_deadlines();
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_loaded_image_count();
 
-@ffi.Native<ffi.Int32 Function(ffi.Pointer<ffi.Void>)>()
-external int srt_webview_park(
-  ffi.Pointer<ffi.Void> web_view,
+@ffi.Native<ffi.Void Function(srt_event_callback, srt_event_callback)>()
+external void srt_wk_set_callbacks(
+  srt_event_callback on_event,
+  srt_event_callback on_op,
 );
 
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
-external void srt_webview_detach(
-  ffi.Pointer<ffi.Void> web_view,
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>()
+external void srt_wk_compile_rules(
+  int op_id,
+  ffi.Pointer<ffi.Char> identifier,
+  ffi.Pointer<ffi.Char> rules_json,
 );
 
-@ffi.Native<ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, srt_dismiss_callback, ffi.Int64)>()
-external ffi.Pointer<ffi.Void> srt_webview_present(
-  ffi.Pointer<ffi.Void> web_view,
-  srt_dismiss_callback on_dismiss,
-  int token,
+@ffi.Native<ffi.Void Function(ffi.Int64)>()
+external void srt_wk_release_rules(
+  int rule_id,
 );
 
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
-external void srt_webview_dismiss(
-  ffi.Pointer<ffi.Void> presenter,
+@ffi.Native<ffi.Int32 Function(ffi.Int64, ffi.Pointer<ffi.Char>, ffi.Int32, ffi.Int64, ffi.Pointer<ffi.Char>)>()
+external int srt_wk_create(
+  int session_id,
+  ffi.Pointer<ffi.Char> user_agent,
+  int inspectable,
+  int rule_id,
+  ffi.Pointer<ffi.Char> bridge_name,
+);
+
+@ffi.Native<ffi.Int64 Function(ffi.Int64, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>()
+external int srt_wk_load_url(
+  int session_id,
+  ffi.Pointer<ffi.Char> url,
+  ffi.Pointer<ffi.Char> headers_json,
+);
+
+@ffi.Native<ffi.Int64 Function(ffi.Int64, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>()
+external int srt_wk_load_data(
+  int session_id,
+  ffi.Pointer<ffi.Char> html,
+  ffi.Pointer<ffi.Char> base_url,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64)>()
+external void srt_wk_stop(
+  int session_id,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Int64, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>()
+external void srt_wk_evaluate(
+  int session_id,
+  int op_id,
+  ffi.Pointer<ffi.Char> body,
+  ffi.Pointer<ffi.Char> script_arg,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Pointer<ffi.Char>)>()
+external void srt_wk_set_user_script(
+  int session_id,
+  ffi.Pointer<ffi.Char> source,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Int64)>()
+external void srt_wk_get_cookies(
+  int session_id,
+  int op_id,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Int64, ffi.Pointer<ffi.Char>)>()
+external void srt_wk_set_cookie(
+  int session_id,
+  int op_id,
+  ffi.Pointer<ffi.Char> cookie_json,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Pointer<ffi.Char>)>()
+external void srt_wk_set_user_agent(
+  int session_id,
+  ffi.Pointer<ffi.Char> user_agent,
+);
+
+@ffi.Native<ffi.Int32 Function(ffi.Int64)>()
+external int srt_wk_present(
+  int session_id,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64)>()
+external void srt_wk_dismiss(
+  int session_id,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Int64, ffi.Int64, ffi.Int32)>()
+external void srt_wk_close(
+  int session_id,
+  int op_id,
+  int delete_storage,
 );
 
 typedef JavaVM = ffi.Pointer<JNIInvokeInterface_>;
@@ -154,7 +228,6 @@ typedef srt_stream_callback =
         ffi.Void Function(ffi.Int64 worker_id, ffi.Int32 stream, ffi.Pointer<ffi.Uint8> data, ffi.Int64 length)
       >
     >;
-typedef srt_dismiss_callback = ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Int64 token)>>;
 
 const int JNI_OK = 0;
 
@@ -171,3 +244,17 @@ const int SRT_STREAM_STDOUT = 1;
 const int SRT_STREAM_STDERR = 2;
 
 const int SRT_STREAM_EXIT = 3;
+
+const int SRT_WK_EVENT_COMMIT = 1;
+
+const int SRT_WK_EVENT_FINISH = 2;
+
+const int SRT_WK_EVENT_FAIL = 3;
+
+const int SRT_WK_EVENT_SCHEME_REFUSED = 4;
+
+const int SRT_WK_EVENT_TERMINATED = 5;
+
+const int SRT_WK_EVENT_MESSAGE = 6;
+
+const int SRT_WK_EVENT_DISMISSED = 7;

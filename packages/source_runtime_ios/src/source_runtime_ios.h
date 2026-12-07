@@ -107,27 +107,36 @@ SRT_EXPORT int64_t srt_fired_deadlines(void);
 SRT_EXPORT int64_t srt_loaded_image_count(void);
 
 // ---------------------------------------------------------------------------
-// Minimal UIKit presentation helpers for WKWebViewBrowserPort (platform
-// thread only). Kept in Objective-C so ffigen does not emit transitive UIKit
-// bindings.
+// WKWebView bridge for WKWebViewBrowserPort (platform thread only).
+// Reuses srt_event_callback; callers release non-NULL payloads with srt_free.
 
-typedef void (*srt_dismiss_callback)(int64_t token);
+#define SRT_WK_EVENT_COMMIT 1
+#define SRT_WK_EVENT_FINISH 2
+#define SRT_WK_EVENT_FAIL 3
+#define SRT_WK_EVENT_SCHEME_REFUSED 4
+#define SRT_WK_EVENT_TERMINATED 5
+#define SRT_WK_EVENT_MESSAGE 6
+#define SRT_WK_EVENT_DISMISSED 7
 
-// Parks a WKWebView off-screen inside the foreground-active window so WebKit
-// does not throttle its timers. Returns 1 if parked, 0 if no window exists.
-SRT_EXPORT int32_t srt_webview_park(void *web_view);
-
-// Removes a WKWebView from its superview.
-SRT_EXPORT void srt_webview_detach(void *web_view);
-
-// Presents a WKWebView in a modal sheet on the top foreground view controller.
-// Invokes `on_dismiss(token)` if the user interactively dismisses the sheet.
-// Returns an opaque presenter handle, or NULL if no foreground window exists.
-SRT_EXPORT void *srt_webview_present(void *web_view, srt_dismiss_callback on_dismiss, int64_t token);
-
-// Dismisses a presented sheet handle returned by srt_webview_present, re-parks
-// (or detaches) its WKWebView, and releases the handle.
-SRT_EXPORT void srt_webview_dismiss(void *presenter);
+SRT_EXPORT void srt_wk_set_callbacks(srt_event_callback on_event, srt_event_callback on_op);
+SRT_EXPORT void srt_wk_compile_rules(int64_t op_id, const char *identifier, const char *rules_json);
+SRT_EXPORT void srt_wk_release_rules(int64_t rule_id);
+SRT_EXPORT int32_t srt_wk_create(int64_t session_id,
+                                 const char *user_agent,
+                                 int32_t inspectable,
+                                 int64_t rule_id,
+                                 const char *bridge_name);
+SRT_EXPORT int64_t srt_wk_load_url(int64_t session_id, const char *url, const char *headers_json);
+SRT_EXPORT int64_t srt_wk_load_data(int64_t session_id, const char *html, const char *base_url);
+SRT_EXPORT void srt_wk_stop(int64_t session_id);
+SRT_EXPORT void srt_wk_evaluate(int64_t session_id, int64_t op_id, const char *body, const char *script_arg);
+SRT_EXPORT void srt_wk_set_user_script(int64_t session_id, const char *source);
+SRT_EXPORT void srt_wk_get_cookies(int64_t session_id, int64_t op_id);
+SRT_EXPORT void srt_wk_set_cookie(int64_t session_id, int64_t op_id, const char *cookie_json);
+SRT_EXPORT void srt_wk_set_user_agent(int64_t session_id, const char *user_agent);
+SRT_EXPORT int32_t srt_wk_present(int64_t session_id);
+SRT_EXPORT void srt_wk_dismiss(int64_t session_id);
+SRT_EXPORT void srt_wk_close(int64_t session_id, int64_t op_id, int32_t delete_storage);
 
 #ifdef __cplusplus
 }
