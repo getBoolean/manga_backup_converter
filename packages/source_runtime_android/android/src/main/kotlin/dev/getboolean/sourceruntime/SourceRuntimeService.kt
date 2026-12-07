@@ -2,15 +2,14 @@ package dev.getboolean.sourceruntime
 
 import android.app.Service
 import android.content.Intent
-import android.os.Binder
 import android.os.Build
 import android.os.IBinder
-import android.os.Parcel
 import android.os.Process
 import android.util.Log
 import android.webkit.WebView
-import dev.getboolean.sourceruntime.tachi.FrameTransport
-import dev.getboolean.sourceruntime.tachi.RuntimeCodes
+import dev.getboolean.sourceruntime.tachi.FramePayload
+import dev.getboolean.sourceruntime.tachi.ISourceRuntime
+import dev.getboolean.sourceruntime.tachi.ISourceRuntimeReply
 import dev.getboolean.sourceruntime.tachi.WorkerHost
 import mangabackup.tachi.android.ServiceWebViews
 import java.util.concurrent.ExecutorService
@@ -21,10 +20,9 @@ import java.util.concurrent.Executors
  *
  * It owns every Tachi package class loader and source call: the shared
  * protocol worker runs here ([WorkerHost], driven by `TachiWorkerConnection`
- * in the app process). On every start, before anything touches WebView, the
- * service deletes the WebView data an earlier (possibly killed) instance left
- * behind (KTD19/KTD20) and any artifacts it had staged, then applies its data
- * directory suffix.
+ * in the app process via [ISourceRuntime]). On every start, before anything
+ * touches WebView, the service deletes any leftover WebView data (KTD19/KTD20)
+ * and staged artifacts, then applies its data directory suffix.
  */
 class SourceRuntimeService : Service() {
     private lateinit var executor: ExecutorService
@@ -60,42 +58,23 @@ class SourceRuntimeService : Service() {
         super.onDestroy()
     }
 
-    private val binder = object : Binder() {
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            when (code) {
-                RuntimeCodes.HELLO -> {
-                    data.enforceInterface(RuntimeCodes.DESCRIPTOR)
-                    reply?.writeNoException()
-                    reply?.writeInt(Process.myPid())
-                    reply?.writeInt(Build.VERSION.SDK_INT)
-                    return true
-                }
-                RuntimeCodes.WORKER_OPEN -> {
-                    data.enforceInterface(RuntimeCodes.DESCRIPTOR)
-                    val args = data.readString() ?: "[]"
-                    val replyTo = data.readStrongBinder() ?: return true
-                    // Off the Binder thread: starting may take seconds.
-                    executor.execute { worker.openAndReport(args, replyTo) }
-                    return true
-                }
-                RuntimeCodes.WORKER_FRAME_IN -> {
-                    data.enforceInterface(RuntimeCodes.DESCRIPTOR)
-                    val received = try {
-                        FrameTransport.read(data)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "dropped a malformed frame transfer: ${e.message}")
-                        return true
-                    }
-                    try {
-                        worker.onFrame(received.open())
-                    } catch (e: Exception) {
-                        Log.e(TAG, "frame from the app failed validation; ending the worker", e)
-                        Process.killProcess(Process.myPid())
-                    }
-                    return true
-                }
+    private val binder = object : ISourceRuntime.Stub() {
+        override fun hello(): IntArray = intArrayOf(Process.myPid(), Build.VERSION.SDK_INT)
+
+        override fun openWorker(argsJson: String?, replyTo: ISourceRuntimeReply?) {
+            val reply = replyTo ?: return
+            // Off the Binder thread: starting may take seconds.
+            executor.execute { worker.openAndReport(argsJson ?: "[]", reply) }
+        }
+
+        override fun sendFrame(frame: FramePayload?) {
+            val payload = frame ?: return
+            try {
+                worker.onFrame(payload.open())
+            } catch (e: Exception) {
+                Log.e(TAG, "frame from the app failed validation; ending the worker", e)
+                Process.killProcess(Process.myPid())
             }
-            return super.onTransact(code, data, reply, flags)
         }
     }
 

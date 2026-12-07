@@ -23,4 +23,41 @@ void main() {
     );
     check(env).deepEquals(<String, String>{'TEMP': 'tmp', 'LOCALAPPDATA': 'local', 'DISPLAY': ':0'});
   });
+
+  test('headless Linux wraps with xvfb-run when no display is set and xvfb-run exists', () {
+    final HelperLaunchPlan plan = resolveHelperLaunch(
+      '/opt/helper',
+      const <String>['--data-root', '/tmp/wv'],
+      isLinux: true,
+      parentEnvironment: const <String, String>{'HOME': '/home/u', 'PATH': '/usr/bin', 'HTTP_PROXY': 'http://evil'},
+      findXvfbRun: (_) => '/usr/bin/xvfb-run',
+    );
+    check(plan.usingVirtualDisplay).isTrue();
+    check(plan.executable).equals('/usr/bin/xvfb-run');
+    check(plan.arguments).deepEquals(<String>['-a', '--', '/opt/helper', '--data-root', '/tmp/wv']);
+    check(plan.environment).deepEquals(<String, String>{'HOME': '/home/u', 'PATH': '/usr/bin'});
+  });
+
+  test('Linux with DISPLAY or without xvfb-run launches helper directly', () {
+    final HelperLaunchPlan withDisplay = resolveHelperLaunch(
+      '/opt/helper',
+      const <String>['--offline'],
+      isLinux: true,
+      parentEnvironment: const <String, String>{'DISPLAY': ':0', 'HOME': '/home/u'},
+      findXvfbRun: (_) => '/usr/bin/xvfb-run',
+    );
+    check(withDisplay.usingVirtualDisplay).isFalse();
+    check(withDisplay.executable).equals('/opt/helper');
+    check(withDisplay.arguments).deepEquals(<String>['--offline']);
+
+    final HelperLaunchPlan noXvfb = resolveHelperLaunch(
+      '/opt/helper',
+      const <String>['--offline'],
+      isLinux: true,
+      parentEnvironment: const <String, String>{'HOME': '/home/u'},
+      findXvfbRun: (_) => null,
+    );
+    check(noXvfb.usingVirtualDisplay).isFalse();
+    check(noXvfb.executable).equals('/opt/helper');
+  });
 }

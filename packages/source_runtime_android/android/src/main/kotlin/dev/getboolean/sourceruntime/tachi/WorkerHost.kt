@@ -1,8 +1,6 @@
 package dev.getboolean.sourceruntime.tachi
 
 import android.content.Context
-import android.os.IBinder
-import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
 import android.util.Log
@@ -17,16 +15,9 @@ import java.io.PrintStream
 /**
  * The shared protocol worker inside the `:source_runtime` process (KTD17).
  *
- * The desktop worker reads frames from stdin and writes them to stdout; here
- * Binder is its stdio. Frames from the app arrive one-way and are queued into
- * the worker's input; every frame the worker writes goes back one-way on the
- * app's reply binder ([FrameTransport]: inline, or a read-only descriptor for
- * large replies). The worker's diagnostics (stderr) follow as log lines.
- *
  * One worker per process lifetime: when it exits (`shutdown`, or its input
  * closes) the process exits, so the app always observes the end as a binder
- * death and no class loader or WebView state outlives a worker. A worker that
- * never returns is ended by the app killing this process.
+ * death and no class loader or WebView state outlives a worker.
  */
 internal class WorkerHost(private val context: Context) {
     private val lock = Any()
@@ -38,7 +29,7 @@ internal class WorkerHost(private val context: Context) {
     val isOpen: Boolean get() = synchronized(lock) { session != null }
 
     /** Starts the worker with [argsJson] (a JSON string array); returns an error message or null. */
-    fun open(argsJson: String, replyTo: IBinder): String? = synchronized(lock) {
+    fun open(argsJson: String, replyTo: ISourceRuntimeReply): String? = synchronized(lock) {
         session?.let { return "a worker is already running in this process (pid ${Process.myPid()})" }
         val args = try {
             JSONArray(argsJson).let { a -> List(a.length()) { a.getString(it) } }
@@ -52,7 +43,7 @@ internal class WorkerHost(private val context: Context) {
         } catch (e: Exception) {
             return "worker did not start: ${e.message ?: e.javaClass.name}"
         }
-        val s = Session(pipe, out, replyTo)
+        val s = Session(pipe, replyTo)
         session = s
         installErr(replyTo)
         // Interactive runs only: a Cloudflare challenge opens the visible
@@ -77,14 +68,14 @@ internal class WorkerHost(private val context: Context) {
         null
     }
 
-    /** Starts the worker and reports the outcome one-way on [replyTo] ([RuntimeCodes.WORKER_STARTED]). */
-    fun openAndReport(argsJson: String, replyTo: IBinder) {
+    /** Starts the worker and reports the outcome one-way on [replyTo]. */
+    fun openAndReport(argsJson: String, replyTo: ISourceRuntimeReply) {
         val error = try {
             open(argsJson, replyTo)
         } catch (t: Throwable) {
             "worker did not start: $t"
         }
-        send(replyTo, RuntimeCodes.WORKER_STARTED) { it.writeString(error) }
+        deliver("onStarted") { replyTo.onStarted(error) }
     }
 
     /** One frame from the app, already validated and opened. */
@@ -95,16 +86,16 @@ internal class WorkerHost(private val context: Context) {
     }
 
     /** Redirects this process's stderr (worker diagnostics, replay misses) to the log and to the app. */
-    private fun installErr(replyTo: IBinder) {
+    private fun installErr(replyTo: ISourceRuntimeReply) {
         System.setErr(PrintStream(LineOutput { line ->
             Log.w(TAG, line)
-            send(replyTo, RuntimeCodes.WORKER_LOG) { it.writeString(line.take(4096)) }
+            deliver("onLog") { replyTo.onLog(line.take(4096)) }
         }, true, "UTF-8"))
     }
 
-    private inner class Session(val pipe: QueuePipe, val out: FrameOutput, val replyTo: IBinder) {
+    private inner class Session(val pipe: QueuePipe, val replyTo: ISourceRuntimeReply) {
         fun exit(code: Int) {
-            send(replyTo, RuntimeCodes.WORKER_EXIT) { it.writeInt(code) }
+            deliver("onExit") { replyTo.onExit(code) }
             Log.i(TAG, "worker exited with $code; ending the process")
             // One-way transactions are queued in order; give the exit a moment to leave, then end the process.
             Thread.sleep(EXIT_FLUSH_MS)
@@ -113,7 +104,7 @@ internal class WorkerHost(private val context: Context) {
     }
 
     /** Splits the worker's output into frames and sends each one. */
-    private inner class FrameOutput(private val replyTo: IBinder) : OutputStream() {
+    private inner class FrameOutput(private val replyTo: ISourceRuntimeReply) : OutputStream() {
         private val buffer = ByteArrayOutputStream()
 
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
@@ -127,15 +118,11 @@ internal class WorkerHost(private val context: Context) {
                     buffer.write(b, start, i - start)
                     val frame = buffer.toByteArray()
                     buffer.reset()
-                    sendFrame(frame)
+                    deliver("onFrame") { FramePayload.fromBytes(frame).use { replyTo.onFrame(it) } }
                     start = i + 1
                 }
             }
             if (start < end) buffer.write(b, start, end - start)
-        }
-
-        private fun sendFrame(frame: ByteArray) {
-            send(replyTo, RuntimeCodes.WORKER_FRAME) { data -> FrameTransport.write(data, frame) }
         }
     }
 
@@ -156,18 +143,11 @@ internal class WorkerHost(private val context: Context) {
         }
     }
 
-    private fun send(replyTo: IBinder, code: Int, write: (Parcel) -> Any?) {
-        val data = Parcel.obtain()
-        var handle: java.io.Closeable? = null
+    private fun deliver(op: String, call: () -> Unit) {
         try {
-            data.writeInterfaceToken(RuntimeCodes.REPLY_DESCRIPTOR)
-            handle = write(data) as? java.io.Closeable
-            replyTo.transact(code, data, null, IBinder.FLAG_ONEWAY)
-        } catch (e: RemoteException) {
-            Log.w(TAG, "app reply binder gone; dropping transaction $code")
-        } finally {
-            handle?.close()
-            data.recycle()
+            call()
+        } catch (_: RemoteException) {
+            Log.w(TAG, "app reply binder gone; dropping $op")
         }
     }
 

@@ -4,9 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.Binder
 import android.os.IBinder
-import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
 import androidx.annotation.Keep
@@ -50,14 +48,9 @@ interface TachiWorkerListener {
  * `WorkerSupervisor` drives it unchanged.
  *
  * Every method returns at once. [start] binds the service (explicitly, never
- * exported), asks it for its PID, and opens the worker; frames go out
- * one-way and come back one-way on a reply binder. Binder threads only hand
- * work to this connection's executor and return, so no Binder thread waits on
- * Dart. Large frames travel as read-only descriptors ([FrameTransport]).
- *
- * A connection is one worker lifetime. On binder death it unbinds first, so
- * the framework never restarts the service behind the supervisor; the
- * supervisor starts a new connection for the next generation.
+ * exported), queries its PID, and opens the worker over AIDL ([ISourceRuntime]
+ * / [ISourceRuntimeReply]). Large frames travel as read-only descriptors
+ * ([FramePayload]).
  */
 @Keep
 class TachiWorkerConnection(context: Context, private val listener: TachiWorkerListener) {
@@ -68,9 +61,13 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
     private val exited = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
 
-    @Volatile private var remote: IBinder? = null
+    @Volatile private var remote: ISourceRuntime? = null
+    @Volatile private var pendingRemote: ISourceRuntime? = null
+    @Volatile private var linked: IBinder? = null
     @Volatile private var bound = false
     @Volatile private var exitCode = KILLED
+    @Volatile private var argsJson: String = "[]"
+    @Volatile private var sdkInt: Int = 0
 
     /** PID of the service process hosting this worker, or 0 before [TachiWorkerListener.onStarted]. */
     @Volatile
@@ -78,21 +75,51 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
         private set
 
     /** Descriptor (large-frame) transfers received so far in this process, for receipts. */
-    val descriptorFramesReceived: Long get() = FrameTransport.descriptorFramesReceived.get()
+    val descriptorFramesReceived: Long get() = FramePayload.descriptorFramesReceived.get()
 
     /** Descriptors closed so far in this process, for receipts. */
-    val descriptorsClosed: Long get() = FrameTransport.descriptorsClosed.get()
+    val descriptorsClosed: Long get() = FramePayload.descriptorsClosed.get()
 
     /**
-     * Binder, death and service-connection callbacks reach this connection
-     * through clearable relays. system_server and the dead service can keep
-     * the framework objects (InnerConnection, JavaBBinder) alive until their
-     * own GC; the relays are cleared at exit so they no longer pin this
-     * connection or the Dart listener proxy behind it (KTD23 reference bounds).
+     * Clearable AIDL reply stub + ServiceConnection + DeathRecipient so
+     * framework binder refs cannot pin this connection or the JNI listener
+     * proxy after exit (KTD23).
      */
-    private class Relay(@Volatile var target: TachiWorkerConnection?) : Binder(), ServiceConnection, IBinder.DeathRecipient {
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
-            target?.onReply(code, data) ?: super.onTransact(code, data, reply, flags)
+    private class Relay(@Volatile var target: TachiWorkerConnection?) :
+        ISourceRuntimeReply.Stub(),
+        ServiceConnection,
+        IBinder.DeathRecipient {
+        override fun onStarted(error: String?) {
+            target?.let { t -> t.post { t.started(error) } }
+        }
+
+        override fun onFrame(frame: FramePayload?) {
+            val payload = frame ?: return
+            val t = target
+            if (t == null) {
+                payload.close()
+                return
+            }
+            // Binder thread: hand off; the executor validates and decodes in arrival order.
+            t.post {
+                val bytes = try {
+                    payload.open()
+                } catch (e: Exception) {
+                    t.listener.onLog("[client] frame failed validation: ${e.message}; ending the worker")
+                    t.kill()
+                    return@post
+                }
+                t.listener.onFrame(String(bytes, Charsets.UTF_8))
+            }
+        }
+
+        override fun onLog(line: String?) {
+            target?.let { t -> t.post { t.listener.onLog(line ?: "") } }
+        }
+
+        override fun onExit(code: Int) {
+            target?.exitCode = code
+        }
 
         override fun binderDied() {
             target?.onGone()
@@ -115,52 +142,6 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
 
     private val relay = Relay(this)
 
-    private fun onReply(code: Int, data: Parcel): Boolean {
-            when (code) {
-                RuntimeCodes.WORKER_FRAME -> {
-                    data.enforceInterface(RuntimeCodes.REPLY_DESCRIPTOR)
-                    val received = try {
-                        FrameTransport.read(data)
-                    } catch (e: Exception) {
-                        post { listener.onLog("[client] dropped a malformed frame transfer: ${e.message}") }
-                        return true
-                    }
-                    // Binder thread: hand off; the executor validates and decodes in arrival order.
-                    post {
-                        val bytes = try {
-                            received.open()
-                        } catch (e: Exception) {
-                            // A frame that fails validation must not be skipped silently: the supervisor
-                            // would wait for a reply that never comes. Ending the worker restarts it.
-                            listener.onLog("[client] frame failed validation: ${e.message}; ending the worker")
-                            kill()
-                            return@post
-                        }
-                        listener.onFrame(String(bytes, Charsets.UTF_8))
-                    }
-                    return true
-                }
-                RuntimeCodes.WORKER_LOG -> {
-                    data.enforceInterface(RuntimeCodes.REPLY_DESCRIPTOR)
-                    val line = data.readString() ?: ""
-                    post { listener.onLog(line) }
-                    return true
-                }
-                RuntimeCodes.WORKER_STARTED -> {
-                    data.enforceInterface(RuntimeCodes.REPLY_DESCRIPTOR)
-                    val error = data.readString()
-                    post { started(error) }
-                    return true
-                }
-                RuntimeCodes.WORKER_EXIT -> {
-                    data.enforceInterface(RuntimeCodes.REPLY_DESCRIPTOR)
-                    exitCode = data.readInt()
-                    return true
-                }
-            }
-            return false
-    }
-
     /**
      * Binds the service and starts the worker with [argsJson] (a JSON array of
      * worker arguments). Returns false if this connection was already started.
@@ -170,7 +151,7 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
         this.argsJson = argsJson
         val ok = try {
             appContext.bindService(Intent(appContext, SourceRuntimeService::class.java), relay, Context.BIND_AUTO_CREATE)
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             false
         }
         bound = ok
@@ -178,34 +159,24 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
         return true
     }
 
-    @Volatile private var argsJson: String = "[]"
-
     /** Sends one frame one-way. Returns false when the worker is not running. */
     fun send(frame: String): Boolean {
         val target = remote ?: return false
         if (exited.get()) return false
-        val data = Parcel.obtain()
-        var handle: java.io.Closeable? = null
         return try {
-            data.writeInterfaceToken(RuntimeCodes.DESCRIPTOR)
-            handle = FrameTransport.write(data, frame.toByteArray(Charsets.UTF_8))
-            target.transact(RuntimeCodes.WORKER_FRAME_IN, data, null, IBinder.FLAG_ONEWAY)
+            FramePayload.fromBytes(frame.toByteArray(Charsets.UTF_8)).use { target.sendFrame(it) }
             true
-        } catch (e: RemoteException) {
+        } catch (_: RemoteException) {
             false
         } catch (e: IllegalArgumentException) {
             post { listener.onLog("[client] refused to send: ${e.message}") }
             false
-        } finally {
-            handle?.close()
-            data.recycle()
         }
     }
 
     /**
-     * Kills the worker's service process by the PID it reported at start. Only
-     * this app's own `:source_runtime` process can be targeted, never the app
-     * process. The end is then observed as a binder death ([TachiWorkerListener.onExit]).
+     * Kills the worker's service process by the PID it reported at start.
+     * The end is then observed as a binder death ([TachiWorkerListener.onExit]).
      */
     fun kill(): Boolean {
         val target = pid
@@ -222,38 +193,19 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
 
     private fun open(service: IBinder) {
         if (exited.get()) return
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
         try {
             linked = service
             service.linkToDeath(relay, 0)
-            data.writeInterfaceToken(RuntimeCodes.DESCRIPTOR)
-            service.transact(RuntimeCodes.HELLO, data, reply, 0)
-            reply.readException()
-            val servicePid = reply.readInt()
-            val sdkInt = reply.readInt()
-            data.setDataPosition(0)
-            data.setDataSize(0)
-            reply.setDataPosition(0)
-            reply.setDataSize(0)
-            pid = servicePid
-            this.sdkInt = sdkInt
-            pendingRemote = service
-            data.writeInterfaceToken(RuntimeCodes.DESCRIPTOR)
-            data.writeString(argsJson)
-            data.writeStrongBinder(relay)
-            service.transact(RuntimeCodes.WORKER_OPEN, data, null, IBinder.FLAG_ONEWAY)
+            val proxy = ISourceRuntime.Stub.asInterface(service)
+            val info = proxy.hello()
+            pid = info[0]
+            sdkInt = info[1]
+            pendingRemote = proxy
+            proxy.openWorker(argsJson, relay)
         } catch (e: RemoteException) {
             fail("worker start failed: ${e.message}")
-        } finally {
-            data.recycle()
-            reply.recycle()
         }
     }
-
-    @Volatile private var linked: IBinder? = null
-    @Volatile private var pendingRemote: IBinder? = null
-    @Volatile private var sdkInt: Int = 0
 
     private fun started(error: String?) {
         if (exited.get()) return
@@ -267,7 +219,6 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
 
     private fun fail(message: String) {
         listener.onStartFailed(message)
-        // A worker that did not start leaves nothing to fence; report its end now.
         unbind()
         reportExit(START_FAILED)
     }

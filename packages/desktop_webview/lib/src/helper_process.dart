@@ -52,6 +52,79 @@ Map<String, String> helperEnvironment({Map<String, String>? parent}) => scrubbed
 /// Helper protocol version this client speaks.
 const int helperProtocolVersion = 1;
 
+/// Resolved command and environment for launching the helper.
+@immutable
+final class HelperLaunchPlan {
+  const HelperLaunchPlan({
+    required this.executable,
+    required this.arguments,
+    required this.environment,
+    required this.usingVirtualDisplay,
+  });
+
+  final String executable;
+  final List<String> arguments;
+  final Map<String, String> environment;
+
+  /// True when Linux headless auto-wrapping selected `xvfb-run`.
+  final bool usingVirtualDisplay;
+}
+
+/// Resolves the helper launch command and scrubbed environment.
+///
+/// On display-less Linux (`DISPLAY` and `WAYLAND_DISPLAY` unset), wraps the
+/// helper in `xvfb-run -a --` when `xvfb-run` is installed so headless CLI runs
+/// can still drive WebKitGTK. When `xvfb-run` is absent, launches the helper
+/// directly so it reports its typed `no-display` fatal error.
+@visibleForTesting
+HelperLaunchPlan resolveHelperLaunch(
+  String executable,
+  List<String> arguments, {
+  bool? isLinux,
+  Map<String, String>? parentEnvironment,
+  String? Function(Map<String, String> parent)? findXvfbRun,
+}) {
+  final bool linux = isLinux ?? Platform.isLinux;
+  final Map<String, String> parent = parentEnvironment ?? Platform.environment;
+  final Map<String, String> env = helperEnvironment(parent: parent);
+  final bool noDisplay = linux && (parent['DISPLAY'] ?? '').isEmpty && (parent['WAYLAND_DISPLAY'] ?? '').isEmpty;
+  if (noDisplay) {
+    final String? xvfbRun = (findXvfbRun ?? _findXvfbRun)(parent);
+    if (xvfbRun != null) {
+      // xvfb-run is a shell script that resolves Xvfb/xauth/getopt via PATH.
+      final String path = parent['PATH'] ?? '';
+      return HelperLaunchPlan(
+        executable: xvfbRun,
+        arguments: <String>['-a', '--', executable, ...arguments],
+        environment: <String, String>{
+          ...env,
+          'PATH': path.isNotEmpty ? path : '/usr/local/bin:/usr/bin:/bin',
+        },
+        usingVirtualDisplay: true,
+      );
+    }
+  }
+  return HelperLaunchPlan(
+    executable: executable,
+    arguments: arguments,
+    environment: env,
+    usingVirtualDisplay: false,
+  );
+}
+
+String? _findXvfbRun(Map<String, String> parent) {
+  final dirs = <String>[
+    ...(parent['PATH'] ?? '').split(':').where((String d) => d.isNotEmpty),
+    '/usr/bin',
+    '/usr/local/bin',
+  ];
+  for (final dir in dirs) {
+    final candidate = '$dir/xvfb-run';
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return null;
+}
+
 /// Starts the helper process with [arguments]. Injected for tests.
 typedef HelperLauncher = Future<Process> Function(String executable, List<String> arguments);
 
@@ -128,13 +201,12 @@ final class HelperOk extends HelperReply {
 }
 
 final class HelperError extends HelperReply {
-  const HelperError(this.code, this.message, {this.operation, this.url});
+  const HelperError(this.code, this.message, {this.url});
 
   /// `capability-unavailable`, `navigation-failed`, `interaction-required`,
   /// `script-error`, `session-closed`, `cancelled`, `invalid`.
   final String code;
   final String message;
-  final String? operation;
   final String? url;
 
   @override
@@ -177,7 +249,7 @@ final class HelperLaunchFailed extends HelperStart {
 
 /// One running helper process speaking the bounded JSON-lines protocol.
 class HelperProcess {
-  HelperProcess._(this._process, this.info, this._lines, this._onLog) {
+  HelperProcess._(this._process, this.info, this._lines, this._onLog, {required this.usingVirtualDisplay}) {
     // A dead helper surfaces through [gone]; broken-pipe errors on stdin
     // must not become unhandled.
     unawaited(_process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
@@ -185,6 +257,7 @@ class HelperProcess {
 
   final Process _process;
   final HelperInfo info;
+  final bool usingVirtualDisplay;
   final StreamIterator<Map<String, Object?>> _lines;
   final void Function(String line)? _onLog;
   final Map<int, Completer<HelperReply>> _pending = <int, Completer<HelperReply>>{};
@@ -201,57 +274,57 @@ class HelperProcess {
     HelperLauncher? launcher,
     void Function(String line)? onLog,
   }) async {
+    final HelperLaunchPlan? plan = launcher == null ? resolveHelperLaunch(executable, arguments) : null;
     final Process process;
     try {
-      process = await (launcher ?? _defaultLaunch)(executable, arguments);
+      process = plan != null
+          ? await Process.start(
+              plan.executable,
+              plan.arguments,
+              environment: plan.environment,
+              includeParentEnvironment: false,
+            )
+          : await launcher!(executable, arguments);
     } on ProcessException catch (e) {
-      return HelperLaunchFailed('cannot launch $executable: ${e.message}');
+      return HelperLaunchFailed('cannot launch ${plan?.executable ?? executable}: ${e.message}');
     }
-    // stderr lines are bounded like protocol frames (L2): a helper that
-    // never writes a newline cannot grow this buffer past the sink's default
-    // cap, the protocol frame cap (= [helperMaxFrameBytes]). A longer line is
-    // cut, its head kept back to the last whitespace, and marked. The
-    // caller's log redacts every line.
+    HelperLaunchFailed failStart(String message) {
+      process.kill();
+      return HelperLaunchFailed(message);
+    }
+
+    // stderr lines are bounded like protocol frames (L2).
     final stderrLines = RedactingLineSink(Redactor(), (String l) => onLog?.call(l));
     process.stderr.listen(stderrLines.add, onDone: stderrLines.close, onError: (Object _) {});
     final lines = StreamIterator<Map<String, Object?>>(_frames(process.stdout));
-    final Future<bool> first = lines.moveNext().timeout(startupTimeout, onTimeout: () => false);
-    bool got;
+    final bool got;
     try {
-      got = await first;
+      got = await lines.moveNext().timeout(startupTimeout, onTimeout: () => false);
     } on FormatException catch (e) {
-      process.kill();
-      return HelperLaunchFailed('helper broke the protocol during start-up: ${e.message}');
+      return failStart('helper broke the protocol during start-up: ${e.message}');
     }
-    if (!got) {
-      process.kill();
-      return HelperLaunchFailed('helper did not become ready within $startupTimeout');
-    }
+    if (!got) return failStart('helper did not become ready within $startupTimeout');
     final Map<String, Object?> frame = lines.current;
-    switch (frame['ev']) {
-      case 'ready':
-        if (frame['protocol'] != helperProtocolVersion) {
-          process.kill();
-          return HelperLaunchFailed('helper speaks protocol ${frame['protocol']}, expected $helperProtocolVersion');
-        }
-        final helper = HelperProcess._(process, HelperInfo.fromJson(frame), lines, onLog);
-        helper._pump();
-        return HelperStarted(helper);
-      case 'fatal':
+    return switch (frame['ev']) {
+      'ready' when frame['protocol'] != helperProtocolVersion => failStart(
+        'helper speaks protocol ${frame['protocol']}, expected $helperProtocolVersion',
+      ),
+      'ready' => HelperStarted(
+        HelperProcess._(
+          process,
+          HelperInfo.fromJson(frame),
+          lines,
+          onLog,
+          usingVirtualDisplay: plan?.usingVirtualDisplay ?? false,
+        ).._pump(),
+      ),
+      'fatal' => () async {
         await process.exitCode.timeout(startupTimeout, onTimeout: () => -1);
         return HelperFatal(frame['code'] as String? ?? 'init-failed', frame['message'] as String? ?? '');
-      default:
-        process.kill();
-        return HelperLaunchFailed('unexpected first frame from helper: $frame');
-    }
+      }(),
+      _ => failStart('unexpected first frame from helper: $frame'),
+    };
   }
-
-  static Future<Process> _defaultLaunch(String executable, List<String> arguments) => Process.start(
-    executable,
-    arguments,
-    environment: helperEnvironment(),
-    includeParentEnvironment: false,
-  );
 
   /// Splits stdout into bounded JSON frames; an oversized or malformed frame
   /// is a protocol error.
@@ -306,7 +379,6 @@ class HelperProcess {
           HelperError(
             err['code'] as String? ?? 'invalid',
             err['message'] as String? ?? '',
-            operation: err['operation'] as String?,
             url: err['url'] as String?,
           ),
         );

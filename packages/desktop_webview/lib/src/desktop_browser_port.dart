@@ -287,14 +287,25 @@ class DesktopBrowserSession implements BrowserSession {
     CancellationToken? cancel,
     BrowserOutcome<T> Function(Map<String, Object?> ok) onOk, {
     String? operation,
+    BrowserCapabilityUnavailable<T>? refused,
+    BrowserOutcome<T>? Function(HelperError error)? onError,
     void Function()? onCancelled,
   }) async {
     final BrowserCancelled<T>? dead = _dead<T>(cancel);
     if (dead != null) return dead;
-    final BrowserPendingOp<T> pending = _ops.track<T>(operation ?? op, cancel, onCancel: onCancelled);
+    if (refused != null) return refused;
+    final String contractOp = operation ?? op;
+    final BrowserPendingOp<T> pending = _ops.track<T>(contractOp, cancel, onCancel: onCancelled);
     unawaited(
       _helper.request(op, <String, Object?>{...params, 'session': id}).then((HelperReply reply) {
-        pending.settle(_map<T>(reply, onOk, operation ?? op));
+        if (reply is HelperError) {
+          final BrowserOutcome<T>? custom = onError?.call(reply);
+          if (custom != null) {
+            pending.settle(custom);
+            return;
+          }
+        }
+        pending.settle(_map<T>(reply, onOk, contractOp));
       }),
     );
     return pending.future;
@@ -332,75 +343,48 @@ class DesktopBrowserSession implements BrowserSession {
     Uri url, {
     Map<String, String> headers = const <String, String>{},
     CancellationToken? cancel,
-  }) async {
-    final BrowserCapabilityUnavailable<BrowserPage>? refused = BrowserUrlPolicy.checkNavigation<BrowserPage>(
-      url,
-      'loadUrl',
-    );
-    if (refused != null) return _dead<BrowserPage>(cancel) ?? refused;
-    return _call<BrowserPage>(
-      'load',
-      <String, Object?>{'url': url.toString(), if (headers.isNotEmpty) 'headers': headers},
-      cancel,
-      _page,
-      operation: 'loadUrl',
-      onCancelled: _stop,
-    );
-  }
+  }) => _call<BrowserPage>(
+    'load',
+    <String, Object?>{'url': url.toString(), if (headers.isNotEmpty) 'headers': headers},
+    cancel,
+    _page,
+    operation: 'loadUrl',
+    refused: BrowserUrlPolicy.checkNavigation<BrowserPage>(url, 'loadUrl'),
+    onCancelled: _stop,
+  );
 
   @override
-  Future<BrowserOutcome<BrowserPage>> loadData(String html, {required Uri baseUrl, CancellationToken? cancel}) async {
-    final BrowserCapabilityUnavailable<BrowserPage>? refused = BrowserUrlPolicy.checkBaseUrl<BrowserPage>(
-      baseUrl,
-      'loadData',
-    );
-    if (refused != null) return _dead<BrowserPage>(cancel) ?? refused;
-    return _call<BrowserPage>(
-      'loadData',
-      <String, Object?>{'html': html, 'baseUrl': baseUrl.toString()},
-      cancel,
-      _page,
-      onCancelled: _stop,
-    );
-  }
+  Future<BrowserOutcome<BrowserPage>> loadData(String html, {required Uri baseUrl, CancellationToken? cancel}) =>
+      _call<BrowserPage>(
+        'loadData',
+        <String, Object?>{'html': html, 'baseUrl': baseUrl.toString()},
+        cancel,
+        _page,
+        refused: BrowserUrlPolicy.checkBaseUrl<BrowserPage>(baseUrl, 'loadData'),
+        onCancelled: _stop,
+      );
 
   void _stop() => unawaited(_helper.request('stop', <String, Object?>{'session': id}));
 
   /// Evaluates [script]; a promise result is awaited.
   ///
-  /// A script that throws (or a rejected promise) is the helper's
-  /// `script-error` ([BrowserScriptError]). The helper's other non-results complete with
-  /// `null` too, and are logged: `no-script-bridge` (no document with the
-  /// page bridge, e.g. the initial `about:blank`) and `navigated` (the page
-  /// navigated away before the script completed).
+  /// A script that throws (or a rejected promise) is [BrowserScriptError];
+  /// `no-script-bridge` and `navigated` are logged and complete with `'null'`.
   @override
-  Future<BrowserOutcome<String>> evaluate(String script, {CancellationToken? cancel}) async {
-    final BrowserCancelled<String>? dead = _dead<String>(cancel);
-    if (dead != null) return dead;
-    final BrowserPendingOp<String> pending = _ops.track<String>('evaluate', cancel);
-    unawaited(
-      _helper.request('eval', <String, Object?>{'session': id, 'script': script}).then((HelperReply reply) {
-        if (reply case HelperError(
-          code: final String code && ('script-error' || 'no-script-bridge' || 'navigated'),
-          :final message,
-        )) {
-          _port.config.onLog?.call('[desktop_webview] $code in session $id: $message');
-          pending.settle(
-            code == 'script-error' ? BrowserScriptError<String>(message) : const BrowserCompleted<String>('null'),
-          );
-          return;
-        }
-        pending.settle(
-          _map<String>(
-            reply,
-            (Map<String, Object?> ok) => BrowserCompleted<String>(ok['result']! as String),
-            'evaluate',
-          ),
-        );
-      }),
-    );
-    return pending.future;
-  }
+  Future<BrowserOutcome<String>> evaluate(String script, {CancellationToken? cancel}) => _call<String>(
+    'eval',
+    <String, Object?>{'script': script},
+    cancel,
+    (Map<String, Object?> ok) => BrowserCompleted<String>(ok['result']! as String),
+    operation: 'evaluate',
+    onError: (HelperError err) {
+      if (err.code != 'script-error' && err.code != 'no-script-bridge' && err.code != 'navigated') return null;
+      _port.config.onLog?.call('[desktop_webview] ${err.code} in session $id: ${err.message}');
+      return err.code == 'script-error'
+          ? BrowserScriptError<String>(err.message)
+          : const BrowserCompleted<String>('null');
+    },
+  );
 
   @override
   Future<BrowserOutcome<void>> setMessageHandler(String name, void Function(String message)? handler) async {
@@ -427,22 +411,17 @@ class DesktopBrowserSession implements BrowserSession {
   }
 
   @override
-  Future<BrowserOutcome<List<BrowserCookie>>> getCookies(Uri url, {CancellationToken? cancel}) async {
-    final BrowserCapabilityUnavailable<List<BrowserCookie>>? refused =
-        BrowserUrlPolicy.checkBaseUrl<List<BrowserCookie>>(
-          url,
-          'getCookies',
-        );
-    if (refused != null) return _dead<List<BrowserCookie>>(cancel) ?? refused;
-    return _call<List<BrowserCookie>>('cookies', <String, Object?>{'url': url.toString()}, cancel, (
-      Map<String, Object?> ok,
-    ) {
-      final cookies = <BrowserCookie>[
-        for (final Object? c in ok['cookies']! as List<Object?>) _cookieFromHelper(c! as Map<String, Object?>),
-      ];
-      return BrowserCompleted<List<BrowserCookie>>(cookies);
-    }, operation: 'getCookies');
-  }
+  Future<BrowserOutcome<List<BrowserCookie>>> getCookies(Uri url, {CancellationToken? cancel}) =>
+      _call<List<BrowserCookie>>(
+        'cookies',
+        <String, Object?>{'url': url.toString()},
+        cancel,
+        (Map<String, Object?> ok) => BrowserCompleted<List<BrowserCookie>>(<BrowserCookie>[
+          for (final Object? c in ok['cookies']! as List<Object?>) _cookieFromHelper(c! as Map<String, Object?>),
+        ]),
+        operation: 'getCookies',
+        refused: BrowserUrlPolicy.checkBaseUrl<List<BrowserCookie>>(url, 'getCookies'),
+      );
 
   static BrowserCookie _cookieFromHelper(Map<String, Object?> c) => BrowserCookie(
     name: c['name']! as String,
@@ -457,27 +436,24 @@ class DesktopBrowserSession implements BrowserSession {
   );
 
   @override
-  Future<BrowserOutcome<void>> setCookie(Uri url, BrowserCookie cookie, {CancellationToken? cancel}) async {
-    final BrowserCapabilityUnavailable<void>? refused = BrowserUrlPolicy.checkBaseUrl<void>(url, 'setCookie');
-    if (refused != null) return _dead<void>(cancel) ?? refused;
-    return _call<void>(
-      'setCookie',
-      <String, Object?>{
-        'url': url.toString(),
-        'cookie': <String, Object?>{
-          'name': cookie.name,
-          'value': cookie.value,
-          'domain': ?cookie.domain,
-          'path': ?cookie.path,
-          if (cookie.expires != null) 'expiresUnix': cookie.expires!.toUtc().millisecondsSinceEpoch ~/ 1000,
-          'secure': cookie.secure,
-          'httpOnly': cookie.httpOnly,
-        },
+  Future<BrowserOutcome<void>> setCookie(Uri url, BrowserCookie cookie, {CancellationToken? cancel}) => _call<void>(
+    'setCookie',
+    <String, Object?>{
+      'url': url.toString(),
+      'cookie': <String, Object?>{
+        'name': cookie.name,
+        'value': cookie.value,
+        'domain': ?cookie.domain,
+        'path': ?cookie.path,
+        if (cookie.expires != null) 'expiresUnix': cookie.expires!.toUtc().millisecondsSinceEpoch ~/ 1000,
+        'secure': cookie.secure,
+        'httpOnly': cookie.httpOnly,
       },
-      cancel,
-      _done,
-    );
-  }
+    },
+    cancel,
+    _done,
+    refused: BrowserUrlPolicy.checkBaseUrl<void>(url, 'setCookie'),
+  );
 
   @override
   Future<BrowserOutcome<void>> setUserAgent(String userAgent, {CancellationToken? cancel}) =>
@@ -493,6 +469,9 @@ class DesktopBrowserSession implements BrowserSession {
     if (dead != null) return dead;
     if (!_port.config.allowVisibleWindows) {
       return const BrowserInteractionRequired<void>('Visible browser windows are disabled for this run');
+    }
+    if (_helper.usingVirtualDisplay && !_port.config.testHooks) {
+      return const BrowserInteractionRequired<void>('No graphical display available (running under xvfb-run)');
     }
     if (_interaction != null && !_interaction!.isSettled) {
       return const BrowserCapabilityUnavailable<void>('showForInteraction', 'An interaction is already showing');
@@ -548,16 +527,16 @@ class DesktopBrowserSession implements BrowserSession {
     }
   }
 
+  static BrowserCapabilityUnavailable<void> _crashCloseError(String reason) => BrowserCapabilityUnavailable<void>(
+    'close',
+    'Browser helper exited before confirming storage deletion ($reason); the next helper start-up wipes its data',
+  );
+
   /// Settles every pending operation as cancelled and stops accepting new
   /// ones.
   void _terminate(String reason, {bool helperDied = false}) {
     _closedReason ??= reason;
-    if (helperDied) {
-      _closeAfterCrash = BrowserCapabilityUnavailable<void>(
-        'close',
-        'Browser helper exited before confirming storage deletion ($reason); the next helper start-up wipes its data',
-      );
-    }
+    if (helperDied) _closeAfterCrash = _crashCloseError(reason);
     _ops.cancelAll(reason);
     _interaction?.cancel(reason);
     _handlers.clear();
@@ -580,10 +559,7 @@ class DesktopBrowserSession implements BrowserSession {
     HelperOk() => const BrowserCompleted<void>(null),
     HelperError(code: 'session-closed') => const BrowserCompleted<void>(null),
     HelperError(:final String message) => BrowserCapabilityUnavailable<void>('close', message),
-    HelperGone(:final String reason) => BrowserCapabilityUnavailable<void>(
-      'close',
-      'Browser helper exited before confirming storage deletion ($reason); the next helper start-up wipes its data',
-    ),
+    HelperGone(:final String reason) => _crashCloseError(reason),
   };
 
   @override

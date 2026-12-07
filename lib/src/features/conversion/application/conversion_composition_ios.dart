@@ -91,7 +91,8 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
         ? WKWebViewBrowserPort(config: config.browser)
         : null;
     final PaperbackRuntimeLimits limits =
-        config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
+        config.paperbackLimits ??
+        await PaperbackRuntimeLimits.forCurrentDevice();
     config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<IosSourceRuntimes>(
       IosSourceRuntimes._(
@@ -151,9 +152,9 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   /// The embedded JVM, once started.
   IosJvmRuntime? get jvm => _jvm.valueOrNull;
 
-  /// The current conversion's Tachi backend, once a Tachi package loaded.
-  IosTachiBackend? get tachiBackend => _tachiBackend;
-  IosTachiBackend? _tachiBackend;
+  /// The current conversion's Tachi worker scope, once a Tachi package loaded.
+  ConversionRuntimeScope? get tachiScope => _tachiScope;
+  ConversionRuntimeScope? _tachiScope;
 
   @override
   SourceFailure? _tachiProbe() => _jvm.failureOrNull;
@@ -181,22 +182,27 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
         nativeDeadline: _config.tachiLimits.nativeDeadline,
         stateRoot: Directory('${config.storageRoot.path}/tachi_state')
           ..createSync(recursive: true),
-        cache: cache,
         replay: _config.tachiReplay,
         replayHang: _config.tachiReplayHang,
         browser: _port != null,
       ),
-      browserPort: _port,
-      onLog: _log,
     );
-    _tachiBackend = backend;
+    TachiRuntime? tachiRuntime;
+    final ConversionRuntimeScope workers = backend.scope(
+      browserPort: _port,
+      resolveBrowserSource: (String? packageId, String sourceId) =>
+          tachiRuntime?.browserIdentity(packageId, sourceId),
+      onLog: _log,
+      redactor: config.redactor,
+    );
+    _tachiScope = workers;
     scope.closeTachi = () async {
-      if (identical(_tachiBackend, backend)) _tachiBackend = null;
-      await backend.close();
+      if (identical(_tachiScope, workers)) _tachiScope = null;
+      await workers.close();
     };
     return SourceSuccess<TachiRuntime>(
-      TachiRuntime.cached(
-        worker: backend.worker,
+      tachiRuntime = TachiRuntime.cached(
+        worker: workers.worker,
         cache: cache,
         fetch: config.tachiFetch,
         policy: config.tachiPolicy,

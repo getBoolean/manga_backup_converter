@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -67,7 +68,7 @@ void main() {
   late ArtifactCache cache;
   late int baselineGlobalRefs;
   late String testSigner;
-  late IosTachiBackend qualification;
+  late _IosTachiHarness qualification;
 
   String data(String rel) => '${bundle.testData}/$rel';
 
@@ -98,36 +99,39 @@ void main() {
     return entry['versionName']! as String;
   }
 
-  IosTachiBackend backend({
+  _IosTachiHarness backend({
     required Duration native,
     required Duration dart,
     List<String> replay = const <String>[],
     List<String> hang = const <String>[],
     BrowserPort? browser,
     String label = 'b',
-  }) => IosTachiBackend(
-    runtime: runtime,
-    config: IosTachiConfig(
-      limits: SupervisorLimits(
-        maxConcurrentPackages: 2,
-        operationDeadline: dart,
-        cancelGrace: const Duration(seconds: 5),
-        interactionTimeout: const Duration(seconds: 30),
-        shutdownGrace: const Duration(seconds: 10),
+  }) => _IosTachiHarness(
+    IosTachiBackend(
+      runtime: runtime,
+      config: IosTachiConfig(
+        limits: SupervisorLimits(
+          maxConcurrentPackages: 2,
+          operationDeadline: dart,
+          cancelGrace: const Duration(seconds: 5),
+          interactionTimeout: const Duration(seconds: 30),
+          shutdownGrace: const Duration(seconds: 10),
+        ),
+        nativeDeadline: native,
+        stateRoot: Directory('${work.path}/state-$label')
+          ..createSync(recursive: true),
+        replay: replay,
+        replayHang: hang,
       ),
-      nativeDeadline: native,
-      stateRoot: Directory('${work.path}/state-$label')
-        ..createSync(recursive: true),
-      cache: cache,
-      replay: replay,
-      replayHang: hang,
+    ).scope(
+      browserPort: browser,
+      onLog: (String line) {
+        logs.add(line);
+        // ignore: avoid_print
+        print('U9_LOG $line');
+      },
     ),
-    browserPort: browser,
-    onLog: (String line) {
-      logs.add(line);
-      // ignore: avoid_print
-      print('U9_LOG $line');
-    },
+    cache,
   );
 
   setUpAll(() async {
@@ -194,8 +198,8 @@ void main() {
           final trust = ArtifactTrustAnchor(
             signerFingerprints: const <String>[_keiyoushiSigner],
           );
-          final SourceOutcome<IosTachiPreparedArtifact> prepared =
-              await qualification.prepare(
+          final SourceOutcome<_PreparedArtifact> prepared = await qualification
+              .prepare(
                 packageId: packageIdOf(q),
                 bytes: artifact(q, kind),
                 kind: kind,
@@ -203,7 +207,7 @@ void main() {
                 trust: trust,
               );
           expect(prepared.failureOrNull, isNull);
-          final IosTachiPreparedArtifact a = prepared.valueOrNull!;
+          final _PreparedArtifact a = prepared.valueOrNull!;
           final SourceOutcome<SourcePackage> opened = await qualification
               .openPackage(a, SettingsSnapshot());
           expect(opened.failureOrNull, isNull);
@@ -288,14 +292,13 @@ void main() {
     );
 
     Future<SourceFailure?> prepareFailure(Uint8List bytes, String kind) async {
-      final SourceOutcome<IosTachiPreparedArtifact> r = await qualification
-          .prepare(
-            packageId: packageIdOf(q),
-            bytes: bytes,
-            kind: kind,
-            version: versionOf(q),
-            trust: trust,
-          );
+      final SourceOutcome<_PreparedArtifact> r = await qualification.prepare(
+        packageId: packageIdOf(q),
+        bytes: bytes,
+        kind: kind,
+        version: versionOf(q),
+        trust: trust,
+      );
       r.valueOrNull?.lease.release();
       return r.failureOrNull;
     }
@@ -359,22 +362,22 @@ void main() {
               signerFingerprints: <String>[testSigner],
             ),
           )
-          .then((SourceOutcome<IosTachiPreparedArtifact> r) => r.failureOrNull);
+          .then((SourceOutcome<_PreparedArtifact> r) => r.failureOrNull);
       expect(f, isA<ArtifactIncompatibleFailure>());
     });
 
     test(
       'a cached converted JAR is re-verified by digest before loading',
       () async {
-        final SourceOutcome<IosTachiPreparedArtifact> prepared =
-            await qualification.prepare(
+        final SourceOutcome<_PreparedArtifact> prepared = await qualification
+            .prepare(
               packageId: packageIdOf(q),
               bytes: artifact(q, 'apk'),
               kind: 'apk',
               version: versionOf(q),
               trust: trust,
             );
-        final IosTachiPreparedArtifact a = prepared.valueOrNull!;
+        final _PreparedArtifact a = prepared.valueOrNull!;
         final String path = await a.lease.verifiedPath();
         final file = File(path);
         final Uint8List original = file.readAsBytesSync();
@@ -391,8 +394,8 @@ void main() {
 
   group('AE8 native deadlines', () {
     const native = Duration(milliseconds: 1500);
-    late IosTachiBackend ae8;
-    late IosTachiPreparedArtifact busy;
+    late _IosTachiHarness ae8;
+    late _PreparedArtifact busy;
     late SourceSession session;
     late SourcePackage package;
 
@@ -400,8 +403,8 @@ void main() {
       final trust = ArtifactTrustAnchor(
         signerFingerprints: <String>[testSigner],
       );
-      final SourceOutcome<IosTachiPreparedArtifact> prepared =
-          await qualification.prepare(
+      final SourceOutcome<_PreparedArtifact> prepared = await qualification
+          .prepare(
             packageId: 'fixture.busy',
             bytes: File(bundle.fixtures['fixture-busy-signed.jar']!)
                 .readAsBytesSync(),
@@ -463,8 +466,8 @@ void main() {
     test(
       'a delayed browser callback is bounded by the native deadline',
       () async {
-        final SourceOutcome<IosTachiPreparedArtifact> prepared =
-            await qualification.prepare(
+        final SourceOutcome<_PreparedArtifact> prepared = await qualification
+            .prepare(
               packageId: 'fixture.webview',
               bytes: File(bundle.fixtures['fixture-webview-signed.jar']!)
                   .readAsBytesSync(),
@@ -474,9 +477,9 @@ void main() {
                 signerFingerprints: <String>[testSigner],
               ),
             );
-        final IosTachiPreparedArtifact webview = prepared.valueOrNull!;
+        final _PreparedArtifact webview = prepared.valueOrNull!;
         final port = _TestBrowserPort(neverOpen: true);
-        final IosTachiBackend b = backend(
+        final _IosTachiHarness b = backend(
           native: native,
           dart: const Duration(seconds: 8),
           browser: port,
@@ -503,8 +506,8 @@ void main() {
     );
 
     test('a throwing script reaches the source as Android evaluateJavascript null (androidCompatible)', () async {
-      final SourceOutcome<IosTachiPreparedArtifact> prepared =
-          await qualification.prepare(
+      final SourceOutcome<_PreparedArtifact> prepared = await qualification
+          .prepare(
             packageId: 'fixture.webview',
             bytes: File(bundle.fixtures['fixture-webview-signed.jar']!)
                 .readAsBytesSync(),
@@ -515,7 +518,7 @@ void main() {
             ),
           );
       final port = _TestBrowserPort();
-      final IosTachiBackend b = backend(
+      final _IosTachiHarness b = backend(
         native: const Duration(seconds: 20),
         dart: const Duration(seconds: 30),
         browser: port,
@@ -577,7 +580,7 @@ void main() {
       'tachiyomi-all.mangadex-v1.6.4',
       '2499283573021220255',
     );
-    final IosTachiPreparedArtifact first = (await qualification.prepare(
+    final _PreparedArtifact first = (await qualification.prepare(
       packageId: packageIdOf(q),
       bytes: artifact(q, 'jar'),
       kind: 'jar',
@@ -587,7 +590,7 @@ void main() {
     final String path = await first.lease.verifiedPath();
     first.lease.release();
     for (var i = 0; i < 5; i++) {
-      final IosTachiPreparedArtifact a = (await qualification.prepare(
+      final _PreparedArtifact a = (await qualification.prepare(
         packageId: packageIdOf(q),
         bytes: artifact(q, 'jar'),
         kind: 'jar',
@@ -616,13 +619,13 @@ void main() {
     expect(runtime.globalRefCount, baselineGlobalRefs);
     expect(InVmWorkerProcess.armedDeadlines, 0);
     // A closed backend leaves the VM serving the next one.
-    final IosTachiBackend again = backend(
+    final _IosTachiHarness again = backend(
       native: const Duration(minutes: 2),
       dart: const Duration(minutes: 3),
       replay: <String>[data(q.dir)],
       label: 'again',
     );
-    final IosTachiPreparedArtifact a = (await again.prepare(
+    final _PreparedArtifact a = (await again.prepare(
       packageId: packageIdOf(q),
       bytes: artifact(q, 'jar'),
       kind: 'jar',
@@ -817,4 +820,153 @@ Uint8List _rewriteZip(
     out.addFile(ArchiveFile.noCompress(e.key, e.value.length, e.value));
   }
   return Uint8List.fromList(ZipEncoder().encode(out));
+}
+
+const ArtifactProfile _downloadProfile = ArtifactProfile(
+  producer: 'tachi-download',
+  converterVersion: '1',
+  hostCompatibility: 'unprepared',
+);
+
+final class _PreparedArtifact {
+  _PreparedArtifact({required this.packageId, required this.lease});
+
+  final String packageId;
+  final ArtifactLease lease;
+  ArtifactBinding get binding => lease.binding;
+}
+
+final class _IosTachiHarness {
+  _IosTachiHarness(this._scope, this._cache);
+
+  final ConversionRuntimeScope _scope;
+  final ArtifactCache _cache;
+  final Map<String, _HarnessPackage> _packages = <String, _HarnessPackage>{};
+
+  Future<SourceOutcome<WorkerSupervisor>> worker() => _scope.worker();
+  WorkerSupervisor? get supervisor => _scope.supervisor;
+
+  Future<SourceOutcome<_PreparedArtifact>> prepare({
+    required String packageId,
+    required Uint8List bytes,
+    required String kind,
+    required String version,
+    required ArtifactTrustAnchor trust,
+  }) => worker().andThen((WorkerSupervisor supervisor) async {
+    final ArtifactLease raw = await _cache.admit(
+      bytes,
+      binding: ArtifactBinding(
+        sha256: sha256.convert(bytes).toString(),
+        kind: kind,
+        version: version,
+      ),
+      profile: _downloadProfile,
+      verifier: (Uint8List b, ArtifactBinding binding) {},
+    );
+    try {
+      final SourceOutcome<ArtifactLease> prepared = await supervisor
+          .prepareArtifact(
+            packageId: packageId,
+            input: raw,
+            trust: trust,
+            cache: _cache,
+            hostCompatibility: iosTachiHostCompatibility,
+          );
+      return prepared.map(
+        (ArtifactLease lease) =>
+            _PreparedArtifact(packageId: packageId, lease: lease),
+      );
+    } finally {
+      raw.release();
+    }
+  });
+
+  Future<SourceOutcome<SourcePackage>> openPackage(
+    _PreparedArtifact artifact,
+    SettingsSnapshot settings,
+  ) async {
+    await _packages.remove(artifact.packageId)?.close();
+    return worker().andThen(
+      (WorkerSupervisor supervisor) => supervisor
+          .loadPackage(
+            WorkerPackage(
+              packageId: artifact.packageId,
+              artifact: artifact.lease,
+              settings: settings,
+            ),
+          )
+          .andThen((PackageLoadResponse response) async {
+            final sessions = <WorkerSourceSession>[
+              for (final LoadedSource s in response.sources)
+                WorkerSourceSession(
+                  supervisor: supervisor,
+                  identity: SourceIdentity(
+                    ecosystem: iosTachiEcosystem,
+                    packageId: artifact.packageId,
+                    sourceId: s.sourceId,
+                    artifact: artifact.binding,
+                  ),
+                  displayName: s.language == null
+                      ? s.name
+                      : '${s.name} (${s.language})',
+                  capabilities: s.capabilities,
+                  settingsRevision: settings.revision,
+                ),
+            ];
+            final package = _HarnessPackage(
+              this,
+              supervisor,
+              artifact,
+              sessions,
+            );
+            _packages[artifact.packageId] = package;
+            return SourceSuccess<SourcePackage>(package);
+          }),
+    );
+  }
+
+  Future<void> close() async {
+    for (final _HarnessPackage p in _packages.values.toList()) {
+      await p.close();
+    }
+    _packages.clear();
+    await _scope.close();
+  }
+}
+
+final class _HarnessPackage implements SourcePackage {
+  _HarnessPackage(
+    this._harness,
+    this._supervisor,
+    this._artifact,
+    this.sessions,
+  );
+
+  final _IosTachiHarness _harness;
+  final WorkerSupervisor _supervisor;
+  final _PreparedArtifact _artifact;
+  bool _closed = false;
+
+  @override
+  String get packageId => _artifact.packageId;
+
+  @override
+  final List<WorkerSourceSession> sessions;
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    for (final WorkerSourceSession s in sessions) {
+      await s.close();
+    }
+    if (identical(_harness._packages[packageId], this)) {
+      _harness._packages.remove(packageId);
+    }
+    if (_supervisor.state == WorkerState.ready ||
+        _supervisor.state == WorkerState.restarting) {
+      await _supervisor.unloadPackage(packageId);
+    }
+    _artifact.lease.release();
+  }
 }

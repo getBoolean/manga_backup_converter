@@ -1,120 +1,138 @@
 package dev.getboolean.sourceruntime.tachi
 
 import android.os.Parcel
+import android.os.Parcelable
 import android.os.SharedMemory
 import android.system.OsConstants
 import java.io.Closeable
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Carries one protocol frame across Binder (KTD18).
+ * Carries one protocol frame across AIDL Binder (KTD18).
  *
- * Binder carries bounded control messages only: a frame of at most
- * [INLINE_LIMIT] bytes travels inline. A larger one (a long chapter list)
- * travels as a read-only [SharedMemory] descriptor with its length and
- * SHA-256, which the receiver validates before use. The sender closes its
- * descriptor right after the transaction; the receiver closes its copy on
- * every path, so nothing is left behind (shared memory is never a file on
- * disk, so there is nothing to unlink). The 16 MiB logical frame limit of
- * protocol v1 still applies on top.
+ * Frames of at most [INLINE_LIMIT] bytes travel inline; larger ones travel as
+ * a read-only [SharedMemory] descriptor with length and SHA-256 verified on
+ * [open]. Both sender ([close]) and receiver ([open]) release their descriptor
+ * handle on every path.
  */
-internal object FrameTransport {
-    /** Inline frame bound in bytes, well under the process-wide 1 MiB Binder buffer shared by pending calls. */
-    const val INLINE_LIMIT = 32 * 1024
+class FramePayload private constructor(
+    private val inlineBytes: ByteArray?,
+    private val memory: SharedMemory?,
+    private val length: Int,
+    private val digest: String?,
+) : Parcelable, Closeable {
+    private val closed = AtomicBoolean(false)
 
-    /** Protocol v1 frame limit (16 MiB) plus framing slack. */
-    const val MAX_FRAME_BYTES = 16 * 1024 * 1024 + 1024
-
-    private const val INLINE = 0
-    private const val DESCRIPTOR = 1
-
-    val descriptorFramesSent = AtomicLong()
-    val descriptorFramesReceived = AtomicLong()
-    val descriptorBytesReceived = AtomicLong()
-    val descriptorsClosed = AtomicLong()
-
-    /** Writes [frame] to [parcel]; the returned handle must be closed after the transaction. */
-    fun write(parcel: Parcel, frame: ByteArray): Closeable {
-        require(frame.size <= MAX_FRAME_BYTES) { "frame of ${frame.size} bytes exceeds $MAX_FRAME_BYTES" }
-        if (frame.size <= INLINE_LIMIT) {
-            parcel.writeInt(INLINE)
-            parcel.writeByteArray(frame)
-            return Closeable {}
-        }
-        val memory = SharedMemory.create("source-runtime-frame", frame.size)
+    /** Validates and returns the frame bytes, always releasing any descriptor. */
+    fun open(): ByteArray {
+        inlineBytes?.let { return it }
+        val mem = memory ?: throw FrameException("missing shared-memory descriptor")
         try {
-            val buffer = memory.mapReadWrite()
-            try {
-                buffer.put(frame)
+            if (mem.size != length) throw FrameException("descriptor holds ${mem.size} bytes, expected $length")
+            val buffer = mem.mapReadOnly()
+            val bytes = try {
+                ByteArray(length).also { buffer.get(it) }
             } finally {
                 SharedMemory.unmap(buffer)
             }
-            check(memory.setProtect(OsConstants.PROT_READ)) { "could not make the frame descriptor read-only" }
-            parcel.writeInt(DESCRIPTOR)
-            parcel.writeInt(frame.size)
-            parcel.writeString(sha256(frame))
-            memory.writeToParcel(parcel, 0)
-            descriptorFramesSent.incrementAndGet()
-        } catch (t: Throwable) {
-            memory.close()
-            throw t
+            val actual = sha256(bytes)
+            if (actual != digest) throw FrameException("descriptor digest $actual does not match $digest")
+            descriptorFramesReceived.incrementAndGet()
+            descriptorBytesReceived.addAndGet(length.toLong())
+            return bytes
+        } finally {
+            close()
         }
-        return Closeable {
-            memory.close()
+    }
+
+    override fun close() {
+        val mem = memory ?: return
+        if (closed.compareAndSet(false, true)) {
+            mem.close()
             descriptorsClosed.incrementAndGet()
         }
     }
 
-    /** A frame read off a Parcel; [open] validates and returns its bytes and always releases the descriptor. */
-    sealed interface Received {
-        fun open(): ByteArray
+    override fun describeContents(): Int =
+        if (memory != null) Parcelable.CONTENTS_FILE_DESCRIPTOR else 0
+
+    override fun writeToParcel(dest: Parcel, flags: Int) {
+        if (inlineBytes != null) {
+            dest.writeInt(INLINE)
+            dest.writeByteArray(inlineBytes)
+            return
+        }
+        dest.writeInt(DESCRIPTOR)
+        dest.writeInt(length)
+        dest.writeString(digest)
+        memory!!.writeToParcel(dest, 0)
     }
 
-    private class Inline(val bytes: ByteArray) : Received {
-        override fun open() = bytes
-    }
+    class FrameException(message: String) : RuntimeException(message)
 
-    private class Shared(val memory: SharedMemory, val length: Int, val digest: String) : Received {
-        override fun open(): ByteArray {
+    companion object {
+        /** Inline frame bound in bytes, well under the shared 1 MiB Binder buffer. */
+        const val INLINE_LIMIT = 32 * 1024
+
+        /** Protocol frame limit (16 MiB) plus framing slack. */
+        const val MAX_FRAME_BYTES = 16 * 1024 * 1024 + 1024
+
+        private const val INLINE = 0
+        private const val DESCRIPTOR = 1
+
+        val descriptorFramesSent = AtomicLong()
+        val descriptorFramesReceived = AtomicLong()
+        val descriptorBytesReceived = AtomicLong()
+        val descriptorsClosed = AtomicLong()
+
+        fun fromBytes(frame: ByteArray): FramePayload {
+            require(frame.size <= MAX_FRAME_BYTES) { "frame of ${frame.size} bytes exceeds $MAX_FRAME_BYTES" }
+            if (frame.size <= INLINE_LIMIT) {
+                return FramePayload(frame, null, frame.size, null)
+            }
+            val memory = SharedMemory.create("source-runtime-frame", frame.size)
             try {
-                if (memory.size != length) throw FrameException("descriptor holds ${memory.size} bytes, expected $length")
-                val buffer = memory.mapReadOnly()
-                val bytes = try {
-                    ByteArray(length).also { buffer.get(it) }
+                val buffer = memory.mapReadWrite()
+                try {
+                    buffer.put(frame)
                 } finally {
                     SharedMemory.unmap(buffer)
                 }
-                val actual = sha256(bytes)
-                if (actual != digest) throw FrameException("descriptor digest $actual does not match $digest")
-                descriptorFramesReceived.incrementAndGet()
-                descriptorBytesReceived.addAndGet(length.toLong())
-                return bytes
-            } finally {
+                check(memory.setProtect(OsConstants.PROT_READ)) { "could not make the frame descriptor read-only" }
+                descriptorFramesSent.incrementAndGet()
+                return FramePayload(null, memory, frame.size, sha256(frame))
+            } catch (t: Throwable) {
                 memory.close()
-                descriptorsClosed.incrementAndGet()
+                throw t
             }
         }
-    }
 
-    /** Reads the frame [write] wrote. Cheap: safe on a Binder thread; call [Received.open] elsewhere. */
-    fun read(parcel: Parcel): Received = when (val mode = parcel.readInt()) {
-        INLINE -> Inline(parcel.createByteArray() ?: ByteArray(0))
-        DESCRIPTOR -> {
-            val length = parcel.readInt()
-            val digest = parcel.readString() ?: ""
-            val memory = SharedMemory.CREATOR.createFromParcel(parcel)
-            if (length < 0 || length > MAX_FRAME_BYTES) {
-                memory.close()
-                throw FrameException("descriptor frame length $length out of range")
+        fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        @JvmField
+        val CREATOR: Parcelable.Creator<FramePayload> = object : Parcelable.Creator<FramePayload> {
+            override fun createFromParcel(source: Parcel): FramePayload = when (val mode = source.readInt()) {
+                INLINE -> {
+                    val bytes = source.createByteArray() ?: ByteArray(0)
+                    FramePayload(bytes, null, bytes.size, null)
+                }
+                DESCRIPTOR -> {
+                    val length = source.readInt()
+                    val digest = source.readString() ?: ""
+                    val memory = SharedMemory.CREATOR.createFromParcel(source)
+                    if (length < 0 || length > MAX_FRAME_BYTES) {
+                        memory.close()
+                        throw FrameException("descriptor frame length $length out of range")
+                    }
+                    FramePayload(null, memory, length, digest)
+                }
+                else -> throw FrameException("unknown frame mode $mode")
             }
-            Shared(memory, length, digest)
+
+            override fun newArray(size: Int): Array<FramePayload?> = arrayOfNulls(size)
         }
-        else -> throw FrameException("unknown frame mode $mode")
     }
-
-    fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
-    class FrameException(message: String) : RuntimeException(message)
 }

@@ -240,45 +240,43 @@ struct Wiped {
 /// so it never keeps the helper alive past `shutdown` or stdin closing.
 static WIPE_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+fn retry_until(retry: Option<std::time::Duration>, mut step: impl FnMut() -> bool) {
+  let deadline = retry.map(|r| std::time::Instant::now() + r);
+  let mut backoff = std::time::Duration::from_millis(50);
+  while !step() {
+    let now = std::time::Instant::now();
+    match deadline {
+      Some(d) if now < d && !WIPE_STOP.load(std::sync::atomic::Ordering::Relaxed) => {
+        std::thread::sleep(backoff.min(d - now));
+        backoff = (backoff * 2).min(std::time::Duration::from_millis(500));
+      }
+      _ => return,
+    }
+  }
+}
+
 /// [wipe_pass] repeated with backoff until nothing fails, [retry] has passed,
 /// or the helper shuts down: a dead helper's browser process may still be
 /// releasing files. The budget comes from the client (KTD25); `None` makes
 /// one pass.
 fn wipe_stale(root: &Path, own: Option<&Path>, retry: Option<std::time::Duration>) -> Wiped {
-  let deadline = retry.map(|r| std::time::Instant::now() + r);
-  let mut backoff = std::time::Duration::from_millis(50);
   let mut removed = 0;
-  loop {
+  let mut failures = Vec::new();
+  retry_until(retry, || {
     let pass = wipe_pass(root, own);
     removed += pass.removed;
-    let now = std::time::Instant::now();
-    match deadline {
-      Some(d) if !pass.failures.is_empty() && now < d && !WIPE_STOP.load(std::sync::atomic::Ordering::Relaxed) => {
-        std::thread::sleep(backoff.min(d - now));
-        backoff = (backoff * 2).min(std::time::Duration::from_millis(500));
-      }
-      _ => return Wiped { removed, failures: pass.failures },
-    }
-  }
+    failures = pass.failures;
+    failures.is_empty()
+  });
+  Wiped { removed, failures }
 }
 
-/// Removes this helper's own data directory at exit, retrying with the
-/// [wipe_stale] backoff for up to [retry] (the client's `wipe.retryMs`); one
-/// attempt when the client configured none.
+/// Removes this helper's own data directory at exit, retrying with backoff for
+/// up to [retry] (the client's `wipe.retryMs`); one attempt when `None`.
 fn remove_own_data_dir(dir: &Path, retry: Option<std::time::Duration>) {
-  let deadline = std::time::Instant::now() + retry.unwrap_or_default();
-  let mut backoff = std::time::Duration::from_millis(50);
-  loop {
-    if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
-      return;
-    }
-    let now = std::time::Instant::now();
-    if now >= deadline {
-      eprintln!("[helper] own data directory left for the next start-up wipe: {}", dir.display());
-      return;
-    }
-    std::thread::sleep(backoff.min(deadline - now));
-    backoff = (backoff * 2).min(std::time::Duration::from_millis(500));
+  retry_until(retry, || std::fs::remove_dir_all(dir).is_ok() || !dir.exists());
+  if dir.exists() {
+    eprintln!("[helper] own data directory left for the next start-up wipe: {}", dir.display());
   }
 }
 
@@ -619,7 +617,7 @@ impl App {
           return unavailable(format!("cookies need an http(s) URL, got {url}"));
         }
         match platform::cookies_for_url(&s.webview, &url) {
-          Ok(list) => out.ok(id, json!({"cookies": list.iter().map(cookie_json).collect::<Vec<_>>()})),
+          Ok(list) => out.ok(id, json!({"cookies": list.iter().map(cookie_spec).collect::<Vec<_>>()})),
           Err(e) => unavailable(format!("cannot read cookies: {e}")),
         }
       }
@@ -715,9 +713,7 @@ impl App {
         let Some(s) = self.sessions.get_mut(&session) else { return };
         // A new document discards pending evaluations of the old one.
         if !platform::DRAIN_EVALS_ON_COMMIT {
-          for (_, req) in s.pending_evals.drain() {
-            self.out.err(req, "navigated", "the page navigated away before the script completed", None);
-          }
+          drain_evals(&self.out, s);
         }
         if rejected {
           if let Some(p) = s.pending_load.as_mut() {
@@ -728,9 +724,8 @@ impl App {
         }
       }
       UserEvent::Committed { session } => {
-        let Some(s) = self.sessions.get_mut(&session) else { return };
-        for (_, req) in s.pending_evals.drain() {
-          self.out.err(req, "navigated", "the page navigated away before the script completed", None);
+        if let Some(s) = self.sessions.get_mut(&session) {
+          drain_evals(&self.out, s);
         }
       }
       UserEvent::RedirectRejected { session, location } => {
@@ -758,42 +753,33 @@ impl App {
 
   fn on_ipc(&mut self, session: &str, uri: &str, body: &str) {
     let Some(s) = self.sessions.get_mut(session) else { return };
-    let Ok(v) = serde_json::from_str::<Value>(body) else { return };
-    if str_field(&v, "k") != Some(s.shared.borrow().key.as_str()) {
+    let Ok(msg) = serde_json::from_str::<IpcMessage>(body) else { return };
+    if msg.k != s.shared.borrow().key {
       return;
     }
-    match str_field(&v, "t") {
-      Some("eval") => {
-        let seq = v.get("id").and_then(Value::as_u64).unwrap_or(0);
-        let Some(req) = s.pending_evals.remove(&seq) else { return };
-        if let Some(result) = str_field(&v, "ok") {
+    match msg.payload {
+      IpcPayload::Eval { id, ok, err } => {
+        let Some(req) = s.pending_evals.remove(&id) else { return };
+        if let Some(result) = ok {
           self.out.ok(req, json!({"result": result}));
         } else {
-          self.out.err(req, "script-error", str_field(&v, "err").unwrap_or("script failed").to_string(), None);
+          self.out.err(req, "script-error", err.unwrap_or_else(|| "script failed".into()), None);
         }
       }
-      Some("msg") => {
-        let channel = str_field(&v, "c").unwrap_or("");
-        if !s.shared.borrow().channels.contains(channel) {
+      IpcPayload::Msg { c, o, to, m } => {
+        if !s.shared.borrow().channels.contains(&c) {
           return;
         }
-        // Origin rule: the posting frame must share the origin of the
-        // current top-level http(s) document. The page script reports the
-        // frame's own origin and `top.location.origin`, which a cross-origin
-        // frame cannot read (it reports null). Where the engine identifies
-        // the posting document, its URL must agree as well. Both are read
-        // in-page, so a message posted while a new document is still loading
-        // is judged against that document, not the previous one.
-        let frame_origin = str_field(&v, "o").and_then(policy::origin_of);
-        let top_origin = str_field(&v, "to").and_then(policy::origin_of);
+        // Origin rule: the posting frame must share the origin of the current
+        // top-level http(s) document (and agree with the engine URL where known).
+        let frame_origin = o.as_deref().and_then(policy::origin_of);
+        let top_origin = to.as_deref().and_then(policy::origin_of);
         let engine_ok = !platform::IPC_URI_IS_POSTING_FRAME || policy::origin_of(uri) == frame_origin;
         if frame_origin.is_none() || frame_origin != top_origin || !engine_ok {
           return;
         }
-        let Some(message) = v.get("m").and_then(Value::as_str) else { return };
-        self.out.event(HelperEvent::Message { session: session.to_string(), name: channel.to_string(), message: message.to_string() });
+        self.out.event(HelperEvent::Message { session: session.to_string(), name: c, message: m });
       }
-      _ => {}
     }
   }
 
@@ -813,26 +799,42 @@ impl App {
   }
 }
 
+#[derive(Deserialize)]
+struct IpcMessage {
+  k: String,
+  #[serde(flatten)]
+  payload: IpcPayload,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+enum IpcPayload {
+  Eval { #[serde(default)] id: u64, ok: Option<String>, err: Option<String> },
+  Msg { c: String, o: Option<String>, to: Option<String>, m: String },
+}
+
+fn drain_evals(out: &Out, s: &mut Session) {
+  for (_, req) in s.pending_evals.drain() {
+    out.err(req, "navigated", "the page navigated away before the script completed", None);
+  }
+}
+
 fn supersede_load(out: &Out, s: &mut Session) {
   if let Some(p) = s.pending_load.take() {
     out.err(p.req, "cancelled", "superseded by a newer load", None);
   }
 }
 
-fn cookie_json(c: &wry::cookie::Cookie<'static>) -> Value {
-  let expires = c.expires_datetime().map(|t| {
-    let secs = t.unix_timestamp();
-    json!(secs)
-  });
-  json!({
-    "name": c.name(),
-    "value": c.value(),
-    "domain": c.domain(),
-    "path": c.path(),
-    "expiresUnix": expires,
-    "secure": c.secure().unwrap_or(false),
-    "httpOnly": c.http_only().unwrap_or(false),
-  })
+fn cookie_spec(c: &wry::cookie::Cookie<'static>) -> CookieSpec {
+  CookieSpec {
+    name: c.name().to_string(),
+    value: c.value().to_string(),
+    domain: c.domain().map(str::to_string),
+    path: c.path().map(str::to_string),
+    expires_unix: c.expires_datetime().map(|t| t.unix_timestamp()),
+    secure: c.secure().unwrap_or(false),
+    http_only: c.http_only().unwrap_or(false),
+  }
 }
 
 fn build_cookie(url: &str, c: CookieSpec) -> Result<wry::cookie::Cookie<'static>, String> {
