@@ -101,6 +101,9 @@ class Backup extends $pb.GeneratedMessage {
     $core.Iterable<BackupExtensionStore>? backupExtensionStores,
     $core.Iterable<BackupSavedSearch>? backupSavedSearches,
     $core.Iterable<BackupFeed>? backupFeeds,
+    $core.Iterable<BackupSourceCategory>? backupSourceCategories,
+    $core.Iterable<BackupDeletedItem>? deletions,
+    $core.Iterable<BackupSyncItem>? items,
   }) {
     final $result = create();
     if (backupManga != null) {
@@ -127,6 +130,15 @@ class Backup extends $pb.GeneratedMessage {
     if (backupFeeds != null) {
       $result.backupFeeds.addAll(backupFeeds);
     }
+    if (backupSourceCategories != null) {
+      $result.backupSourceCategories.addAll(backupSourceCategories);
+    }
+    if (deletions != null) {
+      $result.deletions.addAll(deletions);
+    }
+    if (items != null) {
+      $result.items.addAll(items);
+    }
     return $result;
   }
   Backup._() : super();
@@ -151,7 +163,12 @@ class Backup extends $pb.GeneratedMessage {
     ..pc<BackupSavedSearch>(600, _omitFieldNames ? '' : 'backupSavedSearches', $pb.PbFieldType.PM,
         protoName: 'backupSavedSearches', subBuilder: BackupSavedSearch.create)
     ..pc<BackupFeed>(601, _omitFieldNames ? '' : 'backupFeeds', $pb.PbFieldType.PM,
-        protoName: 'backupFeeds', subBuilder: BackupFeed.create);
+        protoName: 'backupFeeds', subBuilder: BackupFeed.create)
+    ..pc<BackupSourceCategory>(602, _omitFieldNames ? '' : 'backupSourceCategories', $pb.PbFieldType.PM,
+        protoName: 'backupSourceCategories', subBuilder: BackupSourceCategory.create)
+    ..pc<BackupDeletedItem>(11000, _omitFieldNames ? '' : 'deletions', $pb.PbFieldType.PM,
+        subBuilder: BackupDeletedItem.create)
+    ..pc<BackupSyncItem>(11001, _omitFieldNames ? '' : 'items', $pb.PbFieldType.PM, subBuilder: BackupSyncItem.create);
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
       'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
@@ -195,6 +212,15 @@ class Backup extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(601)
   $core.List<BackupFeed> get backupFeeds => $_getList(7);
+
+  @$pb.TagNumber(602)
+  $core.List<BackupSourceCategory> get backupSourceCategories => $_getList(8);
+
+  @$pb.TagNumber(11000)
+  $core.List<BackupDeletedItem> get deletions => $_getList(9);
+
+  @$pb.TagNumber(11001)
+  $core.List<BackupSyncItem> get items => $_getList(10);
 }
 
 /// BackupCategory.kt
@@ -613,6 +639,114 @@ class BackupChapter extends $pb.GeneratedMessage {
   void clearMemo() => clearField(13);
 }
 
+/// BackupDeletedItem.kt
+class BackupDeletedItem extends $pb.GeneratedMessage {
+  factory BackupDeletedItem({
+    $core.String? kind,
+    $core.String? key,
+    $fixnum.Int64? seq,
+    $fixnum.Int64? actionTimeSeconds,
+  }) {
+    final $result = create();
+    if (kind != null) {
+      $result.kind = kind;
+    }
+    if (key != null) {
+      $result.key = key;
+    }
+    if (seq != null) {
+      $result.seq = seq;
+    }
+    if (actionTimeSeconds != null) {
+      $result.actionTimeSeconds = actionTimeSeconds;
+    }
+    return $result;
+  }
+  BackupDeletedItem._() : super();
+  factory BackupDeletedItem.fromBuffer($core.List<$core.int> i,
+          [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupDeletedItem.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupDeletedItem', createEmptyInstance: create)
+        ..aOS(1, _omitFieldNames ? '' : 'kind')
+        ..aOS(2, _omitFieldNames ? '' : 'key')
+        ..aInt64(3, _omitFieldNames ? '' : 'seq')
+        ..aInt64(4, _omitFieldNames ? '' : 'actionTimeSeconds', protoName: 'actionTimeSeconds')
+        ..hasRequiredFields = false;
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupDeletedItem clone() => BackupDeletedItem()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupDeletedItem copyWith(void Function(BackupDeletedItem) updates) =>
+      super.copyWith((message) => updates(message as BackupDeletedItem)) as BackupDeletedItem;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupDeletedItem create() => BackupDeletedItem._();
+  BackupDeletedItem createEmptyInstance() => create();
+  static $pb.PbList<BackupDeletedItem> createRepeated() => $pb.PbList<BackupDeletedItem>();
+  @$core.pragma('dart2js:noInline')
+  static BackupDeletedItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupDeletedItem>(create);
+  static BackupDeletedItem? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get kind => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set kind($core.String v) {
+    $_setString(0, v);
+  }
+
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get key => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set key($core.String v) {
+    $_setString(1, v);
+  }
+
+  @$pb.TagNumber(2)
+  $core.bool hasKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKey() => clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get seq => $_getI64(2);
+  @$pb.TagNumber(3)
+  set seq($fixnum.Int64 v) {
+    $_setInt64(2, v);
+  }
+
+  @$pb.TagNumber(3)
+  $core.bool hasSeq() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSeq() => clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get actionTimeSeconds => $_getI64(3);
+  @$pb.TagNumber(4)
+  set actionTimeSeconds($fixnum.Int64 v) {
+    $_setInt64(3, v);
+  }
+
+  @$pb.TagNumber(4)
+  $core.bool hasActionTimeSeconds() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearActionTimeSeconds() => clearField(4);
+}
+
 /// BackupExtensionStore.kt
 class BackupExtensionStore extends $pb.GeneratedMessage {
   factory BackupExtensionStore({
@@ -624,6 +758,7 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
     $core.String? contactDiscord,
     $core.bool? isLegacy,
     $core.String? extensionListUrl,
+    $core.String? iconUrl,
   }) {
     final $result = create();
     if (indexUrl != null) {
@@ -650,6 +785,9 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
     if (extensionListUrl != null) {
       $result.extensionListUrl = extensionListUrl;
     }
+    if (iconUrl != null) {
+      $result.iconUrl = iconUrl;
+    }
     return $result;
   }
   BackupExtensionStore._() : super();
@@ -669,6 +807,7 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
         ..aOS(6, _omitFieldNames ? '' : 'contactDiscord', protoName: 'contactDiscord')
         ..aOB(7, _omitFieldNames ? '' : 'isLegacy', protoName: 'isLegacy')
         ..aOS(8, _omitFieldNames ? '' : 'extensionListUrl', protoName: 'extensionListUrl')
+        ..aOS(9, _omitFieldNames ? '' : 'iconUrl', protoName: 'iconUrl')
         ..hasRequiredFields = false;
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
@@ -787,6 +926,18 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
   $core.bool hasExtensionListUrl() => $_has(7);
   @$pb.TagNumber(8)
   void clearExtensionListUrl() => clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get iconUrl => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set iconUrl($core.String v) {
+    $_setString(8, v);
+  }
+
+  @$pb.TagNumber(9)
+  $core.bool hasIconUrl() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearIconUrl() => clearField(9);
 }
 
 /// BackupFeed.kt
@@ -2541,6 +2692,327 @@ class BackupSource extends $pb.GeneratedMessage {
   $core.bool hasSourceId() => $_has(1);
   @$pb.TagNumber(2)
   void clearSourceId() => clearField(2);
+}
+
+/// BackupSourceCategory.kt
+class BackupSourceCategory extends $pb.GeneratedMessage {
+  factory BackupSourceCategory({
+    $fixnum.Int64? id,
+    $core.String? name,
+    $fixnum.Int64? order,
+    $core.Iterable<$fixnum.Int64>? sourceIds,
+    $fixnum.Int64? version,
+    $fixnum.Int64? uid,
+    $fixnum.Int64? lastModifiedAt,
+  }) {
+    final $result = create();
+    if (id != null) {
+      $result.id = id;
+    }
+    if (name != null) {
+      $result.name = name;
+    }
+    if (order != null) {
+      $result.order = order;
+    }
+    if (sourceIds != null) {
+      $result.sourceIds.addAll(sourceIds);
+    }
+    if (version != null) {
+      $result.version = version;
+    }
+    if (uid != null) {
+      $result.uid = uid;
+    }
+    if (lastModifiedAt != null) {
+      $result.lastModifiedAt = lastModifiedAt;
+    }
+    return $result;
+  }
+  BackupSourceCategory._() : super();
+  factory BackupSourceCategory.fromBuffer($core.List<$core.int> i,
+          [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupSourceCategory.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupSourceCategory', createEmptyInstance: create)
+        ..aInt64(1, _omitFieldNames ? '' : 'id')
+        ..aOS(2, _omitFieldNames ? '' : 'name')
+        ..aInt64(3, _omitFieldNames ? '' : 'order')
+        ..p<$fixnum.Int64>(4, _omitFieldNames ? '' : 'sourceIds', $pb.PbFieldType.P6, protoName: 'sourceIds')
+        ..aInt64(601, _omitFieldNames ? '' : 'version')
+        ..aInt64(602, _omitFieldNames ? '' : 'uid')
+        ..aInt64(603, _omitFieldNames ? '' : 'lastModifiedAt', protoName: 'lastModifiedAt')
+        ..hasRequiredFields = false;
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupSourceCategory clone() => BackupSourceCategory()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupSourceCategory copyWith(void Function(BackupSourceCategory) updates) =>
+      super.copyWith((message) => updates(message as BackupSourceCategory)) as BackupSourceCategory;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupSourceCategory create() => BackupSourceCategory._();
+  BackupSourceCategory createEmptyInstance() => create();
+  static $pb.PbList<BackupSourceCategory> createRepeated() => $pb.PbList<BackupSourceCategory>();
+  @$core.pragma('dart2js:noInline')
+  static BackupSourceCategory getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupSourceCategory>(create);
+  static BackupSourceCategory? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get id => $_getI64(0);
+  @$pb.TagNumber(1)
+  set id($fixnum.Int64 v) {
+    $_setInt64(0, v);
+  }
+
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String v) {
+    $_setString(1, v);
+  }
+
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get order => $_getI64(2);
+  @$pb.TagNumber(3)
+  set order($fixnum.Int64 v) {
+    $_setInt64(2, v);
+  }
+
+  @$pb.TagNumber(3)
+  $core.bool hasOrder() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOrder() => clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$fixnum.Int64> get sourceIds => $_getList(3);
+
+  @$pb.TagNumber(601)
+  $fixnum.Int64 get version => $_getI64(4);
+  @$pb.TagNumber(601)
+  set version($fixnum.Int64 v) {
+    $_setInt64(4, v);
+  }
+
+  @$pb.TagNumber(601)
+  $core.bool hasVersion() => $_has(4);
+  @$pb.TagNumber(601)
+  void clearVersion() => clearField(601);
+
+  @$pb.TagNumber(602)
+  $fixnum.Int64 get uid => $_getI64(5);
+  @$pb.TagNumber(602)
+  set uid($fixnum.Int64 v) {
+    $_setInt64(5, v);
+  }
+
+  @$pb.TagNumber(602)
+  $core.bool hasUid() => $_has(5);
+  @$pb.TagNumber(602)
+  void clearUid() => clearField(602);
+
+  @$pb.TagNumber(603)
+  $fixnum.Int64 get lastModifiedAt => $_getI64(6);
+  @$pb.TagNumber(603)
+  set lastModifiedAt($fixnum.Int64 v) {
+    $_setInt64(6, v);
+  }
+
+  @$pb.TagNumber(603)
+  $core.bool hasLastModifiedAt() => $_has(6);
+  @$pb.TagNumber(603)
+  void clearLastModifiedAt() => clearField(603);
+}
+
+/// BackupSourceCategoryOrder.kt
+class BackupSourceCategoryOrder extends $pb.GeneratedMessage {
+  factory BackupSourceCategoryOrder({
+    $core.Iterable<$fixnum.Int64>? uids,
+  }) {
+    final $result = create();
+    if (uids != null) {
+      $result.uids.addAll(uids);
+    }
+    return $result;
+  }
+  BackupSourceCategoryOrder._() : super();
+  factory BackupSourceCategoryOrder.fromBuffer($core.List<$core.int> i,
+          [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupSourceCategoryOrder.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupSourceCategoryOrder', createEmptyInstance: create)
+        ..p<$fixnum.Int64>(1, _omitFieldNames ? '' : 'uids', $pb.PbFieldType.P6)
+        ..hasRequiredFields = false;
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupSourceCategoryOrder clone() => BackupSourceCategoryOrder()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupSourceCategoryOrder copyWith(void Function(BackupSourceCategoryOrder) updates) =>
+      super.copyWith((message) => updates(message as BackupSourceCategoryOrder)) as BackupSourceCategoryOrder;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupSourceCategoryOrder create() => BackupSourceCategoryOrder._();
+  BackupSourceCategoryOrder createEmptyInstance() => create();
+  static $pb.PbList<BackupSourceCategoryOrder> createRepeated() => $pb.PbList<BackupSourceCategoryOrder>();
+  @$core.pragma('dart2js:noInline')
+  static BackupSourceCategoryOrder getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupSourceCategoryOrder>(create);
+  static BackupSourceCategoryOrder? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$fixnum.Int64> get uids => $_getList(0);
+}
+
+/// BackupSyncItem.kt
+class BackupSyncItem extends $pb.GeneratedMessage {
+  factory BackupSyncItem({
+    $core.String? kind,
+    $core.String? key,
+    $fixnum.Int64? version,
+    $fixnum.Int64? modifiedAt,
+    $core.List<$core.int>? payload,
+  }) {
+    final $result = create();
+    if (kind != null) {
+      $result.kind = kind;
+    }
+    if (key != null) {
+      $result.key = key;
+    }
+    if (version != null) {
+      $result.version = version;
+    }
+    if (modifiedAt != null) {
+      $result.modifiedAt = modifiedAt;
+    }
+    if (payload != null) {
+      $result.payload = payload;
+    }
+    return $result;
+  }
+  BackupSyncItem._() : super();
+  factory BackupSyncItem.fromBuffer($core.List<$core.int> i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupSyncItem.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupSyncItem', createEmptyInstance: create)
+        ..aOS(1, _omitFieldNames ? '' : 'kind')
+        ..aOS(2, _omitFieldNames ? '' : 'key')
+        ..aInt64(3, _omitFieldNames ? '' : 'version')
+        ..aInt64(4, _omitFieldNames ? '' : 'modifiedAt', protoName: 'modifiedAt')
+        ..a<$core.List<$core.int>>(5, _omitFieldNames ? '' : 'payload', $pb.PbFieldType.OY)
+        ..hasRequiredFields = false;
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupSyncItem clone() => BackupSyncItem()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupSyncItem copyWith(void Function(BackupSyncItem) updates) =>
+      super.copyWith((message) => updates(message as BackupSyncItem)) as BackupSyncItem;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupSyncItem create() => BackupSyncItem._();
+  BackupSyncItem createEmptyInstance() => create();
+  static $pb.PbList<BackupSyncItem> createRepeated() => $pb.PbList<BackupSyncItem>();
+  @$core.pragma('dart2js:noInline')
+  static BackupSyncItem getDefault() => _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupSyncItem>(create);
+  static BackupSyncItem? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get kind => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set kind($core.String v) {
+    $_setString(0, v);
+  }
+
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get key => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set key($core.String v) {
+    $_setString(1, v);
+  }
+
+  @$pb.TagNumber(2)
+  $core.bool hasKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKey() => clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get version => $_getI64(2);
+  @$pb.TagNumber(3)
+  set version($fixnum.Int64 v) {
+    $_setInt64(2, v);
+  }
+
+  @$pb.TagNumber(3)
+  $core.bool hasVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVersion() => clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get modifiedAt => $_getI64(3);
+  @$pb.TagNumber(4)
+  set modifiedAt($fixnum.Int64 v) {
+    $_setInt64(3, v);
+  }
+
+  @$pb.TagNumber(4)
+  $core.bool hasModifiedAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearModifiedAt() => clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.List<$core.int> get payload => $_getN(4);
+  @$pb.TagNumber(5)
+  set payload($core.List<$core.int> v) {
+    $_setBytes(4, v);
+  }
+
+  @$pb.TagNumber(5)
+  $core.bool hasPayload() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPayload() => clearField(5);
 }
 
 /// BackupTracking.kt
