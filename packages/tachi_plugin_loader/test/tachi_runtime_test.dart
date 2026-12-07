@@ -35,7 +35,7 @@ void main() {
     final trust = TachiTrustIdentity(repository: keiyoushiRepository, fingerprint: keiyoushiFingerprint);
 
     TachiRuntime newRuntime() => TachiRuntime(
-      worker: () => scope.worker(WorkerKind.jvm),
+      worker: scope.worker,
       store: TachiArtifactStore(cache: ArtifactCache(Directory('${temp.path}/cache')), fetch: fetch.call),
     );
 
@@ -148,7 +148,7 @@ void main() {
 
       check(opened.map((TachiSourcePackage p) => p.packageId).toSet()).length.equals(3);
       check(launcher.launches).equals(1);
-      check(scope.supervisors.keys).deepEquals(<WorkerKind>[WorkerKind.jvm]);
+      check(scope.supervisor).isNotNull();
       check(runtime.prepareCount).equals(3);
       check(runtime.hostedPackages.toSet()).length.equals(3);
       check(
@@ -351,7 +351,7 @@ void main() {
 
       await b.close();
       check(runtime.hostedPackages.toSet()).deepEquals(<String>{mangaFireId});
-      check(scope.supervisors[WorkerKind.jvm]!.packageIds.toSet()).deepEquals(<String>{mangaFireId});
+      check(scope.supervisor!.packageIds.toSet()).deepEquals(<String>{mangaFireId});
       final TachiSourceSession en = fire.sessions.firstWhere((TachiSourceSession s) => s.language == 'en');
       check(await en.search(const SearchRequest(query: 'Onimai'))).isA<SourceSuccess<SearchPage>>();
       check(launcher.launches).equals(1);

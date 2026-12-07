@@ -105,32 +105,27 @@ void main() {
     });
 
     test('handshake', () async {
-      final (WorkerRequest<ProtocolPayload> req, ProtocolPayload reply) = await _workerRoundTrip(
-        const HandshakeRequest(protocolVersions: <int>[1], protocolMinor: 1, maxFrameBytes: protocolMaxFrameBytes),
+      final (_, ProtocolPayload reply) = await _workerRoundTrip(
+        const HandshakeRequest(protocolVersions: <int>[1], maxFrameBytes: protocolMaxFrameBytes),
         HandshakeResponse(
           protocolVersion: 1,
-          protocolMinor: 1,
           worker: 'tachi-jvm',
           workerVersion: '0.1.0',
           pid: 4242,
           capabilities: WorkerCapabilities(apiFamilies: const <String>{'tachi-1.5', 'tachi-1.4'}, browser: true),
         ),
       );
-      check((req as HandshakeRequest).protocolMinor).equals(1);
       final r = reply as HandshakeResponse;
-      check(r.protocolMinor).equals(1);
       check(r.capabilities.apiFamilies).deepEquals(<String>{'tachi-1.4', 'tachi-1.5'});
       check(r.capabilities.browser).isTrue();
       check(r.limits).isNull();
-      check(r.sizing).isNull();
     });
 
-    test('handshake limits and sizing (KTD25)', () async {
+    test('handshake limits (KTD25)', () async {
       final (_, ProtocolPayload reply) = await _workerRoundTrip(
-        const HandshakeRequest(protocolVersions: <int>[1], protocolMinor: 1, maxFrameBytes: protocolMaxFrameBytes),
+        const HandshakeRequest(protocolVersions: <int>[1], maxFrameBytes: protocolMaxFrameBytes),
         HandshakeResponse(
           protocolVersion: 1,
-          protocolMinor: 1,
           worker: 'tachi-jvm',
           capabilities: WorkerCapabilities(),
           limits: WorkerReportedLimits(
@@ -140,69 +135,26 @@ void main() {
             interactionTimeout: const Duration(minutes: 5),
             shutdownGrace: const Duration(milliseconds: 1800),
           ),
-          sizing: WorkerSizing(
-            rule: const <String, Object?>{'source': 'docs/validation/source-runners/desktop/x.md', 'coresFactor': 0.5},
-            inputs: const <String, Object?>{'cores': 8, 'maxHeapMiB': 512},
-            derived: WorkerReportedLimits(poolSize: 4),
-            overridden: const <String>{'poolSize'},
-          ),
         ),
       );
       final r = reply as HandshakeResponse;
       check(r.limits!.poolSize).equals(2);
       check(r.limits!.operationDeadline).equals(const Duration(seconds: 6));
       check(r.limits!.interactionTimeout).equals(const Duration(minutes: 5));
-      check(r.sizing!.rule!['coresFactor']).equals(0.5);
-      check(r.sizing!.inputs['cores']).equals(8);
-      check(r.sizing!.derived!.poolSize).equals(4);
-      check(r.sizing!.overridden).deepEquals(<String>{'poolSize'});
     });
 
     test('the Tachi worker handshake decodes, including additive fields', () {
       final r = HandshakeResponse.fromJson(
         jsonDecode('''
 {
-          "protocolVersion": 1, "protocolMinor": 1, "worker": "tachi-jvm", "workerVersion": "0.1.0", "pid": 7,
+          "protocolVersion": 1, "worker": "tachi-jvm", "workerVersion": "0.1.0", "pid": 7,
           "capabilities": {"apiFamilies": ["tachi-1.5"], "browser": true},
           "limits": {"poolSize": 2, "operationDeadlineMs": 6000, "cancelGraceMs": 1800,
                      "interactionTimeoutMs": 300000, "shutdownGraceMs": 1800},
-          "sizing": {"rule": null, "inputs": {"cores": 8, "maxHeapMiB": 512},
-                     "derived": {"poolSize": 2, "operationDeadlineMs": 6000, "cancelGraceMs": 1800,
-                                 "interactionTimeoutMs": 300000, "shutdownGraceMs": 1800},
-                     "overridden": ["poolSize"]},
           "networkMode": "replay", "javaVersion": "21.0.13"
         }''') as Map<String, Object?>,
       );
       check(r.limits!.cancelGrace).equals(const Duration(milliseconds: 1800));
-      check(r.sizing!.rule).isNull();
-      check(r.sizing!.inputs['maxHeapMiB']).equals(512);
-    });
-
-    test('the Paperback worker handshake keeps its QuickJS limits uninterpreted', () {
-      final r = HandshakeResponse.fromJson(<String, Object?>{
-        'protocolVersion': 1,
-        'worker': 'paperback',
-        'capabilities': <String, Object?>{'apiFamilies': <String>[], 'browser': false},
-        'limits': <String, Object?>{
-          'memoryLimitBytes': 67108864,
-          'maxStackBytes': 1048576,
-          'operationDeadlineMicros': 30000000,
-          'jobSliceMicros': 5000,
-        },
-      });
-      check(r.protocolMinor).equals(0);
-      check(r.limits!.operationDeadline).isNull();
-      check(r.limits!.poolSize).isNull();
-      check(r.limits!.fields['memoryLimitBytes']).equals(67108864);
-    });
-
-    test('a 1.0 handshake decodes as minor 0', () {
-      check(
-        HandshakeRequest.fromJson(const <String, Object?>{
-          'protocolVersions': <int>[1],
-          'maxFrameBytes': 1024,
-        }).protocolMinor,
-      ).equals(0);
     });
 
     test('malformed limits fail decoding', () {
@@ -211,14 +163,6 @@ void main() {
           () => WorkerReportedLimits.fromJson(<String, Object?>{'operationDeadlineMs': bad}),
         ).throws<FormatException>();
       }
-      check(
-        () => HandshakeResponse.fromJson(<String, Object?>{
-          'protocolVersion': 1,
-          'protocolMinor': -1,
-          'worker': 'w',
-          'capabilities': <String, Object?>{'apiFamilies': <String>[], 'browser': false},
-        }),
-      ).throws<FormatException>();
     });
 
     const signer = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
@@ -361,8 +305,6 @@ void main() {
       check(s.sources[bigSourceId]!.values['formats']).isA<List<String>>().deepEquals(<String>['webp']);
       check(s.sources[bigSourceId]!.secrets).deepEquals(<String, String>{'password': 'src-secret'});
       check(s.revision).equals(scoped.revision);
-      check(s.needsProtocol11).isTrue();
-      check(settings.needsProtocol11).isFalse();
     });
 
     test('settings from a 1.0 supervisor have no scopes; malformed scopes and arrays fail', () {
@@ -501,9 +443,6 @@ void main() {
         'host.browser.close',
         'host.browser.endInteraction',
       ]);
-      check(
-        HostBrowserOperation.values.where((HostBrowserOperation o) => o.sinceMinor == 3).map((o) => o.wire).toList(),
-      ).deepEquals(<String>['host.browser.endInteraction']);
     });
 
     test('open', () async {
@@ -648,22 +587,8 @@ void main() {
     });
   });
 
-  group('protocol 1.3 additions round-trip through frame bytes', () {
-    test('package.load carries apiFamily, and omits it when absent', () async {
-      final (WorkerRequest<ProtocolPayload> req, _) = await _workerRoundTrip(
-        PackageLoadRequest(artifact: artifact, path: '/p', settings: settings, apiFamily: 'paperback-0.9'),
-        PackageLoadResponse(sources: const <LoadedSource>[]),
-      );
-      check((req as PackageLoadRequest).apiFamily).equals('paperback-0.9');
-      final Map<String, Object?> old = await _asRequest(
-        PackageLoadRequest(artifact: artifact, path: '/p', settings: settings),
-        'package.load',
-      );
-      check(old.containsKey('apiFamily')).isFalse();
-      check(PackageLoadRequest.fromJson(old).apiFamily).isNull();
-    });
-
-    test('the show reply carries its outcome; a pre-1.3 reply reads as unknown', () async {
+  group('interaction and scoped settings payloads', () {
+    test('the show reply carries its outcome', () async {
       for (final BrowserInteractionEnd end in BrowserInteractionEnd.values) {
         final (_, ProtocolPayload reply) = await _browserRoundTrip(
           const HostBrowserShow(session: 's-1'),
@@ -721,7 +646,6 @@ void main() {
       check(payload.valuesFor(bigSourceId)).deepEquals(<String, Object>{'lang': 'ja', 'nsfw': false});
       check(payload.secretsFor('other')).deepEquals(<String, String>{'token': 'pkg'});
       check(payload.allSecretValues.toSet()).deepEquals(<String>{'pkg', 'src'});
-      check(payload.needsProtocol11).isTrue();
     });
   });
 

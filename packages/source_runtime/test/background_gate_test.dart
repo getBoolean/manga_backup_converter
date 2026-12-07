@@ -261,16 +261,16 @@ void main() {
 
     test('a scope refuses to start a new worker while backgrounded', () async {
       final scope = ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{WorkerKind.jvm: fakeWorkerSpec(workerExe)},
+        workerSpec: fakeWorkerSpec(workerExe),
         limits: testLimits(),
         launcher: launcher.call,
         gate: gate,
       );
       gate.setBackgrounded(true);
-      check((await scope.worker(WorkerKind.jvm)).failureOrNull).isA<CancelledFailure>();
-      check(scope.supervisors).isEmpty();
+      check((await scope.worker()).failureOrNull).isA<CancelledFailure>();
+      check(scope.supervisor).isNull();
       gate.setBackgrounded(false);
-      final WorkerSupervisor started = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
+      final WorkerSupervisor started = (await scope.worker()).valueOrNull!;
       check(started.gate).identicalTo(gate);
       await scope.close();
     });

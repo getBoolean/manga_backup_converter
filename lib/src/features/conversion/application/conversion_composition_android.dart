@@ -228,7 +228,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
     };
     return SourceSuccess<TachiRuntime>(
       TachiRuntime.cached(
-        worker: () => workers.worker(WorkerKind.jvm),
+        worker: workers.worker,
         cache: ArtifactCache(
           Directory('${config.storageRoot.path}/tachi_artifacts'),
         ),

@@ -299,9 +299,7 @@ void main() {
 
     test('one package loads before a second fails; the scope awaits worker exit before returning', () async {
       final scope = ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{
-          WorkerKind.jvm: fakeWorkerSpec(workerExe, arguments: <String>['--fail-package=bad']),
-        },
+        workerSpec: fakeWorkerSpec(workerExe, arguments: <String>['--fail-package=bad']),
         limits: testLimits(),
         launcher: launcher.call,
       );
@@ -310,7 +308,7 @@ void main() {
       Object? error;
       try {
         await ConversionRuntimeScope.run(scope, (ConversionRuntimeScope scope) async {
-          final WorkerSupervisor jvm = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
+          final WorkerSupervisor jvm = (await scope.worker()).valueOrNull!;
           check(await jvm.loadPackage(good)).isA<SourceSuccess<PackageLoadResponse>>();
           final SourceOutcome<PackageLoadResponse> failed = await jvm.loadPackage(bad);
           throw _LoadFailed('${failed.failureOrNull}');
@@ -706,26 +704,25 @@ void main() {
   });
 
   group('conversion scope', () {
-    test('owns at most one worker per kind and reports missing kinds as capability-unavailable', () async {
+    test('owns at most one worker and reports a missing spec as capability-unavailable', () async {
       final scope = ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{WorkerKind.jvm: fakeWorkerSpec(workerExe, label: 'jvm')},
+        workerSpec: fakeWorkerSpec(workerExe, label: 'jvm'),
         limits: testLimits(),
         launcher: launcher.call,
       );
-      final WorkerSupervisor a = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
-      final WorkerSupervisor b = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
+      final WorkerSupervisor a = (await scope.worker()).valueOrNull!;
+      final WorkerSupervisor b = (await scope.worker()).valueOrNull!;
       check(identical(a, b)).isTrue();
       await scope.close();
       check(launcher.launched).length.equals(1);
       check(launcher.allExited).isTrue();
-      check((await scope.worker(WorkerKind.jvm)).failureOrNull).isA<RuntimeUnavailableFailure>();
+      check((await scope.worker()).failureOrNull).isA<RuntimeUnavailableFailure>();
 
       final empty = ConversionRuntimeScope(
-        workers: const <WorkerKind, WorkerSpec>{},
         limits: testLimits(),
         launcher: launcher.call,
       );
-      check((await empty.worker(WorkerKind.jvm)).failureOrNull)
+      check((await empty.worker()).failureOrNull)
           .isA<CapabilityUnavailableFailure>()
           .has((f) => f.operation, 'operation')
           .equals('worker.jvm');
@@ -1036,22 +1033,20 @@ void main() {
     test('the conversion scope fences the worker on restart and closes every session when it closes', () async {
       final port = FakeBrowserPort();
       final scope = ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{
-          WorkerKind.jvm: fakeWorkerSpec(workerExe, label: 'jvm'),
-        },
+        workerSpec: fakeWorkerSpec(workerExe, label: 'jvm'),
         limits: testLimits(),
         launcher: launcher.call,
         browserPort: port,
-        resolveBrowserSource: (WorkerKind kind, String? pkg, String id) => identityFor(pkg, id),
+        resolveBrowserSource: identityFor,
       );
-      final WorkerSupervisor jvm = (await scope.worker(WorkerKind.jvm)).valueOrNull!;
+      final WorkerSupervisor jvm = (await scope.worker()).valueOrNull!;
       await open(jvm, 'tachi.pkg');
       check(port.openSessions).equals(1);
 
       await jvm.call('other', 'echo', <String, Object?>{'fake': crashOnce()});
       check(jvm.generation).equals(2);
       check(port.openSessions).equals(0);
-      check(scope.bridges[WorkerKind.jvm]!.openSessionIds).isEmpty();
+      check(scope.bridge!.openSessionIds).isEmpty();
 
       await open(jvm, 'tachi.pkg');
       check(port.openSessions).equals(1);
@@ -1059,7 +1054,7 @@ void main() {
       await scope.close();
       check(port.openSessions).equals(0);
       check(launcher.allExited).isTrue();
-      final SourceOutcome<Map<String, Object?>> late = await scope.bridges[WorkerKind.jvm]!.handle(
+      final SourceOutcome<Map<String, Object?>> late = await scope.bridge!.handle(
         ReverseRequest(
           op: 'host.browser.open',
           payload: const <String, Object?>{'sourceId': '42'},
@@ -1073,7 +1068,7 @@ void main() {
     });
   });
 
-  group('protocol 1.1', () {
+  group('limits, scoped settings and artifact preparation', () {
     const signer = '9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2';
     final trust = ArtifactTrustAnchor(signerFingerprints: const <String>[signer]);
     final String tachiLimits = jsonEncode(<String, Object?>{
@@ -1083,65 +1078,12 @@ void main() {
       'interactionTimeoutMs': 60000,
       'shutdownGraceMs': 1500,
     });
-    final String tachiSizing = jsonEncode(<String, Object?>{
-      'rule': <String, Object?>{'source': 'docs/validation/source-runners/desktop/bench.md'},
-      'inputs': <String, Object?>{'cores': 8, 'maxHeapMiB': 1024},
-      'derived': <String, Object?>{'poolSize': 3},
-      'overridden': <String>[],
-    });
 
-    test('negotiates minor 1 and records worker limits and sizing', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--limits=$tachiLimits', '--sizing=$tachiSizing']);
+    test('records worker-reported limits without replacing fixed caller limits', () async {
+      final WorkerSupervisor s = supervisor(arguments: <String>['--limits=$tachiLimits']);
       final HandshakeResponse hello = (await s.start()).valueOrNull!;
-      check(hello.protocolMinor).equals(1);
-      check(s.protocolMinor).equals(1);
       check(hello.limits!.poolSize).equals(3);
-      check(hello.sizing!.inputs['cores']).equals(8);
-      // Fixed caller limits are never replaced by reported ones.
       check(s.limits!.maxConcurrentPackages).equals(testLimits().maxConcurrentPackages);
-    });
-
-    test('a 1.0 worker (no protocolMinor) is accepted as minor 0', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--omit-minor']);
-      check((await s.start()).valueOrNull!.protocolMinor).equals(0);
-      check(await s.loadPackage(await package('plain'))).isA<SourceSuccess<PackageLoadResponse>>();
-    });
-
-    test('a worker that owns a higher minor replies with the offered one', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--minor=7']);
-      check((await s.start()).valueOrNull!.protocolMinor).equals(protocolMinorVersion);
-    });
-
-    test('reverse requests carry the negotiated minor, so 1.2 browser operations are gated per worker', () async {
-      for (final (List<String> args, int minor) in <(List<String>, int)>[
-        (<String>['--minor=2'], 2),
-        (<String>[], 1),
-      ]) {
-        final seen = <int>[];
-        final WorkerSupervisor s = supervisor(
-          arguments: args,
-          onReverseRequest: (ReverseRequest r) async {
-            seen.add(r.protocolMinor);
-            return const SourceSuccess<Map<String, Object?>>(<String, Object?>{});
-          },
-        );
-        check((await s.start()).valueOrNull!.protocolMinor).equals(minor);
-        await s.call('pkg', 'echo', <String, Object?>{
-          'fake': <String, Object?>{
-            'reverse': <String, Object?>{'op': 'host.browser.evaluate'},
-          },
-        });
-        check(seen).deepEquals(<int>[minor]);
-        await s.close();
-      }
-    });
-
-    test('a worker that answers with a higher minor than offered fails the session', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--force-minor=${protocolMinorVersion + 1}']);
-      check(
-        (await s.start()).failureOrNull,
-      ).isA<ProtocolViolationFailure>().has((f) => f.message, 'message').contains('1.${protocolMinorVersion + 1}');
-      check(s.state).equals(WorkerState.failed);
     });
 
     test('adopts worker-reported limits when the caller opts in', () async {
@@ -1241,25 +1183,6 @@ void main() {
       check(s.redactor.redact('leak scoped-SECRET')).not((Subject<String> it) => it.contains('scoped-SECRET'));
     });
 
-    test('a 1.0 worker is refused string-set and source-scoped settings before anything is sent', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--omit-minor']);
-      final scoped = SettingsSnapshot(
-        sources: <String, SourceScopedSettings>{
-          '1': SourceScopedSettings(values: const <String, Object>{'lang': 'ja'}),
-        },
-      );
-      check((await s.loadPackage(await package('scoped', settings: scoped))).failureOrNull)
-          .isA<UnsupportedApiFailure>();
-      check(await s.loadPackage(await package('plain'))).isA<SourceSuccess<PackageLoadResponse>>();
-      final withSet = SettingsSnapshot(
-        values: const <String, Object>{
-          'genres': <String>['a'],
-        },
-      );
-      check((await s.updateSettings('plain', withSet)).failureOrNull).isA<UnsupportedApiFailure>();
-      check((await stats(s))['loaded']! as Map<String, Object?>).not((it) => it.containsKey('scoped'));
-    });
-
     test('prepareArtifact sends the stored trust anchor without a loaded package and admits the output', () async {
       final WorkerSupervisor s = supervisor();
       final WorkerPackage input = await package('eu.kanade.prepare');
@@ -1303,8 +1226,8 @@ void main() {
       check(Directory(p.join(cache.root.path, 'prepare')).listSync()).isEmpty();
     });
 
-    test('prepareArtifact refuses an empty trust anchor and a 1.0 worker without sending', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--omit-minor']);
+    test('prepareArtifact refuses an empty trust anchor without sending', () async {
+      final WorkerSupervisor s = supervisor();
       final WorkerPackage input = await package('eu.kanade.refused');
       check(
         (await s.prepareArtifact(
@@ -1315,15 +1238,6 @@ void main() {
           hostCompatibility: 'host-1',
         )).failureOrNull,
       ).isA<TrustFailure>().has((TrustFailure f) => f.reason, 'reason').equals(TrustFailureReason.firstSeen);
-      check(
-        (await s.prepareArtifact(
-          packageId: 'eu.kanade.refused',
-          input: input.artifact,
-          trust: trust,
-          cache: cache,
-          hostCompatibility: 'host-1',
-        )).failureOrNull,
-      ).isA<UnsupportedApiFailure>();
       check((await stats(s))['prepared']! as List<Object?>).isEmpty();
     });
 
@@ -1367,7 +1281,7 @@ void main() {
     });
   });
 
-  group('protocol 1.3', () {
+  group('interaction events and trust failures', () {
     Map<String, Object?> showRequest() => <String, Object?>{
       'fake': <String, Object?>{
         'reverse': <String, Object?>{
@@ -1377,9 +1291,8 @@ void main() {
       },
     };
 
-    test('a 1.3 worker learns when a visible interaction starts and ends, before the show reply', () async {
+    test('worker learns when a visible interaction starts and ends, before the show reply', () async {
       final WorkerSupervisor s = supervisor(
-        arguments: <String>['--minor=3'],
         onReverseRequest: (ReverseRequest r) async {
           await Future<void>.delayed(const Duration(milliseconds: 200));
           return const SourceSuccess<Map<String, Object?>>(<String, Object?>{'outcome': 'closed'});
@@ -1405,7 +1318,6 @@ void main() {
       var shows = 0;
       final release = Completer<void>();
       final WorkerSupervisor s = supervisor(
-        arguments: <String>['--minor=3'],
         onReverseRequest: (ReverseRequest r) async {
           if (++shows == 1) await release.future;
           return const SourceSuccess<Map<String, Object?>>(<String, Object?>{});
@@ -1438,7 +1350,6 @@ void main() {
       final firstShow = Completer<void>();
       var shows = 0;
       final WorkerSupervisor s = supervisor(
-        arguments: <String>['--minor=3'],
         onReverseRequest: (ReverseRequest r) async {
           if (++shows == 1) {
             firstShow.complete();
@@ -1465,18 +1376,8 @@ void main() {
       ]);
     });
 
-    test('a 1.2 worker gets no interaction events', () async {
-      final WorkerSupervisor s = supervisor(
-        arguments: <String>['--minor=2'],
-        onReverseRequest: (ReverseRequest r) async => const SourceSuccess<Map<String, Object?>>(<String, Object?>{}),
-      );
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', showRequest());
-      check(out.valueOrNull!['eventsAtReply']).isA<List<Object?>>().isEmpty();
-    });
-
     test('a show that answers within its bound never escalates', () async {
       final WorkerSupervisor s = supervisor(
-        arguments: <String>['--minor=3'],
         limits: testLimits(interactionTimeout: const Duration(milliseconds: 300)),
         onReverseRequest: (ReverseRequest r) async {
           // The bridge answers interaction-required when the bound elapses.
@@ -1489,34 +1390,8 @@ void main() {
       check(s.generation).equals(1);
     });
 
-    Future<WorkerPackage> withFamily(String id, String family) async {
-      final WorkerPackage base = await package(id);
-      return WorkerPackage(packageId: id, artifact: base.artifact, settings: base.settings, apiFamily: family);
-    }
-
-    test('package.load carries apiFamily to a 1.3 worker, on restart reloads too', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--minor=3']);
-      check(await s.loadPackage(await withFamily('a', 'paperback-0.9'))).isA<SourceSuccess<PackageLoadResponse>>();
-      check((await stats(s))['apiFamilies']).isA<Map<String, Object?>>().deepEquals(<String, Object?>{
-        'a': 'paperback-0.9',
-      });
-      final int? firstPid = s.pid;
-      check((await s.call('a', 'echo', <String, Object?>{'value': 'x', 'fake': crashOnce()})).valueOrNull!['echo'])
-          .equals('x');
-      check(s.pid).not((Subject<int?> it) => it.equals(firstPid));
-      check((await stats(s))['apiFamilies']).isA<Map<String, Object?>>().deepEquals(<String, Object?>{
-        'a': 'paperback-0.9',
-      });
-    });
-
-    test('package.load omits apiFamily for a 1.2 worker', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--minor=2']);
-      check(await s.loadPackage(await withFamily('a', 'paperback-0.9'))).isA<SourceSuccess<PackageLoadResponse>>();
-      check((await stats(s))['apiFamilies']).isA<Map<String, Object?>>().deepEquals(<String, Object?>{'a': null});
-    });
-
     test('a trust failure from the worker keeps its reason', () async {
-      final WorkerSupervisor s = supervisor(arguments: <String>['--minor=3']);
+      final WorkerSupervisor s = supervisor();
       check(
           (await s.call('pkg', 'echo', <String, Object?>{
             'fake': <String, Object?>{'errorTrust': 'changed'},

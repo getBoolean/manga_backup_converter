@@ -583,7 +583,6 @@ void main() {
           packageId: tachi.packageId,
           generation: 1,
           cancel: CancellationToken.none,
-          protocolMinor: 2,
         ),
       );
       Map<String, Object?> ok(SourceOutcome<Map<String, Object?>> o) =>

@@ -121,14 +121,11 @@ final class IosTachiBackend implements SourceProvider {
     late final IosTachiBackend backend;
     var generation = 0;
     final scope = ConversionRuntimeScope(
-      workers: const <WorkerKind, WorkerSpec>{
-        WorkerKind.jvm: WorkerSpec(label: 'jvm-ios', executable: 'in-vm:mangabackup.tachi.ios.IosWorkerHost'),
-      },
+      workerSpec: const WorkerSpec(label: 'jvm-ios', executable: 'in-vm:mangabackup.tachi.ios.IosWorkerHost'),
       limits: config.limits,
       launcher: inVmWorkerLauncher(runtime, () => backend._options(++generation)),
       browserPort: browserPort,
-      resolveBrowserSource: (WorkerKind kind, String? packageId, String sourceId) =>
-          backend._resolveBrowserSource(packageId, sourceId),
+      resolveBrowserSource: (String? packageId, String sourceId) => backend._resolveBrowserSource(packageId, sourceId),
       onLog: onLog,
     );
     return backend = IosTachiBackend._(runtime, config, scope);
@@ -147,7 +144,7 @@ final class IosTachiBackend implements SourceProvider {
 
   /// The started worker supervisor (a `TachiWorkerAccess` for the common
   /// Tachi provider).
-  Future<SourceOutcome<WorkerSupervisor>> worker() => _scope.worker(WorkerKind.jvm);
+  Future<SourceOutcome<WorkerSupervisor>> worker() => _scope.worker();
 
   /// The identity a browser reverse request from [packageId]'s source
   /// [sourceId] is scoped to: the session this backend opened, or, for a
@@ -164,10 +161,10 @@ final class IosTachiBackend implements SourceProvider {
   }
 
   /// The supervisor, once started.
-  WorkerSupervisor? get supervisor => _scope.supervisors[WorkerKind.jvm];
+  WorkerSupervisor? get supervisor => _scope.supervisor;
 
   /// The browser bridge, when a browser port was given and the worker started.
-  BrowserReverseBridge? get browserBridge => _scope.bridges[WorkerKind.jvm];
+  BrowserReverseBridge? get browserBridge => _scope.bridge;
 
   String _options(int generation) {
     final state = '${config.stateRoot.path}/gen-$generation-${DateTime.now().microsecondsSinceEpoch}';

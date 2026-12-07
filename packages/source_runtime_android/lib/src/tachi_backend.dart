@@ -100,7 +100,7 @@ final class AndroidTachiBackend {
   /// A conversion-scoped owner of the Tachi worker.
   ConversionRuntimeScope scope({void Function(String line)? onLog, Redactor? redactor, BackgroundGate? gate}) =>
       ConversionRuntimeScope(
-        workers: <WorkerKind, WorkerSpec>{WorkerKind.jvm: spec},
+        workerSpec: spec,
         limits: limits,
         launcher: launcher,
         onLog: onLog,

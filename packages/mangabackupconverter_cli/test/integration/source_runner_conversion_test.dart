@@ -224,8 +224,8 @@ void main() {
             runtimes: registry(tachi),
             onOwnerOpened: (ConversionOwner owner) async {
               await tachi.attach(owner);
-              // Read the handshake for the receipt before the owner closes the scope.
-              await owner.adopt(() => workerSeen = tachi.scope?.supervisors[WorkerKind.jvm]);
+              // Read the handshake before the owner closes the scope.
+              await owner.adopt(() => workerSeen = tachi.scope?.supervisor);
             },
           ).run(
             ConversionRequest(
@@ -400,9 +400,8 @@ void _writeReceipt(String name, Map<String, Object?> receipt) {
 
 /// The receipt fields of a started worker supervisor.
 Map<String, Object?> _workerIdentity(WorkerSupervisor? s) => <String, Object?>{
-  'protocol': '${s?.handshake?.protocolVersion}.${s?.handshake?.protocolMinor}',
+  'protocol': '${s?.handshake?.protocolVersion}',
   'workerVersion': s?.handshake?.workerVersion,
-  'sizing': <String, Object?>{'rule': s?.handshake?.sizing?.rule, 'derived': s?.handshake?.sizing?.derived?.toJson()},
 };
 
 /// The runtime version and vendor the worker's [java] reports

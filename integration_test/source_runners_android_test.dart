@@ -242,7 +242,7 @@ final class _TachiStack {
     fetch = FixtureFetch(repositories);
     catalog = TachiCatalog(fetch.call);
     runtime = TachiRuntime(
-      worker: () => scope.worker(WorkerKind.jvm),
+      worker: scope.worker,
       store: TachiArtifactStore(
         cache: ArtifactCache(Directory('${root.path}/cache')),
         fetch: fetch.call,
@@ -278,7 +278,7 @@ final class _TachiStack {
   }
 
   Future<WorkerSupervisor> supervisor() async =>
-      _ok(await scope.worker(WorkerKind.jvm), 'worker start');
+      _ok(await scope.worker(), 'worker start');
 
   Future<TachiPackageListing> listing(String packageId) async {
     final FixtureRepository r = _repositoryOf(packageId);
@@ -442,7 +442,7 @@ void _tachiCases() {
       );
       _tachiReceipt('qualification-apks', <String, Object?>{
         'worker': handshake.worker,
-        'protocolMinor': handshake.protocolMinor,
+        'protocolVersion': handshake.protocolVersion,
         'packages': results,
         'liveLoaders': d['liveLoaders'],
         'replayServed': debug['replayServed'],
@@ -1243,7 +1243,7 @@ void _tachiCases() {
     final ConversionRuntimeScope scope = backend.scope();
     try {
       final WorkerSupervisor supervisor = _ok(
-        await scope.worker(WorkerKind.jvm),
+        await scope.worker(),
         'worker start',
       );
       final HandshakeResponse handshake = supervisor.handshake!;

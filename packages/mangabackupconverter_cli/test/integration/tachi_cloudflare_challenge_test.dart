@@ -220,26 +220,24 @@ Future<void> main() async {
       stateDirectory: (Directory(p.join(temp.path, 'state'))..createSync()).path,
     );
     final scope = ConversionRuntimeScope(
-      workers: <WorkerKind, WorkerSpec>{
-        WorkerKind.jvm: WorkerSpec(
-          label: base.label,
-          executable: base.executable,
-          environment: base.environment,
-          arguments: <String>[
-            ...base.arguments,
-            for (final String limit in <String>[
-              'poolSize=1',
-              'operationDeadlineMs=$operationDeadlineMs',
-              'cancelGraceMs=2000',
-              'interactionTimeoutMs=$interactionTimeoutMs',
-              'shutdownGraceMs=5000',
-            ]) ...<String>['--limit', limit],
-          ],
-        ),
-      },
+      workerSpec: WorkerSpec(
+        label: base.label,
+        executable: base.executable,
+        environment: base.environment,
+        arguments: <String>[
+          ...base.arguments,
+          for (final String limit in <String>[
+            'poolSize=1',
+            'operationDeadlineMs=$operationDeadlineMs',
+            'cancelGraceMs=2000',
+            'interactionTimeoutMs=$interactionTimeoutMs',
+            'shutdownGraceMs=5000',
+          ]) ...<String>['--limit', limit],
+        ],
+      ),
       limits: location.limits,
       browserPort: port,
-      resolveBrowserSource: (WorkerKind kind, String? packageId, String sourceId) => packageId == _packageId
+      resolveBrowserSource: (String? packageId, String sourceId) => packageId == _packageId
           ? SourceIdentity(
               ecosystem: 'tachi',
               packageId: _packageId,
@@ -250,7 +248,7 @@ Future<void> main() async {
       onLog: (String line) => stderr.writeln('[worker] $line'),
     );
     try {
-      final WorkerSupervisor supervisor = switch (await scope.worker(WorkerKind.jvm)) {
+      final WorkerSupervisor supervisor = switch (await scope.worker()) {
         SourceSuccess<WorkerSupervisor>(:final WorkerSupervisor value) => value,
         SourceFailed<WorkerSupervisor>(:final SourceFailure failure) => throw StateError(failure.message),
       };

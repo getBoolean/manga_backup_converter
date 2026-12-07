@@ -104,13 +104,11 @@ final class DesktopTachiRuntime implements TachiLoaderRuntime {
       case SourceSuccess<TachiWorkerLocation>(value: final TachiWorkerLocation location):
         late final TachiRuntime runtime;
         final scope = ConversionRuntimeScope(
-          workers: <WorkerKind, WorkerSpec>{
-            WorkerKind.jvm: location.spec(
-              stateDirectory: stateDirectory,
-              replay: replay,
-              interactiveChallenges: interactiveChallenges && browserPort != null ? interactionTimeout : null,
-            ),
-          },
+          workerSpec: location.spec(
+            stateDirectory: stateDirectory,
+            replay: replay,
+            interactiveChallenges: interactiveChallenges && browserPort != null ? interactionTimeout : null,
+          ),
           limits: AdoptWorkerLimits(
             handshakeDeadline: location.handshakeDeadline,
             interactionTimeout: interactionTimeout,
@@ -119,12 +117,11 @@ final class DesktopTachiRuntime implements TachiLoaderRuntime {
           onLog: onLog,
           redactor: redactor,
           browserPort: browserPort,
-          resolveBrowserSource: (WorkerKind kind, String? packageId, String sourceId) =>
-              kind == WorkerKind.jvm ? runtime.browserIdentity(packageId, sourceId) : null,
+          resolveBrowserSource: (String? packageId, String sourceId) => runtime.browserIdentity(packageId, sourceId),
         );
         _scope = scope;
         runtime = TachiRuntime.cached(
-          worker: () => scope.worker(WorkerKind.jvm),
+          worker: scope.worker,
           cache: ArtifactCache(cacheDirectory),
           fetch: fetch,
           policy: policy,

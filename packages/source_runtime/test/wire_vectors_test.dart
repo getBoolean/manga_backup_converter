@@ -87,7 +87,6 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
     const HandshakeRequest(
       protocolVersions: <int>[1],
       maxFrameBytes: protocolMaxFrameBytes,
-      protocolMinor: protocolMinorVersion,
     ),
   ),
   _req(
@@ -110,7 +109,7 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
   ),
   _req(
     'package.load',
-    PackageLoadRequest(artifact: _jar, path: '/cache/staged/out.jar', settings: _settings, apiFamily: 'tachi-1.6'),
+    PackageLoadRequest(artifact: _jar, path: '/cache/staged/out.jar', settings: _settings),
   ),
   _vector(
     'package.load reply',
@@ -399,7 +398,6 @@ void main() {
           'Written by packages/source_runtime/test/wire_vectors_test.dart; the Kotlin worker and the Rust helper '
           'assert their copies equal these. See README.md.',
       'protocolVersion': protocolVersion,
-      'protocolMinorVersion': protocolMinorVersion,
       'protocolMaxFrameBytes': protocolMaxFrameBytes,
       'recordedResponseHeaders': recordedResponseHeaders.toList()..sort(),
       'captureFormatVersion': captureFormatVersion,
@@ -411,10 +409,7 @@ void main() {
             'requiresLoadedPackage': o.requiresLoadedPackage,
           },
       ],
-      'hostBrowserOperations': <Object?>[
-        for (final HostBrowserOperation o in HostBrowserOperation.values)
-          <String, Object?>{'wire': o.wire, 'sinceMinor': o.sinceMinor},
-      ],
+      'hostBrowserOperations': <String>[for (final HostBrowserOperation o in HostBrowserOperation.values) o.wire],
     });
   });
 }

@@ -70,11 +70,6 @@ class Worker(
     @Volatile
     private var maxFrameBytes = Wire.MAX_FRAME_BYTES
 
-    /** The minor version agreed in the handshake; a reverse request newer than it is never sent ([reverseRequest]). */
-    @Volatile
-    var protocolMinor = 0L
-        private set
-
     /** The KTD25 limits this worker runs under (the supervisor's, when it passed them). */
     val limits: WorkerLimits get() = options.sizing.limits
 
@@ -93,9 +88,6 @@ class Worker(
      * (explicit limits, or a rule that predates it) the close is bounded only by the operation deadline.
      */
     val browserCloseWaitMs: Long get() = options.sizing.rule?.browserCloseWaitMs ?: limits.operationDeadlineMs
-
-    /** Whether the supervisor negotiated a protocol minor that has [op]. */
-    fun supports(op: HostBrowserOp): Boolean = op.availableAt(protocolMinor)
 
     @Volatile
     private var shuttingDown = false
@@ -299,33 +291,24 @@ class Worker(
         return true
     }
 
-    /**
-     * The in-flight operation an `interaction.*` event (protocol 1.3) names. Decoded leniently, like the
-     * other events: a malformed event, one for an operation no longer in flight, or one from a peer
-     * that did not negotiate 1.3 is dropped. (Inbound events are gated here, not by [reverseRequest].)
-     */
-    private fun interactionTask(of: String): OpTask? = if (protocolMinor < 3) null else tasks[of]
+    private fun interactionTask(of: String): OpTask? = tasks[of]
 
     private fun handshake(frame: Frame) {
         val p = frame.payload ?: return replyError(frame, WorkerError(ErrorCode.PROTOCOL_VIOLATION, "handshake needs a payload"))
-        val (request, offeredMinor) = try {
-            val request = Wire.decode<HandshakeRequest>(p, "handshake")
-            request to request.offeredMinor()
+        val request = try {
+            Wire.decode<HandshakeRequest>(p, "handshake")
         } catch (e: ProtocolViolation) {
             return replyError(frame, WorkerError(ErrorCode.PROTOCOL_VIOLATION, e.message ?: "bad handshake"))
         }
         if (Wire.VERSION.toLong() !in request.protocolVersions) {
             return replyError(frame, WorkerError(ErrorCode.PROTOCOL_VIOLATION, "supervisor offers ${request.protocolVersions}; worker speaks ${Wire.VERSION}"))
         }
-        // 1.1: answer with the lower of the offered minor and ours.
         generation = frame.gen
-        protocolMinor = minOf(offeredMinor, Wire.MINOR_VERSION.toLong())
         maxFrameBytes = request.maxFrameBytesOrNull()?.let { minOf(it, Wire.MAX_FRAME_BYTES.toLong()).toInt() } ?: Wire.MAX_FRAME_BYTES
         reply(
             frame,
             ok = buildJsonObject {
                 put("protocolVersion", Wire.VERSION)
-                put("protocolMinor", protocolMinor)
                 put("worker", runtime.workerName)
                 put("workerVersion", WorkerOptions.WORKER_VERSION)
                 options.platform.pid()?.let { put("pid", it) }
@@ -553,12 +536,6 @@ class Worker(
     fun reverseRequest(of: String, request: HostBrowserRequest): CompletableFuture<JsonObject> {
         val op = request.op
         val future = CompletableFuture<JsonObject>()
-        if (!supports(op)) {
-            future.completeExceptionally(
-                WorkerError(ErrorCode.CAPABILITY_UNAVAILABLE, "${op.wire} needs protocol 1.${op.sinceMinor}; the supervisor speaks 1.$protocolMinor", op.wire),
-            )
-            return future
-        }
         val id = "r${reverseIds.incrementAndGet()}"
         synchronized(writeLock) {
             val task = tasks[of]

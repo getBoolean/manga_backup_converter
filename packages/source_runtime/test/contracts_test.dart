@@ -210,8 +210,6 @@ void main() {
           },
         ).revision,
       ).not((Subject<String> it) => it.equals(a.revision));
-      check(a.needsProtocol11).isTrue();
-      check(SettingsSnapshot(values: const <String, Object>{'lang': 'en'}).needsProtocol11).isFalse();
     });
 
     test('a string set digest is pinned', () {
@@ -251,7 +249,6 @@ void main() {
       check(scoped.valuesFor('999')).deepEquals(<String, Object>{'lang': 'en', 'nsfw': false});
       check(scoped.secretsFor('123')).deepEquals(<String, String>{'token': 'src'});
       check(scoped.allSecretValues.toSet()).deepEquals(<String>{'pkg', 'src'});
-      check(scoped.needsProtocol11).isTrue();
       final String json = jsonEncode(scoped.toJson());
       check(json).not((Subject<String> it) => it.contains('src'));
       check(json).not((Subject<String> it) => it.contains('pkg'));

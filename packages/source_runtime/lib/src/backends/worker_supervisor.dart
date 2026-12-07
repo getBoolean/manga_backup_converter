@@ -1,9 +1,9 @@
 /// Desktop worker supervision (KTD1, KTD4, KTD9).
 ///
 /// One [WorkerSupervisor] owns one worker process at a time (the shared JVM
-/// worker, or the Paperback Dart worker) and speaks protocol v1 to it.
-/// [ConversionRuntimeScope] owns at most one supervisor per [WorkerKind] for
-/// the lifetime of a conversion.
+/// worker) and speaks protocol v1 to it.
+/// [ConversionRuntimeScope] owns at most one supervisor for the lifetime of a
+/// conversion.
 library;
 
 import 'dart:async';
@@ -140,7 +140,7 @@ final class AdoptWorkerLimits extends SupervisorLimitsPolicy {
 /// A package hosted by the worker, retained so a restart can reload it from
 /// its verified artifact with its current settings.
 final class WorkerPackage {
-  WorkerPackage({required this.packageId, required this.artifact, required this.settings, this.apiFamily});
+  WorkerPackage({required this.packageId, required this.artifact, required this.settings});
 
   final String packageId;
 
@@ -150,14 +150,9 @@ final class WorkerPackage {
   /// Settings snapshot; secrets are sent to the worker but never logged.
   final SettingsSnapshot settings;
 
-  /// The API family bound to the artifact by its trust decision (KTD6),
-  /// sent as `package.load` `apiFamily` to a worker that negotiated 1.3,
-  /// on the first load and on every restart reload.
-  final String? apiFamily;
-
   /// The same package with [settings] replaced.
   WorkerPackage withSettings(SettingsSnapshot settings) =>
-      WorkerPackage(packageId: packageId, artifact: artifact, settings: settings, apiFamily: apiFamily);
+      WorkerPackage(packageId: packageId, artifact: artifact, settings: settings);
 }
 
 /// A worker-initiated `host.browser.*` request (KTD4 reverse request).
@@ -169,7 +164,6 @@ final class ReverseRequest {
     required this.generation,
     required this.cancel,
     this.interactionTimeout,
-    this.protocolMinor = 0,
   });
 
   final String op;
@@ -187,11 +181,6 @@ final class ReverseRequest {
   /// limits; a handler passes it to `showBrowserInteraction` for
   /// `host.browser.show`.
   final Duration? interactionTimeout;
-
-  /// The minor protocol version the worker negotiated. A handler refuses
-  /// operations introduced in a later minor (for example the 1.2
-  /// `host.browser.*` additions from a 1.1 worker). Defaults to 1.0.
-  final int protocolMinor;
 
   /// Whether the request is a visible interaction, whose time is excluded
   /// from the operation deadline.
@@ -503,8 +492,6 @@ class WorkerSupervisor {
     if (started case SourceFailed<HandshakeResponse>(:final SourceFailure failure)) {
       return SourceFailed<PackageLoadResponse>(failure);
     }
-    final SourceFailure? unsupported = _settingsUnsupported(package.settings);
-    if (unsupported != null) return SourceFailed<PackageLoadResponse>(unsupported);
     final PackageLoadRequest request;
     try {
       request = await _loadRequest(package);
@@ -540,8 +527,6 @@ class WorkerSupervisor {
     if (!_packages.containsKey(packageId)) {
       return SourceFailed<EmptyPayload>(StaleReferenceFailure('Package $packageId is not loaded'));
     }
-    final SourceFailure? unsupported = _settingsUnsupported(settings);
-    if (unsupported != null) return SourceFailed<EmptyPayload>(unsupported);
     settings.allSecretValues.forEach(redactor.addSecret);
     final SourceOutcome<EmptyPayload> outcome = await send(
       packageId,
@@ -554,18 +539,6 @@ class WorkerSupervisor {
     }
     return outcome;
   }
-
-  /// Negotiated minor version of the current worker; `0` before a handshake.
-  int get protocolMinor => _handshake?.protocolMinor ?? 0;
-
-  /// String sets and source-scoped settings need protocol 1.1: a 1.0 worker
-  /// would reject the payload or misread it.
-  SourceFailure? _settingsUnsupported(SettingsSnapshot settings) => settings.needsProtocol11 && protocolMinor < 1
-      ? UnsupportedApiFailure(
-          '${spec.label} worker speaks protocol $protocolVersion.$protocolMinor; '
-          'string-set or source-scoped settings need $protocolVersion.1',
-        )
-      : null;
 
   /// Prepares [input] for loading (`artifact.prepare`, KTD5) and admits the
   /// result to [cache].
@@ -602,14 +575,6 @@ class WorkerSupervisor {
     final SourceOutcome<HandshakeResponse> started = await start();
     if (started case SourceFailed<HandshakeResponse>(:final SourceFailure failure)) {
       return SourceFailed<ArtifactLease>(failure);
-    }
-    if (protocolMinor < 1) {
-      return SourceFailed<ArtifactLease>(
-        UnsupportedApiFailure(
-          '${spec.label} worker speaks protocol $protocolVersion.$protocolMinor; '
-          'artifact.prepare with trustedSigners needs $protocolVersion.1',
-        ),
-      );
     }
     final String inputPath;
     try {
@@ -695,8 +660,6 @@ class WorkerSupervisor {
       artifact: package.artifact.binding,
       path: path,
       settings: SettingsPayload.fromSnapshot(package.settings),
-      // A pre-1.3 worker would ignore it; it keeps its own fallback.
-      apiFamily: protocolMinor >= 3 ? package.apiFamily : null,
     );
   }
 
@@ -977,7 +940,6 @@ class WorkerSupervisor {
     _attach(process);
     final request = HandshakeRequest(
       protocolVersions: const <int>[protocolVersion],
-      protocolMinor: protocolMinorVersion,
       maxFrameBytes: limitsPolicy.maxFrameBytes,
     );
     final c = _Call(
@@ -1001,14 +963,6 @@ class WorkerSupervisor {
       if (value.protocolVersion != protocolVersion) {
         return SourceFailed<HandshakeResponse>(
           ProtocolViolationFailure('Worker negotiated protocol version ${value.protocolVersion}'),
-        );
-      }
-      if (value.protocolMinor > protocolMinorVersion) {
-        return SourceFailed<HandshakeResponse>(
-          ProtocolViolationFailure(
-            'Worker negotiated protocol $protocolVersion.${value.protocolMinor}; '
-            'the supervisor offered at most $protocolVersion.$protocolMinorVersion',
-          ),
         );
       }
       if (limitsPolicy case final AdoptWorkerLimits adopt) {
@@ -1119,7 +1073,6 @@ class WorkerSupervisor {
       generation: generation,
       cancel: cancel.token,
       interactionTimeout: _limits?.interactionTimeout,
-      protocolMinor: protocolMinor,
     );
     if (request.isInteraction) {
       final SupervisorLimits limits = _limits!;
@@ -1134,13 +1087,11 @@ class WorkerSupervisor {
         origin.interactionClock
           ..reset()
           ..start();
-        if (protocolMinor >= 3) {
-          sendEvent(
-            WorkerInteractionStarted.op,
-            WorkerInteractionStarted(of: frame.originId!, timeout: limits.interactionTimeout).toJson(),
-            generation: generation,
-          );
-        }
+        sendEvent(
+          WorkerInteractionStarted.op,
+          WorkerInteractionStarted(of: frame.originId!, timeout: limits.interactionTimeout).toJson(),
+          generation: generation,
+        );
       }
     }
     SourceOutcome<Map<String, Object?>> outcome;
@@ -1164,13 +1115,11 @@ class WorkerSupervisor {
         origin.resumeDeadline();
         // Written before this show's rres, so the worker resumes its engine
         // deadline before it sees the reply. Dropped for a fenced generation.
-        if (protocolMinor >= 3) {
-          sendEvent(
-            WorkerInteractionEnded.op,
-            WorkerInteractionEnded(of: frame.originId!, paused: origin.interactionClock.elapsed).toJson(),
-            generation: generation,
-          );
-        }
+        sendEvent(
+          WorkerInteractionEnded.op,
+          WorkerInteractionEnded(of: frame.originId!, paused: origin.interactionClock.elapsed).toJson(),
+          generation: generation,
+        );
       }
     }
     // A late reply after a generation change is discarded, never delivered
@@ -1444,25 +1393,16 @@ class WorkerSupervisor {
   }
 }
 
-/// Worker processes a conversion may own.
-enum WorkerKind { jvm }
-
-/// Conversion-scoped owner of the desktop workers (KTD4 ownership): created
-/// before loading, registers each worker as soon as it is requested, and is
-/// closed in a `finally` covering loading through publication.
+/// Conversion-scoped owner of the Tachi JVM worker (KTD4 ownership): created
+/// before loading, starts the worker on first use, and is closed in a `finally`
+/// covering loading through publication.
 ///
-/// Holds at most one supervisor per [WorkerKind]: one shared JVM worker for
-/// every Tachi package and one Paperback Dart worker.
-///
-/// With a [browserPort], each worker gets its own [BrowserReverseBridge]
-/// serving its `host.browser.*` reverse requests. Generations are counted
-/// per worker, so each bridge is fenced only by its own worker: a JVM restart
-/// closes the JVM worker's browser sessions and leaves Paperback's open.
-/// Closing the scope closes every bridge, so no browser session outlives it.
+/// With a [browserPort], creates a [BrowserReverseBridge] serving the worker's
+/// `host.browser.*` reverse requests and fences/closes it with the worker.
 class ConversionRuntimeScope {
   ConversionRuntimeScope({
-    required this.workers,
     required this.limits,
+    this.workerSpec,
     this.launcher,
     this.browserPort,
     this.resolveBrowserSource,
@@ -1472,38 +1412,39 @@ class ConversionRuntimeScope {
     this.gate,
   }) : redactor = redactor ?? Redactor();
 
-  /// Worker specs by kind; a kind without a spec is unavailable.
-  final Map<WorkerKind, WorkerSpec> workers;
+  /// Worker spec; `null` makes [worker] return [CapabilityUnavailableFailure].
+  final WorkerSpec? workerSpec;
 
-  /// Limits for every worker: fixed, or adopted from each worker's handshake.
+  /// Limits for the worker: fixed, or adopted from its handshake.
   final SupervisorLimitsPolicy limits;
   final WorkerLauncher? launcher;
 
-  /// Browser access for workers; `null` answers every `host.browser.*`
+  /// Browser access for the worker; `null` answers every `host.browser.*`
   /// request with [CapabilityUnavailableFailure].
   final BrowserPort? browserPort;
 
   /// Resolves the identity a worker package may open a browser session for;
   /// `null` (or a `null` result) refuses the request.
-  final SourceIdentity? Function(WorkerKind kind, String? packageId, String sourceId)? resolveBrowserSource;
+  final BrowserSourceResolver? resolveBrowserSource;
   final void Function(String line)? onLog;
   final Redactor redactor;
-  final FutureOr<void> Function(WorkerKind kind, int generation)? onGenerationFenced;
+  final FutureOr<void> Function(int generation)? onGenerationFenced;
 
-  /// The app-lifecycle gate every worker's calls pass through
-  /// ([WorkerSupervisor.gate]); while backgrounded, [worker] refuses to
-  /// start a worker that does not exist yet.
+  /// The app-lifecycle gate every worker call passes through.
   final BackgroundGate? gate;
 
-  final Map<WorkerKind, WorkerSupervisor> _supervisors = <WorkerKind, WorkerSupervisor>{};
-  final Map<WorkerKind, BrowserReverseBridge> _bridges = <WorkerKind, BrowserReverseBridge>{};
+  WorkerSupervisor? _supervisor;
+  BrowserReverseBridge? _bridge;
   Future<void>? _closeFuture;
 
-  /// Browser bridges created so far, one per started worker kind.
-  Map<WorkerKind, BrowserReverseBridge> get bridges => Map<WorkerKind, BrowserReverseBridge>.unmodifiable(_bridges);
+  /// Browser bridge created so far, if any.
+  BrowserReverseBridge? get bridge => _bridge;
+
+  /// Supervisor created so far, if any.
+  WorkerSupervisor? get supervisor => _supervisor;
 
   /// Runs [body] with a new scope and always awaits [close] afterwards, so a
-  /// failure is returned only after every worker has exited.
+  /// failure is returned only after the worker has exited.
   static Future<T> run<T>(ConversionRuntimeScope scope, Future<T> Function(ConversionRuntimeScope scope) body) async {
     try {
       return await body(scope);
@@ -1512,41 +1453,37 @@ class ConversionRuntimeScope {
     }
   }
 
-  /// Supervisors created so far.
-  Map<WorkerKind, WorkerSupervisor> get supervisors => Map<WorkerKind, WorkerSupervisor>.unmodifiable(_supervisors);
-
-  /// Returns the started supervisor for [kind], creating it on first use.
-  Future<SourceOutcome<WorkerSupervisor>> worker(WorkerKind kind) async {
+  /// Returns the started supervisor, creating it on first use.
+  Future<SourceOutcome<WorkerSupervisor>> worker() async {
     if (_closeFuture != null) {
       return const SourceFailed<WorkerSupervisor>(RuntimeUnavailableFailure('Conversion runtime scope closed'));
     }
-    final WorkerSpec? spec = workers[kind];
+    final WorkerSpec? spec = workerSpec;
     if (spec == null) {
-      return SourceFailed<WorkerSupervisor>(
-        CapabilityUnavailableFailure('worker.${kind.name}', 'No ${kind.name} worker is configured on this host'),
+      return const SourceFailed<WorkerSupervisor>(
+        CapabilityUnavailableFailure('worker.jvm', 'No jvm worker is configured on this host'),
       );
     }
-    if (!_supervisors.containsKey(kind)) {
+    if (_supervisor == null) {
       final SourceFailed<WorkerSupervisor>? refused = gate?.refusal<WorkerSupervisor>();
       if (refused != null) return refused;
+      _supervisor = _create(spec);
     }
-    final WorkerSupervisor supervisor = _supervisors.putIfAbsent(kind, () => _create(kind, spec));
-    final SourceOutcome<HandshakeResponse> started = await supervisor.start();
-    return started.map((_) => supervisor);
+    final SourceOutcome<HandshakeResponse> started = await _supervisor!.start();
+    return started.map((_) => _supervisor!);
   }
 
-  WorkerSupervisor _create(WorkerKind kind, WorkerSpec spec) {
+  WorkerSupervisor _create(WorkerSpec spec) {
     final BrowserPort? port = browserPort;
     final BrowserReverseBridge? bridge = port == null
         ? null
-        : _bridges[kind] = BrowserReverseBridge(
+        : _bridge = BrowserReverseBridge(
             port: port,
             interactionTimeout: switch (limits) {
               final SupervisorLimits l => l.interactionTimeout,
               AdoptWorkerLimits(:final Duration? interactionTimeout) => interactionTimeout,
             },
-            resolveSource: (String? packageId, String sourceId) =>
-                resolveBrowserSource?.call(kind, packageId, sourceId),
+            resolveSource: (String? packageId, String sourceId) => resolveBrowserSource?.call(packageId, sourceId),
             onLog: (String line) => onLog?.call(redactor.redact('[${spec.label}] $line')),
           );
     final supervisor = WorkerSupervisor(
@@ -1558,7 +1495,7 @@ class ConversionRuntimeScope {
       redactor: redactor,
       onGenerationFenced: (int generation) async {
         await bridge?.fence(generation);
-        await onGenerationFenced?.call(kind, generation);
+        await onGenerationFenced?.call(generation);
       },
       gate: gate,
     );
@@ -1566,10 +1503,9 @@ class ConversionRuntimeScope {
     return supervisor;
   }
 
-  /// Closes every worker concurrently, then every browser bridge, and waits
-  /// for all of them. Idempotent.
+  /// Closes the worker, then its browser bridge, and waits for both. Idempotent.
   Future<void> close() => _closeFuture ??= () async {
-    await Future.wait(<Future<void>>[for (final WorkerSupervisor s in _supervisors.values) s.close()]);
-    await Future.wait(<Future<void>>[for (final BrowserReverseBridge b in _bridges.values) b.close()]);
+    await _supervisor?.close();
+    await _bridge?.close();
   }();
 }

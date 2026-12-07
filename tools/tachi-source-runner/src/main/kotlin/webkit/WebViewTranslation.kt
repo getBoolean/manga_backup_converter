@@ -251,11 +251,6 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
     /** Sends `host.browser.endInteraction` once per show, without waiting for its `rres`. */
     private fun sendEndInteraction(pending: Interaction) {
         if (!pending.ended.compareAndSet(false, true)) return
-        if (!bridge.supports(HostBrowserOp.END_INTERACTION)) {
-            // The supervisor cannot be told; the show ends when the user closes the window or at its bound.
-            environment.currentOperation?.addWarning(END_INTERACTION_WARNING)
-            return
-        }
         bridge.endInteraction(environment, pending.session)
     }
 
@@ -427,8 +422,6 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
         const val SUBRESOURCE_WARNING =
             "degraded: subresource observation unavailable (shouldInterceptRequest sees main-frame loadUrl navigations only)"
         const val OUTCOME_CLOSED = "closed"
-        const val END_INTERACTION_WARNING =
-            "host.browser.endInteraction needs protocol 1.3: the interaction ends when the user closes the window or at its bound"
         private val EXECUTOR = Executors.newCachedThreadPool { r -> Thread(r, "tachi-browser").apply { isDaemon = true } }
 
         /** Channel names the browser message channel accepts (protocol 1.1, `BrowserMessageChannel`). */

@@ -127,22 +127,16 @@ sealed class WorkerRequest<R extends ProtocolPayload> implements ProtocolPayload
 /// `handshake` request: the protocol versions and frame limit the supervisor
 /// speaks.
 final class HandshakeRequest extends WorkerRequest<HandshakeResponse> {
-  const HandshakeRequest({required this.protocolVersions, required this.maxFrameBytes, this.protocolMinor = 0});
+  const HandshakeRequest({required this.protocolVersions, required this.maxFrameBytes});
 
   factory HandshakeRequest.fromJson(Map<String, Object?> json) => HandshakeRequest(
     protocolVersions: _list(json, 'protocolVersions', _asInt),
     maxFrameBytes: _int(json, 'maxFrameBytes'),
-    protocolMinor: _optNonNegativeInt(json, 'protocolMinor') ?? 0,
   );
 
   /// Major versions the supervisor accepts; the envelope's `v`.
   final List<int> protocolVersions;
   final int maxFrameBytes;
-
-  /// Highest minor version of the chosen major the supervisor speaks; absent
-  /// (a 1.0 supervisor) decodes as `0`. The worker replies with the lower of
-  /// this and its own highest minor.
-  final int protocolMinor;
 
   @override
   WorkerOperation get operation => WorkerOperation.handshake;
@@ -153,7 +147,6 @@ final class HandshakeRequest extends WorkerRequest<HandshakeResponse> {
   @override
   Map<String, Object?> toJson() => <String, Object?>{
     'protocolVersions': protocolVersions,
-    'protocolMinor': protocolMinor,
     'maxFrameBytes': maxFrameBytes,
   };
 }
@@ -164,32 +157,24 @@ final class HandshakeResponse implements ProtocolPayload {
     required this.protocolVersion,
     required this.worker,
     required this.capabilities,
-    this.protocolMinor = 0,
     this.workerVersion,
     this.pid,
     this.limits,
-    this.sizing,
   });
 
   factory HandshakeResponse.fromJson(Map<String, Object?> json) => HandshakeResponse(
     protocolVersion: _int(json, 'protocolVersion'),
-    protocolMinor: _optNonNegativeInt(json, 'protocolMinor') ?? 0,
     worker: _string(json, 'worker'),
     workerVersion: _optString(json, 'workerVersion'),
     pid: _optInt(json, 'pid'),
     capabilities: WorkerCapabilities.fromJson(_object(json, 'capabilities')),
     limits: json['limits'] == null ? null : WorkerReportedLimits.fromJson(_object(json, 'limits')),
-    sizing: json['sizing'] == null ? null : WorkerSizing.fromJson(_object(json, 'sizing')),
   );
 
   /// One of [HandshakeRequest.protocolVersions].
   final int protocolVersion;
 
-  /// The negotiated minor version: at most [HandshakeRequest.protocolMinor].
-  /// Absent (a 1.0 worker) decodes as `0`.
-  final int protocolMinor;
-
-  /// Worker implementation name, for example `tachi-jvm` or `paperback`.
+  /// Worker implementation name, for example `tachi-jvm`.
   final String worker;
   final String? workerVersion;
 
@@ -201,19 +186,14 @@ final class HandshakeResponse implements ProtocolPayload {
   /// them. A supervisor that opts in adopts the ones it understands.
   final WorkerReportedLimits? limits;
 
-  /// How the worker derived [limits] (KTD25), when it reports it.
-  final WorkerSizing? sizing;
-
   @override
   Map<String, Object?> toJson() => <String, Object?>{
     'protocolVersion': protocolVersion,
-    'protocolMinor': protocolMinor,
     'worker': worker,
     'workerVersion': workerVersion,
     'pid': pid,
     'capabilities': capabilities.toJson(),
     if (limits case final WorkerReportedLimits l) 'limits': l.toJson(),
-    if (sizing case final WorkerSizing z) 'sizing': z.toJson(),
   };
 }
 
@@ -270,57 +250,6 @@ final class WorkerReportedLimits implements ProtocolPayload {
 
   @override
   Map<String, Object?> toJson() => fields;
-}
-
-/// The handshake's `sizing` object: the KTD25 sizing rule, the device
-/// inputs it was applied to, the limits it derived, and which limits were
-/// explicitly overridden. Every field is optional; the rule's own shape is
-/// runtime-specific and kept as reported.
-final class WorkerSizing implements ProtocolPayload {
-  WorkerSizing({
-    Map<String, Object?>? rule,
-    Map<String, Object?> inputs = const <String, Object?>{},
-    this.derived,
-    Set<String> overridden = const <String>{},
-    Map<String, Object?> fields = const <String, Object?>{},
-  }) : rule = rule == null ? null : Map<String, Object?>.unmodifiable(rule),
-       inputs = Map<String, Object?>.unmodifiable(inputs),
-       overridden = Set<String>.unmodifiable(overridden),
-       fields = Map<String, Object?>.unmodifiable(fields);
-
-  factory WorkerSizing.fromJson(Map<String, Object?> json) => WorkerSizing(
-    rule: json['rule'] == null ? null : _object(json, 'rule'),
-    inputs: json['inputs'] == null ? const <String, Object?>{} : _object(json, 'inputs'),
-    derived: json['derived'] == null ? null : WorkerReportedLimits.fromJson(_object(json, 'derived')),
-    overridden: json['overridden'] == null ? const <String>{} : _list(json, 'overridden', _asString).toSet(),
-    fields: json,
-  );
-
-  /// The committed sizing rule (coefficients and the benchmark it came
-  /// from), or `null` when explicit overrides cover every limit.
-  final Map<String, Object?>? rule;
-
-  /// The measured device capability the rule was applied to, for example
-  /// `cores` and `maxHeapMiB`.
-  final Map<String, Object?> inputs;
-
-  /// The limits the rule produced before overrides.
-  final WorkerReportedLimits? derived;
-
-  /// Names of limits set by explicit overrides rather than the rule.
-  final Set<String> overridden;
-
-  /// Every reported field, as received.
-  final Map<String, Object?> fields;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    ...fields,
-    'rule': rule,
-    'inputs': inputs,
-    'derived': derived?.toJson(),
-    'overridden': overridden.toList()..sort(),
-  };
 }
 
 /// Worker-wide capabilities announced in the handshake (KTD4).
@@ -502,13 +431,12 @@ SourceScopedSettings _scope(String key, Object? json) {
 /// `package.load` request: load the verified artifact at [path] into its own
 /// class loader or runtime with [settings].
 final class PackageLoadRequest extends WorkerRequest<PackageLoadResponse> {
-  const PackageLoadRequest({required this.artifact, required this.path, required this.settings, this.apiFamily});
+  const PackageLoadRequest({required this.artifact, required this.path, required this.settings});
 
   factory PackageLoadRequest.fromJson(Map<String, Object?> json) => PackageLoadRequest(
     artifact: _binding(json, 'artifact'),
     path: _string(json, 'path'),
     settings: SettingsPayload.fromJson(_object(json, 'settings')),
-    apiFamily: _optString(json, 'apiFamily'),
   );
 
   final ArtifactBinding artifact;
@@ -516,14 +444,6 @@ final class PackageLoadRequest extends WorkerRequest<PackageLoadResponse> {
   /// Path of the privately staged, just re-verified artifact.
   final String path;
   final SettingsPayload settings;
-
-  /// The source API family the trust decision bound to the artifact (1.3),
-  /// for example `paperback-0.9` or `tachi-1.5` (KTD6). The worker hosts
-  /// the package as that family and fails `unsupported-api` for one it
-  /// cannot host. `null` from a supervisor before 1.3, or for a package
-  /// without a family; a worker then falls back to what it did before
-  /// (Paperback: the family encoded in [ArtifactBinding.kind]).
-  final String? apiFamily;
 
   @override
   WorkerOperation get operation => WorkerOperation.packageLoad;
@@ -536,7 +456,6 @@ final class PackageLoadRequest extends WorkerRequest<PackageLoadResponse> {
     'artifact': artifact.toJson(),
     'path': path,
     'settings': settings.toJson(),
-    if (apiFamily != null) 'apiFamily': apiFamily,
   };
 }
 
@@ -816,15 +735,11 @@ enum HostBrowserOperation {
   setUserAgent('host.browser.setUserAgent'),
   show('host.browser.show'),
   close('host.browser.close'),
-  endInteraction('host.browser.endInteraction', sinceMinor: 3);
+  endInteraction('host.browser.endInteraction');
 
-  const HostBrowserOperation(this.wire, {this.sinceMinor = 0});
+  const HostBrowserOperation(this.wire);
 
   final String wire;
-
-  /// The protocol minor version that introduced this operation. A worker
-  /// that negotiated a lower minor may not send it.
-  final int sinceMinor;
 
   static HostBrowserOperation? fromWire(String? wire) {
     for (final HostBrowserOperation o in values) {
@@ -1315,12 +1230,6 @@ int? _optPositiveInt(Map<String, Object?> json, String key) => switch (json[key]
   null => null,
   final int i when i > 0 => i,
   final Object v => _bad(key, 'a positive integer or null', v),
-};
-
-int? _optNonNegativeInt(Map<String, Object?> json, String key) => switch (json[key]) {
-  null => null,
-  final int i when i >= 0 => i,
-  final Object v => _bad(key, 'a non-negative integer or null', v),
 };
 
 bool _bool(Map<String, Object?> json, String key) => switch (json[key]) {

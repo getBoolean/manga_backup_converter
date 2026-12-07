@@ -21,12 +21,7 @@ typedef WorkerEventSink = void Function(String op, Map<String, Object?> payload,
 /// [HostBrowserMessage] events. Sessions are scoped to the package that
 /// opened them and to the worker generation that opened them.
 ///
-/// Versions: an operation newer than the minor the worker negotiated
-/// ([ReverseRequest.protocolMinor]) is answered `protocol-violation`. A
-/// pre-1.2 worker gets a script error as the plain `null` result. A pre-1.3
-/// worker gets `{}` as the `host.browser.show` reply instead of its `outcome`.
-///
-/// Interaction (1.3): `host.browser.show` runs [showBrowserInteraction];
+/// Interaction: `host.browser.show` runs [showBrowserInteraction];
 /// `host.browser.endInteraction` for the session completes it as
 /// `outcome: completed`, the user closing the window as `outcome: closed`,
 /// and its bound answers `interaction-required`.
@@ -78,13 +73,6 @@ class BrowserReverseBridge {
     if (operation == null) {
       return SourceFailed<Map<String, Object?>>(
         CapabilityUnavailableFailure(request.op, 'Unknown browser operation'),
-      );
-    }
-    if (operation.sinceMinor > request.protocolMinor) {
-      return SourceFailed<Map<String, Object?>>(
-        ProtocolViolationFailure(
-          '${request.op} needs protocol 1.${operation.sinceMinor}; the worker negotiated 1.${request.protocolMinor}',
-        ),
       );
     }
     final HostBrowserRequest<ProtocolPayload> typed;
@@ -144,10 +132,7 @@ class BrowserReverseBridge {
         await s.loadData(html, baseUrl: baseUrl, cancel: request.cancel),
         _page,
       ),
-      HostBrowserEvaluate(:final String script) => _evaluated(
-        await s.evaluate(script, cancel: request.cancel),
-        request,
-      ),
+      HostBrowserEvaluate(:final String script) => _evaluated(await s.evaluate(script, cancel: request.cancel)),
       HostBrowserSetMessageHandler(:final String name, :final bool enabled) => _map(
         await s.setMessageHandler(name, enabled ? _messageSink(s.id, name, request.generation) : null),
         _empty,
@@ -191,7 +176,7 @@ class BrowserReverseBridge {
           completion: completion.future,
           cancel: request.cancel,
         ),
-        (BrowserInteractionEnd end) => HostBrowserShown(outcome: request.protocolMinor >= 3 ? end : null),
+        (BrowserInteractionEnd end) => HostBrowserShown(outcome: end),
       );
     } finally {
       entry.completions.remove(completion);
@@ -208,16 +193,12 @@ class BrowserReverseBridge {
     return const SourceSuccess<ProtocolPayload>(EmptyPayload());
   }
 
-  SourceOutcome<ProtocolPayload> _evaluated(BrowserOutcome<String> outcome, ReverseRequest request) =>
-      switch (outcome) {
-        // A pre-1.2 worker gets Android's evaluateJavascript semantics.
-        BrowserScriptError<String>(:final String message) => SourceSuccess<ProtocolPayload>(
-          request.protocolMinor >= 2
-              ? HostBrowserEvaluated.scriptError(message)
-              : const HostBrowserEvaluated(result: 'null'),
-        ),
-        _ => _map(outcome, (String r) => HostBrowserEvaluated(result: r)),
-      };
+  SourceOutcome<ProtocolPayload> _evaluated(BrowserOutcome<String> outcome) => switch (outcome) {
+    BrowserScriptError<String>(:final String message) => SourceSuccess<ProtocolPayload>(
+      HostBrowserEvaluated.scriptError(message),
+    ),
+    _ => _map(outcome, (String r) => HostBrowserEvaluated(result: r)),
+  };
 
   void Function(String message)? _messageSink(String session, String name, int generation) {
     final WorkerEventSink? sink = emitEvent;

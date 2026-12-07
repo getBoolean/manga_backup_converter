@@ -157,7 +157,6 @@ class WireVectorsTest {
     fun `the constants copied from Dart agree`() {
         val c = vectors("constants.json")
         assertEquals(c["protocolVersion"]!!.jsonPrimitive.int, Wire.VERSION)
-        assertEquals(c["protocolMinorVersion"]!!.jsonPrimitive.int, Wire.MINOR_VERSION)
         assertEquals(c["protocolMaxFrameBytes"]!!.jsonPrimitive.int, Wire.MAX_FRAME_BYTES)
         assertEquals(c["captureFormatVersion"]!!.jsonPrimitive.int, CaptureFormat.FORMAT)
         assertEquals(c["recordedResponseHeaders"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), CaptureFormat.RECORDED_RESPONSE_HEADERS)
@@ -170,8 +169,8 @@ class WireVectorsTest {
             "WorkerOp mirrors Dart's WorkerOperation",
         )
         assertEquals(
-            c["hostBrowserOperations"]!!.jsonArray.map { o -> o.jsonObject["wire"]!!.jsonPrimitive.content to o.jsonObject["sinceMinor"]!!.jsonPrimitive.int },
-            HostBrowserOp.entries.map { it.wire to it.sinceMinor },
+            c["hostBrowserOperations"]!!.jsonArray.map { o -> o.jsonPrimitive.content },
+            HostBrowserOp.entries.map { it.wire },
             "HostBrowserOp mirrors Dart's HostBrowserOperation",
         )
     }

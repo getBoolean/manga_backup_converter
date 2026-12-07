@@ -406,9 +406,7 @@ void registerU14Cases() {
       ).scope();
       final watch = Stopwatch()..start();
       try {
-        final SourceOutcome<WorkerSupervisor> started = await scope.worker(
-          WorkerKind.jvm,
-        );
+        final SourceOutcome<WorkerSupervisor> started = await scope.worker();
         final SourceFailure? failure = started.failureOrNull;
         expect(failure, isNotNull, reason: 'the worker must not start');
         expect(failure!.message, contains('cannot block WebView network'));

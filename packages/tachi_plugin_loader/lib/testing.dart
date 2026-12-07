@@ -242,13 +242,11 @@ ConversionRuntimeScope replayScope(
   WorkerLauncher? launcher,
   void Function(String line)? onLog,
 }) => ConversionRuntimeScope(
-  workers: <WorkerKind, WorkerSpec>{
-    WorkerKind.jvm: location.spec(
-      stateDirectory: state.path,
-      browser: false,
-      replay: <String>[for (final TachiCapture c in tachiCaptures()) c.directory.path],
-    ),
-  },
+  workerSpec: location.spec(
+    stateDirectory: state.path,
+    browser: false,
+    replay: <String>[for (final TachiCapture c in tachiCaptures()) c.directory.path],
+  ),
   limits: location.limits,
   launcher: launcher,
   onLog: onLog,

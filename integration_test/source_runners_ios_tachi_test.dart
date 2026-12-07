@@ -230,15 +230,13 @@ void main() {
     final HandshakeResponse hs = supervisor.handshake!;
     expect(runtime.createdVmCount(), 1);
     expect(runtime.callingThreadAttached(), isFalse);
-    // The shared worker speaks 1.1 until the U3b worker merge brings 1.2.
-    expect(hs.protocolMinor, greaterThanOrEqualTo(1));
+    expect(hs.protocolVersion, 1);
     expect(hs.capabilities.apiFamilies, contains('tachi-1.6'));
     receipt('handshake', <String, Object?>{
       'worker': hs.worker,
-      'protocol': '${hs.protocolVersion}.${hs.protocolMinor}',
+      'protocol': '${hs.protocolVersion}',
       'apiFamilies': hs.capabilities.apiFamilies.toList()..sort(),
       'limits': hs.limits?.toJson(),
-      'sizing': hs.sizing?.toJson(),
       'liveWorkers': InVmWorkerProcess.liveWorkers,
     });
   });

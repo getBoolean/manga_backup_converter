@@ -50,7 +50,6 @@ final class _FakeServiceWorker implements TachiServiceWorker {
       case 'handshake':
         _reply(request, <String, Object?>{
           'protocolVersion': 1,
-          'protocolMinor': 3,
           'worker': 'tachi-android',
           'pid': pid,
           'capabilities': <String, Object?>{

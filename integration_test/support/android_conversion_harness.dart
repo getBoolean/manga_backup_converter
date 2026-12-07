@@ -255,8 +255,7 @@ final class AndroidConversionHarness extends ConversionHarness {
   }
 
   /// The current conversion's Tachi supervisor, once its worker started.
-  WorkerSupervisor? get tachiSupervisor =>
-      runtimes.tachiScope?.supervisors[WorkerKind.jvm];
+  WorkerSupervisor? get tachiSupervisor => runtimes.tachiScope?.supervisor;
 
   /// Resource counters that must return to their baseline after each job.
   Map<String, Object?> resources() => <String, Object?>{

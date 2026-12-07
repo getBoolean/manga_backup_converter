@@ -285,7 +285,7 @@ void main() {
       check(details.fetchedOrNull!.chapters).isNotEmpty();
 
       await owner.close();
-      check(tachi.scope!.supervisors[WorkerKind.jvm]!.state).equals(WorkerState.closed);
+      check(tachi.scope!.supervisor!.state).equals(WorkerState.closed);
     });
   });
 }

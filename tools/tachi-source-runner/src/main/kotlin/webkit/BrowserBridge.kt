@@ -6,7 +6,6 @@ import mangabackup.tachi.host.PackageEnvironment
 import mangabackup.tachi.protocol.ErrorCode
 import mangabackup.tachi.protocol.HostBrowserEndInteraction
 import mangabackup.tachi.protocol.HostBrowserMessage
-import mangabackup.tachi.protocol.HostBrowserOp
 import mangabackup.tachi.protocol.HostBrowserRequest
 import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.Worker
@@ -25,12 +24,6 @@ import java.util.concurrent.TimeUnit
 class BrowserBridge(private val worker: Worker) : mangabackup.tachi.protocol.WorkerBrowser {
     private val sessionsByOperation = ConcurrentHashMap<String, MutableSet<WebViewTranslation>>()
     private val bySession = ConcurrentHashMap<String, WebViewTranslation>()
-
-    /** The minor protocol version agreed with the supervisor (for messages; decide with [supports]). */
-    val protocolMinor: Long get() = worker.protocolMinor
-
-    /** Whether the supervisor's protocol minor has [op]; [request] refuses an operation it lacks. */
-    fun supports(op: HostBrowserOp): Boolean = worker.supports(op)
 
     /** Allowed navigation targets (KTD20): http(s) and about:blank. */
     fun isNavigable(url: String): Boolean = url == "about:blank" || isWebUrl(url)

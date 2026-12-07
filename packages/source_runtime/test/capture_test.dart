@@ -26,16 +26,16 @@ void main() {
   }) {
     final dir = Directory(p.join(temp.path, 'test', 'src'));
     Directory(p.join(dir.path, captureBodiesDirName)).createSync(recursive: true);
-    final Uint8List bytes = Uint8List.fromList(utf8.encode(body));
+    final bytes = Uint8List.fromList(utf8.encode(body));
     final String digest = sha256Hex(bytes);
-    final String bodyFile = '$captureBodiesDirName/$digest.bin';
+    final bodyFile = '$captureBodiesDirName/$digest.bin';
     File(p.join(dir.path, bodyFile)).writeAsBytesSync(bytes);
     final Uri getUrl = Uri.parse('https://source.test/search?q=onimai&ts=1&page=1');
     final Uri postUrl = Uri.parse('https://source.test/api');
     final manifest = CaptureManifest(
       ecosystem: 'test',
       source: 'src',
-      recordedAt: DateTime.utc(2026, 11, 1),
+      recordedAt: DateTime.utc(2026, 11),
       volatileQueryParameters: volatile,
       setCookieAllowList: allowList,
       exchanges: <CaptureExchange>[

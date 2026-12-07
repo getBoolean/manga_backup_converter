@@ -152,13 +152,12 @@ class WebkitProtocol13Test {
     private fun <T> withPort(
         show: Show,
         events: Boolean = true,
-        minor: Int = 3,
         platform: WorkerPlatform = mangabackup.tachi.protocol.DesktopPlatform,
         block: (WorkerHarness, FakePort13, WorkerHarness.Loaded) -> T,
     ): T {
         lateinit var h: WorkerHarness
         val port = FakePort13({ h }, show, events)
-        h = WorkerHarness(minor = minor, platform = platform)
+        h = WorkerHarness(platform = platform)
         return h.use {
             h.client.reverseHandler = port
             try {
@@ -285,33 +284,6 @@ class WebkitProtocol13Test {
             h.client.event("interaction.ended", buildJsonObject { put("of", buildJsonObject { put("x", 1) }) })
             h.client.event("host.browser.message", buildJsonObject { put("session", 1); put("name", "ipc"); put("message", "m") })
             assertEquals("outcome=closed", title(h, pkg, "show"))
-        }
-    }
-
-    @Test
-    fun `a 1_2 supervisor's show has no outcome, and the worker neither sends endInteraction nor pauses`() {
-        val platform = TestDeadlinePlatform(budgetMs = 30_000)
-        withPort(Show.Close(300, outcome = false), minor = 2, platform = platform) { h, port, pkg ->
-            assertEquals("outcome=closed", title(h, pkg, "showexplicit"))
-            assertTrue("host.browser.endInteraction" !in port.ops)
-            assertEquals(0, platform.guards.last().pauses.get(), "events from a peer that did not negotiate 1.3 are ignored")
-        }
-    }
-
-    @Test
-    fun `endInteraction without protocol 1_3 is reported as a warning`() {
-        withPort(Show.Close(300, outcome = false), minor = 2) { h, _, pkg ->
-            // `show` completes on a bridge message, which only the fake 1.3 path sends; post one by hand.
-            val result = h.client.send("search", pkg.packageId, h.searchPayload(pkg, "show"))
-            Thread.sleep(150)
-            h.client.event("host.browser.message", buildJsonObject {
-                put("session", "s-1")
-                put("name", "bridge")
-                put("message", "solved")
-            })
-            val reply = result.second.get(30, TimeUnit.SECONDS)
-            val warnings = reply.ok!!["warnings"].toString()
-            assertTrue(WebViewTranslation.END_INTERACTION_WARNING in warnings, warnings)
         }
     }
 

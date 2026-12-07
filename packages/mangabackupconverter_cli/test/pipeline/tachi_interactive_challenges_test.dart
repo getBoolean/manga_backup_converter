@@ -52,7 +52,7 @@ void main() {
     await runtime.attach(owner);
     try {
       check(runtime.runtime()).isA<SourceSuccess<TachiRuntime>>();
-      await runtime.scope!.worker(WorkerKind.jvm);
+      await runtime.scope!.worker();
     } finally {
       await owner.close();
     }

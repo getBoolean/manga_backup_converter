@@ -47,16 +47,16 @@ Future<void> runRuntimeCheck(List<String> args) async {
         report['tachi'] = <String, Object?>{'error': failure.toString()};
       case SourceSuccess<TachiWorkerLocation>(value: final TachiWorkerLocation location):
         final scope = ConversionRuntimeScope(
-          workers: <WorkerKind, WorkerSpec>{WorkerKind.jvm: location.spec(browser: false)},
+          workerSpec: location.spec(browser: false),
           limits: location.limits,
         );
         scopes.add(scope);
-        final SourceOutcome<WorkerSupervisor> started = await scope.worker(WorkerKind.jvm);
+        final SourceOutcome<WorkerSupervisor> started = await scope.worker();
         report['tachi'] = switch (started) {
           SourceSuccess<WorkerSupervisor>(value: final WorkerSupervisor s) => <String, Object?>{
             'java': location.java,
             'pid': s.handshake?.pid,
-            'protocol': '${s.handshake?.protocolVersion}.${s.handshake?.protocolMinor}',
+            'protocol': '${s.handshake?.protocolVersion}',
           },
           SourceFailed<WorkerSupervisor>(:final SourceFailure failure) => <String, Object?>{'error': '$failure'},
         };

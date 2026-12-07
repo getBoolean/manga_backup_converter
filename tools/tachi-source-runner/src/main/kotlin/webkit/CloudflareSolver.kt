@@ -55,14 +55,6 @@ class CloudflareSolver(private val bridge: BrowserBridge, private val boundMs: L
             ?: throw InteractionRequiredException("Cloudflare challenge outside a source operation", SHOW)
         val sourceId = operation.sourceId
             ?: throw InteractionRequiredException("Cloudflare challenge outside a source operation", SHOW)
-        // Without endInteraction the show could only end when the user closes the window.
-        if (!bridge.supports(HostBrowserOp.END_INTERACTION)) {
-            throw InteractionRequiredException(
-                "Cloudflare challenge at ${request.url.host}: the supervisor speaks protocol 1.${bridge.protocolMinor}, " +
-                    "which cannot end a shown window on completion",
-                SHOW,
-            )
-        }
         fun call(r: HostBrowserRequest): JsonObject = await(bridge.request(environment, r))
         val cookies = BrowserCookies(environment.cookieJar, ::call)
         val url = request.url.toString()

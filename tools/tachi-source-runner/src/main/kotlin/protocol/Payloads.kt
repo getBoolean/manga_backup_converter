@@ -2,7 +2,6 @@ package mangabackup.tachi.protocol
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
 import mangabackup.tachi.host.HostSettings
@@ -36,11 +35,7 @@ enum class WorkerOp(
 }
 
 /** Reverse operations the worker sends in `rreq` frames (Dart `HostBrowserOperation`). */
-enum class HostBrowserOp(
-    val wire: String,
-    /** The protocol minor that introduced it; a supervisor that negotiated less is never sent it. */
-    val sinceMinor: Int = 0,
-) {
+enum class HostBrowserOp(val wire: String) {
     OPEN("host.browser.open"),
     LOAD("host.browser.load"),
     LOAD_DATA("host.browser.loadData"),
@@ -51,11 +46,7 @@ enum class HostBrowserOp(
     SET_USER_AGENT("host.browser.setUserAgent"),
     SHOW("host.browser.show"),
     CLOSE("host.browser.close"),
-    END_INTERACTION("host.browser.endInteraction", sinceMinor = 3),
-    ;
-
-    /** Whether a supervisor that negotiated protocol 1.[minor] may be sent this operation. */
-    fun availableAt(minor: Long): Boolean = minor >= sinceMinor
+    END_INTERACTION("host.browser.endInteraction"),
 }
 
 /** Events the supervisor sends (`event` frames). Decoded leniently: a malformed one is dropped. */
@@ -117,23 +108,12 @@ data class SourceCapabilities(val operations: List<String>, val apiFamilies: Lis
 
 // --- supervisor → worker requests and their replies ------------------------------------------------
 
-/**
- * `handshake`. `protocolMinor` (1.1) must be a non-negative integer when present; an unusable
- * `maxFrameBytes` falls back to the worker's own limit, as the worker always has.
- */
+/** `handshake`: an unusable `maxFrameBytes` falls back to the worker's own limit. */
 @Serializable
 data class HandshakeRequest(
     val protocolVersions: List<Long>,
-    val protocolMinor: JsonElement? = null,
     val maxFrameBytes: JsonElement? = null,
 ) {
-    /** The offered minor: absent (a 1.0 supervisor) is 0. */
-    fun offeredMinor(): Long = when (protocolMinor) {
-        null, JsonNull -> 0L
-        else -> protocolMinor.safeIntegerOrNull()?.takeIf { it >= 0 }
-            ?: throw ProtocolViolation("protocolMinor must be a non-negative integer")
-    }
-
     fun maxFrameBytesOrNull(): Long? = maxFrameBytes?.safeIntegerOrNull()
 }
 
@@ -158,7 +138,6 @@ data class PackageLoadRequest(
     val artifact: ArtifactBinding,
     val path: String,
     val settings: JsonObject,
-    val apiFamily: String? = null,
 )
 
 @Serializable

@@ -198,10 +198,6 @@ mixin ScopedSettingsView {
       }
     }
   }
-
-  /// Whether any value is a string set or any source has scoped settings.
-  /// Both need worker protocol 1.1; a 1.0 worker would reject them.
-  bool get needsProtocol11 => sources.isNotEmpty || values.values.any((Object v) => v is List<String>);
 }
 
 /// Settings that apply to one source of a multi-source package (a Tachi

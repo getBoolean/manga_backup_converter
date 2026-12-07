@@ -12,19 +12,13 @@
 //   --ignore-shutdown      never answer or act on shutdown
 //   --bad-handshake        answer the handshake without its capabilities
 //   --malformed-load=ID    answer package.load for ID with a malformed reply
-//   --minor=N              highest protocol minor the worker speaks (default 1);
-//                          the reply carries the lower of N and the request's
-//   --omit-minor           reply without protocolMinor, like a 1.0 worker
-//   --force-minor=N        reply with protocolMinor N whatever was offered
 //   --limits=JSON          report this handshake `limits` object
-//   --sizing=JSON          report this handshake `sizing` object
 //   --prepare-lie          artifact.prepare reports a digest that is not the output's
 //
 // Every event the worker receives is recorded (stats `events`); a reply to a
 // `fake.reverse` request carries `eventsAtReply`, the event ops seen before
-// the reverse reply arrived. package.load records its `apiFamily` (stats
-// `apiFamilies`, null when absent). `fake.errorTrust` answers
-// artifact-incompatible with that `trust` reason (1.3).
+// the reverse reply arrived. `fake.errorTrust` answers artifact-incompatible
+// with that `trust` reason.
 //
 // artifact.prepare copies inputPath to outputPath, echoes the input binding
 // (a copy keeps its digest) and records trustedSigners; it never needs the
@@ -50,7 +44,6 @@ final Map<String, Object?> _settings = <String, Object?>{};
 final List<Object?> _disposed = <Object?>[];
 final List<Object?> _prepared = <Object?>[];
 final List<Map<String, Object?>> _events = <Map<String, Object?>>[];
-final Map<String, Object?> _apiFamilies = <String, Object?>{};
 int _active = 0;
 int _maxActive = 0;
 int _handleCounter = 0;
@@ -136,19 +129,12 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
         _write(_res(id, ok: <String, Object?>{'protocolVersion': 1, 'worker': 'fake'}));
         return;
       }
-      final int ownMinor = int.parse(_arg('minor') ?? '1');
-      final int offered = payload['protocolMinor'] as int? ?? 0;
       final String? limits = _arg('limits');
-      final String? sizing = _arg('sizing');
       _write(
         _res(
           id,
           ok: <String, Object?>{
             'protocolVersion': 1,
-            if (!args.contains('--omit-minor'))
-              'protocolMinor': _arg('force-minor') != null
-                  ? int.parse(_arg('force-minor')!)
-                  : (ownMinor < offered ? ownMinor : offered),
             'worker': 'fake',
             'pid': pid,
             'capabilities': <String, Object?>{
@@ -156,7 +142,6 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
               'browser': true,
             },
             if (limits != null) 'limits': jsonDecode(limits),
-            if (sizing != null) 'sizing': jsonDecode(sizing),
           },
         ),
       );
@@ -202,7 +187,6 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
             'disposed': _disposed,
             'prepared': _prepared,
             'events': _events,
-            'apiFamilies': _apiFamilies,
           },
         ),
       );
@@ -215,7 +199,6 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
       }
       _loaded[pkg] = (payload['artifact'] as Map<String, Object?>?)?['sha256'] as String? ?? '';
       _settings[pkg] = payload['settings'];
-      _apiFamilies[pkg] = payload['apiFamily'];
       if (_arg('malformed-load') == pkg) {
         _write(_res(id, ok: <String, Object?>{'sources': 'not a list'}));
         return;
