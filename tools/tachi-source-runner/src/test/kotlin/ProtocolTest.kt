@@ -1,0 +1,117 @@
+package mangabackup.tachi
+
+import mangabackup.tachi.host.SizingRule
+import mangabackup.tachi.protocol.ErrorCode
+import mangabackup.tachi.protocol.HandshakeRequest
+import mangabackup.tachi.protocol.HandshakeResponse
+import mangabackup.tachi.protocol.Wire
+import mangabackup.tachi.protocol.WorkerClient
+import mangabackup.tachi.protocol.WorkerError
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+
+class ProtocolTest {
+    @Test
+    fun `handshake reports protocol v1, API families and derived limits`() {
+        WorkerHarness().use { h ->
+            val ok = h.client.callDecoded<HandshakeResponse>(
+                "handshake",
+                payload = Wire.encode(HandshakeRequest(protocolVersions = listOf(1), maxFrameBytes = 16777216)),
+            )
+            assertEquals(1, ok.protocolVersion)
+            assertEquals("tachi-jvm", ok.worker)
+            assertEquals(listOf("tachi-1.4", "tachi-1.5", "tachi-1.6"), ok.capabilities.apiFamilies)
+            assertTrue(ok.capabilities.browser)
+            assertEquals(2, ok.limits!!.poolSize)
+        }
+    }
+
+    @Test
+    fun `sizing rule derives every limit from measured inputs`() {
+        val rule = SizingRule("test", 1.0, 256.0, 64.0, 2000.0, 3.0, 400.0, 900.0, 2.0, 300_000, maxPoolSize = 6)
+        val limits = rule.derive(SizingRule.Inputs(cores = 8, maxHeapMiB = 512))
+        assertEquals(4, limits.poolSize) // heap-bound: (512-256)/64
+        assertEquals(6000, limits.operationDeadlineMs)
+        assertEquals(1800, limits.cancelGraceMs)
+        assertEquals(1800, limits.shutdownGraceMs)
+        assertEquals(1, rule.derive(SizingRule.Inputs(cores = 1, maxHeapMiB = 100)).poolSize)
+        assertEquals(6, rule.derive(SizingRule.Inputs(cores = 32, maxHeapMiB = 4096)).poolSize, "never beyond the measured concurrency")
+        assertNull(rule.browserCloseWaitMs, "no close bound without a measurement")
+        val measured = rule.copy(p99BrowserCloseMs = 674.9)
+        assertEquals(1350, measured.browserCloseWaitMs, "ceil(p99 × graceFactor 2)")
+        assertEquals(674.9, SizingRule.parse(measured.toJson().toString()).p99BrowserCloseMs)
+    }
+
+    @Test
+    fun `without overrides the worker derives every limit from the committed sizing rule and reports it`() {
+        val javaHome = java.io.File(System.getProperty("tachi.javaHome"))
+        val (client, process) = WorkerClient.subprocess(javaHome, System.getProperty("tachi.workerClasspath"), emptyList())
+        try {
+            val ok = client.handshake()
+            val limits = ok.limits!!
+            assertTrue(limits.poolSize!! > 0)
+            assertTrue(limits.operationDeadlineMs!! > 0)
+            assertTrue(limits.cancelGraceMs!! > 0)
+            assertTrue(limits.interactionTimeoutMs!! > 0)
+            assertTrue(limits.shutdownGraceMs!! > 0)
+            client.call("shutdown")
+        } finally {
+            client.close()
+            process.destroyForcibly()
+        }
+    }
+
+    @Test
+    fun `operations before the handshake and unknown operations are protocol violations`() {
+        val (client, _) = WorkerClient.inProcess(WorkerHarness().options)
+        val e = assertThrows<WorkerError> { client.call("search", "x.y") }
+        assertEquals(ErrorCode.PROTOCOL_VIOLATION, e.code)
+        client.handshake()
+        val e2 = assertThrows<WorkerError> { client.call("frobnicate", "x.y") }
+        assertEquals(ErrorCode.PROTOCOL_VIOLATION, e2.code)
+        val e3 = assertThrows<WorkerError> { client.call("search", "x.y") }
+        assertEquals(ErrorCode.RUNTIME_UNAVAILABLE, e3.code)
+        client.close()
+    }
+
+    @Test
+    fun `search and details replies carry durable refs, decimal source IDs and exact chapter numbers`() {
+        val site = FakeSite()
+        WorkerHarness(site.transport()).use { h ->
+            val pkg = h.loadFixture("a")
+            assertTrue(pkg.sources.first().sourceId.isNotEmpty())
+            val result = h.search(pkg, "onimai")
+            val hits = h.hits(result)
+            assertEquals(2, hits.size)
+            assertEquals("2", result.nextCursor)
+            assertEquals(listOf("Author One", "Author Two"), hits[0].authors)
+            val details = h.details(pkg, hits[0])
+            val chapters = details.chapters
+            assertEquals(1.1, chapters[0].chapterNumber!!, 1e-6)
+            assertNull(chapters[1].chapterNumber, "negative sentinel numbers are not sent as numbers")
+            assertEquals(listOf("Group A", "Group B"), chapters[0].scanlators)
+            assertEquals("2023-11-14T22:13:20Z", chapters[0].dateUploaded)
+            assertEquals("completed", details.metadata.status)
+            // Every frame the worker wrote is a well-formed v1 frame of the current generation.
+            for (frame in h.client.receivedFrames) {
+                assertEquals(Wire.VERSION, frame.v)
+                assertEquals(1L, frame.gen)
+            }
+        }
+    }
+
+    @Test
+    fun `a stale settings revision or foreign handle is a stale-reference`() {
+        WorkerHarness(FakeSite().transport()).use { h ->
+            val pkg = h.loadFixture("a")
+            val hit = h.hits(h.search(pkg, "x"))[0]
+            val stale = pkg.copy(revision = "other")
+            assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.search(stale, "x") }.code)
+            val forged = hit.copy(handle = "h999")
+            assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.details(pkg, forged) }.code)
+        }
+    }
+}

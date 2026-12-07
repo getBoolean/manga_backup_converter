@@ -1,0 +1,25 @@
+name: source_runtime_testing
+description: >-
+  Test support for source runtimes: the fake BrowserPort, the reusable
+  BrowserPort contract suite, and wire-vector helpers. Consume
+  only as a dev dependency.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+
+dependencies:
+  checks: ^0.3.0
+  crypto: ^3.0.0
+  http: ^1.2.0
+  meta: ^1.12.0
+  path: ^1.9.0
+  source_runtime:
+    path: ../source_runtime
+  test: ^1.24.0
+
+dev_dependencies:
+  app_lints:
+    path: ../app_lints

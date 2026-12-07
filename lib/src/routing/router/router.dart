@@ -1,3 +1,5 @@
+// Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -5,7 +7,7 @@ import 'package:mangabackupconverter/src/routing/presentation/routes/books_route
 import 'package:mangabackupconverter/src/routing/presentation/routes/setting_details_route.dart';
 import 'package:mangabackupconverter/src/routing/presentation/routes/settings_route.dart';
 
-final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
 );
 
@@ -17,7 +19,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>(
 
 GoRouter createRouter() {
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/',
     routes: <RouteBase>[
       GoRoute(
