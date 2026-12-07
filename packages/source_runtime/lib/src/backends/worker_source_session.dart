@@ -1,5 +1,6 @@
 import 'package:source_runtime/src/backends/protocol_payloads.dart';
 import 'package:source_runtime/src/backends/worker_supervisor.dart';
+import 'package:source_runtime/src/backends/worker_types.dart';
 import 'package:source_runtime/src/contracts/cancellation.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';

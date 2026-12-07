@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:source_runtime/src/backends/worker_supervisor.dart';
+import 'package:source_runtime/src/backends/worker_types.dart';
 import 'package:source_runtime/src/contracts/browser_port.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';
@@ -9,14 +9,14 @@ import 'package:source_runtime/src/contracts/outcome.dart';
 /// Returns `null` to refuse (a package may not claim another's identity).
 typedef BrowserSourceResolver = SourceIdentity? Function(String? packageId, String sourceId);
 
-/// Sends a worker-bound event, normally [WorkerSupervisor.sendEvent].
+/// Sends a worker-bound event, normally `WorkerSupervisor.sendEvent`.
 typedef WorkerEventSink = void Function(String op, Map<String, Object?> payload, {required int generation});
 
 /// Serves KTD4 `host.browser.*` reverse requests of one worker from a
 /// [BrowserPort].
 ///
 /// Sessions are scoped to the package and worker generation that opened them.
-/// Wire [fence] to [WorkerSupervisor.onGenerationFenced] and call [close] when
+/// Wire [fence] to `WorkerSupervisor.onGenerationFenced` and call [close] when
 /// the owning conversion scope ends.
 class BrowserReverseBridge {
   BrowserReverseBridge({

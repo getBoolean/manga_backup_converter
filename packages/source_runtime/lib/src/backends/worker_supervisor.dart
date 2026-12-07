@@ -2,354 +2,24 @@
 ///
 /// One [WorkerSupervisor] owns one worker process at a time (the shared JVM
 /// worker) and speaks protocol v1 to it.
-/// [ConversionRuntimeScope] owns at most one supervisor for the lifetime of a
-/// conversion.
 library;
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/src/backends/artifact_cache.dart';
-import 'package:source_runtime/src/backends/browser_reverse_bridge.dart';
 import 'package:source_runtime/src/backends/protocol.dart';
 import 'package:source_runtime/src/backends/redaction.dart';
+import 'package:source_runtime/src/backends/worker_call.dart';
 import 'package:source_runtime/src/backends/worker_process.dart';
+import 'package:source_runtime/src/backends/worker_types.dart';
 import 'package:source_runtime/src/contracts/background_gate.dart';
-import 'package:source_runtime/src/contracts/browser_port.dart';
 import 'package:source_runtime/src/contracts/cancellation.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';
-
-/// Where a supervisor's runtime limits come from (KTD25).
-///
-/// - [SupervisorLimits]: the caller supplies every limit; worker-reported
-///   limits are recorded in the handshake but not used.
-/// - [AdoptWorkerLimits]: the caller opts in to the limits the worker reports
-///   in its handshake (derived from its benchmarked sizing rule on this
-///   device). Any limit the caller supplies takes precedence. A limit neither
-///   side supplies fails the start: nothing is invented.
-sealed class SupervisorLimitsPolicy {
-  const SupervisorLimitsPolicy();
-
-  /// The KTD4 frame limit; a protocol rule, not a worker-reported value.
-  int get maxFrameBytes;
-}
-
-/// Runtime limits for a supervised worker (KTD25).
-///
-/// Every value is required: no default ships without benchmark evidence.
-/// Contract tests pass small overrides. [maxFrameBytes] is the KTD4 protocol
-/// rule and is overridable only so tests can exercise the limit cheaply.
-@immutable
-final class SupervisorLimits extends SupervisorLimitsPolicy {
-  const SupervisorLimits({
-    required this.maxConcurrentPackages,
-    required this.operationDeadline,
-    required this.cancelGrace,
-    required this.interactionTimeout,
-    required this.shutdownGrace,
-    this.maxFrameBytes = protocolMaxFrameBytes,
-  }) : assert(maxConcurrentPackages > 0, 'maxConcurrentPackages must be positive');
-
-  /// Packages that may execute concurrently in the worker's thread pool.
-  final int maxConcurrentPackages;
-
-  /// Deadline per operation, measured from dispatch (queue wait excluded).
-  final Duration operationDeadline;
-
-  /// Time allowed after a cooperative cancel before the worker is restarted.
-  final Duration cancelGrace;
-
-  /// Bound on a visible user browser interaction; that time is excluded from
-  /// [operationDeadline]. The show itself answers `interaction-required` at
-  /// this bound; the supervisor escalates only a show still pending a
-  /// [cancelGrace] later. A 1.3 worker is told when the exclusion starts and
-  /// ends (`interaction.started`, `interaction.ended`).
-  final Duration interactionTimeout;
-
-  /// Bound on graceful shutdown before the process is killed.
-  final Duration shutdownGrace;
-
-  @override
-  final int maxFrameBytes;
-}
-
-/// Adopts the limits a worker reports in its handshake (`limits`, KTD25),
-/// with every caller-supplied limit taking precedence.
-///
-/// [handshakeDeadline] bounds the handshake itself, before the worker has
-/// reported anything; the caller must choose it. After each handshake
-/// (including restarts) the supervisor resolves its [SupervisorLimits] from
-/// the caller's values and the worker's `poolSize`, `operationDeadlineMs`,
-/// `cancelGraceMs`, `interactionTimeoutMs` and `shutdownGraceMs`. A limit
-/// missing from both fails the start with [RuntimeUnavailableFailure].
-@immutable
-final class AdoptWorkerLimits extends SupervisorLimitsPolicy {
-  const AdoptWorkerLimits({
-    required this.handshakeDeadline,
-    this.maxConcurrentPackages,
-    this.operationDeadline,
-    this.cancelGrace,
-    this.interactionTimeout,
-    this.shutdownGrace,
-    this.maxFrameBytes = protocolMaxFrameBytes,
-  });
-
-  /// Deadline for the handshake reply.
-  final Duration handshakeDeadline;
-  final int? maxConcurrentPackages;
-  final Duration? operationDeadline;
-  final Duration? cancelGrace;
-  final Duration? interactionTimeout;
-  final Duration? shutdownGrace;
-
-  @override
-  final int maxFrameBytes;
-
-  /// Names of the limits neither the caller nor [reported] supplies, using
-  /// the handshake's wire names.
-  List<String> missing(WorkerReportedLimits? reported) => <String>[
-    if ((maxConcurrentPackages ?? reported?.poolSize) == null) 'poolSize',
-    if ((operationDeadline ?? reported?.operationDeadline) == null) 'operationDeadlineMs',
-    if ((cancelGrace ?? reported?.cancelGrace) == null) 'cancelGraceMs',
-    if ((interactionTimeout ?? reported?.interactionTimeout) == null) 'interactionTimeoutMs',
-    if ((shutdownGrace ?? reported?.shutdownGrace) == null) 'shutdownGraceMs',
-  ];
-
-  /// The effective limits: each caller value, else the worker's. Throws
-  /// [ArgumentError] when [missing] is not empty.
-  SupervisorLimits resolve(WorkerReportedLimits? reported) {
-    final List<String> absent = missing(reported);
-    if (absent.isNotEmpty) throw ArgumentError('No value for ${absent.join(', ')}');
-    return SupervisorLimits(
-      maxConcurrentPackages: maxConcurrentPackages ?? reported!.poolSize!,
-      operationDeadline: operationDeadline ?? reported!.operationDeadline!,
-      cancelGrace: cancelGrace ?? reported!.cancelGrace!,
-      interactionTimeout: interactionTimeout ?? reported!.interactionTimeout!,
-      shutdownGrace: shutdownGrace ?? reported!.shutdownGrace!,
-      maxFrameBytes: maxFrameBytes,
-    );
-  }
-}
-
-/// A package hosted by the worker, retained so a restart can reload it from
-/// its verified artifact with its current settings.
-final class WorkerPackage {
-  WorkerPackage({required this.packageId, required this.artifact, required this.settings});
-
-  final String packageId;
-
-  /// Lease on the verified, privately staged artifact.
-  final ArtifactLease artifact;
-
-  /// Settings snapshot; secrets are sent to the worker but never logged.
-  final SettingsSnapshot settings;
-
-  /// The same package with [settings] replaced.
-  WorkerPackage withSettings(SettingsSnapshot settings) =>
-      WorkerPackage(packageId: packageId, artifact: artifact, settings: settings);
-}
-
-/// A worker-initiated `host.browser.*` request (KTD4 reverse request).
-final class ReverseRequest {
-  const ReverseRequest({
-    required this.op,
-    required this.payload,
-    required this.packageId,
-    required this.generation,
-    required this.cancel,
-    this.interactionTimeout,
-  });
-
-  final String op;
-  final Map<String, Object?> payload;
-
-  /// Package whose operation issued the request.
-  final String? packageId;
-  final int generation;
-
-  /// Cancelled when the originating operation's deadline expires or the
-  /// worker generation changes.
-  final CancellationToken cancel;
-
-  /// The supervisor's bound on a visible interaction, from its effective
-  /// limits; a handler passes it to `showBrowserInteraction` for
-  /// `host.browser.show`.
-  final Duration? interactionTimeout;
-
-  /// Whether the request is a visible interaction, whose time is excluded
-  /// from the operation deadline.
-  bool get isInteraction => op == 'host.browser.show';
-}
-
-/// Handles reverse requests, typically by forwarding to a `BrowserPort`.
-typedef ReverseRequestHandler = Future<SourceOutcome<Map<String, Object?>>> Function(ReverseRequest request);
-
-/// Supervisor lifecycle states.
-enum WorkerState { idle, starting, ready, restarting, failed, closed }
-
-/// Something the conversion report must record.
-sealed class SupervisorEvent {
-  const SupervisorEvent(this.generation);
-
-  final int generation;
-}
-
-/// A worker process completed its handshake.
-final class WorkerStartedEvent extends SupervisorEvent {
-  const WorkerStartedEvent(super.generation, this.pid);
-
-  final int pid;
-}
-
-/// An in-flight operation of another package was re-queued after a restart
-/// and reported as `worker-restarted` (KTD4: once only).
-final class OperationRequeuedEvent extends SupervisorEvent {
-  const OperationRequeuedEvent(super.generation, this.packageId, this.op);
-
-  final String packageId;
-  final String op;
-}
-
-/// The worker was restarted.
-final class WorkerRestartedEvent extends SupervisorEvent {
-  const WorkerRestartedEvent(
-    super.generation, {
-    required this.reason,
-    required this.requeued,
-    required this.failed,
-    required this.reloadFailures,
-  });
-
-  final String reason;
-
-  /// Packages whose interrupted operations were re-queued.
-  final List<String> requeued;
-
-  /// Packages whose operations failed because they were interrupted twice.
-  final List<String> failed;
-
-  /// Packages that could not be reloaded from their verified artifacts.
-  final List<String> reloadFailures;
-}
-
-/// The session failed visibly (protocol violation or failed restart).
-final class WorkerFailedEvent extends SupervisorEvent {
-  const WorkerFailedEvent(super.generation, this.failure);
-
-  final SourceFailure failure;
-}
-
-class _Call {
-  _Call({
-    required this.packageId,
-    required this.op,
-    required this.payload,
-    required this.cancel,
-    this.deadline,
-    this.coalesceKey,
-    this.control = false,
-  });
-
-  final String? packageId;
-  final String op;
-  final Map<String, Object?> payload;
-
-  /// `null` means the supervisor's operation deadline, resolved at dispatch.
-  final Duration? deadline;
-  final CancellationToken cancel;
-  final String? coalesceKey;
-
-  /// Handshake, shutdown and restart reloads bypass the package queue.
-  final bool control;
-  final Completer<SourceOutcome<Map<String, Object?>>> completer = Completer<SourceOutcome<Map<String, Object?>>>();
-  final List<CancellationSource> reverseCancels = <CancellationSource>[];
-
-  String? requestId;
-  int requeues = 0;
-
-  /// The caller has been answered (cancelled or superseded); the reply is
-  /// discarded when it arrives, but the package slot stays held until then.
-  bool abandoned = false;
-  bool timedOut = false;
-  Timer? graceTimer;
-  Timer? interactionTimer;
-  int interactions = 0;
-
-  /// Time since the current run of overlapping interactions began.
-  final Stopwatch interactionClock = Stopwatch();
-
-  Timer? _deadlineTimer;
-  Duration _remaining = Duration.zero;
-  final Stopwatch _clock = Stopwatch();
-  void Function()? _onExpire;
-
-  bool get isAnswered => completer.isCompleted;
-
-  void answer(SourceOutcome<Map<String, Object?>> outcome) {
-    if (!completer.isCompleted) completer.complete(outcome);
-  }
-
-  void startDeadline(Duration deadline, void Function() onExpire) {
-    _onExpire = onExpire;
-    _remaining = deadline;
-    _resumeDeadline();
-  }
-
-  void pauseDeadline() {
-    final Timer? timer = _deadlineTimer;
-    if (timer == null) return;
-    timer.cancel();
-    _deadlineTimer = null;
-    _remaining -= _clock.elapsed;
-    _clock
-      ..stop()
-      ..reset();
-  }
-
-  void resumeDeadline() {
-    if (_deadlineTimer != null || _onExpire == null || timedOut) return;
-    _resumeDeadline();
-  }
-
-  void _resumeDeadline() {
-    _clock
-      ..reset()
-      ..start();
-    _deadlineTimer = Timer(_remaining.isNegative ? Duration.zero : _remaining, () {
-      _deadlineTimer = null;
-      _onExpire?.call();
-    });
-  }
-
-  void stopTimers() {
-    _deadlineTimer?.cancel();
-    _deadlineTimer = null;
-    graceTimer?.cancel();
-    interactionTimer?.cancel();
-    for (final CancellationSource c in reverseCancels) {
-      c.cancel('operation settled');
-    }
-    reverseCancels.clear();
-  }
-
-  void resetForRequeue() {
-    stopTimers();
-    requestId = null;
-    timedOut = false;
-    interactions = 0;
-    interactionTimer = null;
-    interactionClock
-      ..stop()
-      ..reset();
-    _onExpire = null;
-  }
-}
 
 /// Supervises one worker process speaking protocol v1.
 ///
@@ -419,6 +89,16 @@ class WorkerSupervisor {
 
   static void _discardLog(String _) {}
 
+  /// Operations behind [gate], and whether backgrounding interrupts them in
+  /// flight. Any other operation is never gated.
+  static final Map<String, bool> _gatedOps = <String, bool>{
+    WorkerOperation.search.wire: true,
+    WorkerOperation.details.wire: true,
+    WorkerOperation.artifactPrepare.wire: false,
+    WorkerOperation.packageLoad.wire: false,
+    WorkerOperation.settingsUpdate.wire: false,
+  };
+
   WorkerState _state = WorkerState.idle;
   int _generation = 0;
   int _counter = 0;
@@ -435,11 +115,8 @@ class WorkerSupervisor {
 
   final Set<WorkerProcess> _live = <WorkerProcess>{};
   final List<Future<void>> _drains = <Future<void>>[];
-  final Map<String, _Call> _inFlight = <String, _Call>{};
-  final Set<String> _busy = <String>{};
-  final Map<String, Queue<_Call>> _queues = <String, Queue<_Call>>{};
-  final List<String> _queueOrder = <String>[];
-  int _roundRobin = 0;
+  final Map<String, WorkerCall> _inFlight = <String, WorkerCall>{};
+  final PackageCallQueue _queue = PackageCallQueue();
   final Map<String, WorkerPackage> _packages = <String, WorkerPackage>{};
   final List<SupervisorEvent> _events = <SupervisorEvent>[];
 
@@ -552,9 +229,7 @@ class WorkerSupervisor {
   /// producer and converter version plus [hostCompatibility]. [verifier]
   /// runs on the admitted bytes like any other cache admission.
   ///
-  /// Fails without contacting the worker when [trust] holds no signer, and
-  /// before sending when the worker speaks protocol 1.0 (it would ignore
-  /// `trustedSigners`).
+  /// Fails without contacting the worker when [trust] holds no signer.
   Future<SourceOutcome<ArtifactLease>> prepareArtifact({
     required String packageId,
     required ArtifactLease input,
@@ -596,12 +271,16 @@ class WorkerSupervisor {
         ),
         cancel: cancel,
       );
-      switch (prepared) {
-        case SourceFailed<ArtifactPrepareResponse>(:final SourceFailure failure):
-          return SourceFailed<ArtifactLease>(failure);
-        case SourceSuccess<ArtifactPrepareResponse>(:final ArtifactPrepareResponse value):
-          return await _admitPrepared(File(outputPath), value, cache, hostCompatibility, verifier);
-      }
+      return switch (prepared) {
+        SourceFailed<ArtifactPrepareResponse>(:final SourceFailure failure) => SourceFailed<ArtifactLease>(failure),
+        SourceSuccess<ArtifactPrepareResponse>(:final ArtifactPrepareResponse value) => await _admitPrepared(
+          File(outputPath),
+          value,
+          cache,
+          hostCompatibility,
+          verifier,
+        ),
+      };
     } finally {
       try {
         await staging.delete(recursive: true);
@@ -733,16 +412,6 @@ class WorkerSupervisor {
     );
   }
 
-  /// Operations behind [gate], and whether backgrounding interrupts them in
-  /// flight. Any other operation is never gated.
-  static final Map<String, bool> _gatedOps = <String, bool>{
-    WorkerOperation.search.wire: true,
-    WorkerOperation.details.wire: true,
-    WorkerOperation.artifactPrepare.wire: false,
-    WorkerOperation.packageLoad.wire: false,
-    WorkerOperation.settingsUpdate.wire: false,
-  };
-
   Future<SourceOutcome<Map<String, Object?>>> _call(
     String packageId,
     String op,
@@ -753,7 +422,7 @@ class WorkerSupervisor {
   }) {
     final SourceFailure? failure = _unavailable();
     if (failure != null) return Future<SourceOutcome<Map<String, Object?>>>.value(SourceFailed(failure));
-    final c = _Call(
+    final c = WorkerCall(
       packageId: packageId,
       op: op,
       payload: payload,
@@ -762,11 +431,7 @@ class WorkerSupervisor {
       coalesceKey: coalesceKey,
     );
     if (coalesceKey != null) _supersede(packageId, coalesceKey);
-    final Queue<_Call> queue = _queues.putIfAbsent(packageId, () {
-      _queueOrder.add(packageId);
-      return Queue<_Call>();
-    });
-    queue.add(c);
+    _queue.enqueue(packageId, c);
     if (c.cancel.isCancelled) {
       _onCancel(c);
     } else {
@@ -799,28 +464,22 @@ class WorkerSupervisor {
   }
 
   void _supersede(String packageId, String key) {
-    final Queue<_Call>? queue = _queues[packageId];
-    if (queue != null) {
-      queue.removeWhere((_Call c) {
-        if (c.coalesceKey != key) return false;
-        c.answer(const SourceFailed<Map<String, Object?>>(CancelledFailure('Superseded by a newer request')));
-        return true;
-      });
-    }
-    for (final _Call c in _inFlight.values) {
+    const superseded = SourceFailed<Map<String, Object?>>(CancelledFailure('Superseded by a newer request'));
+    _queue.supersedeQueued(packageId, key, superseded);
+    for (final WorkerCall c in _inFlight.values) {
       if (c.packageId == packageId && c.coalesceKey == key && !c.abandoned) {
         c
           ..abandoned = true
-          ..answer(const SourceFailed<Map<String, Object?>>(CancelledFailure('Superseded by a newer request')));
+          ..answer(superseded);
       }
     }
   }
 
-  void _onCancel(_Call c) {
+  void _onCancel(WorkerCall c) {
     if (c.isAnswered) return;
     final String reason = c.cancel.reason ?? 'cancelled';
     if (c.requestId == null) {
-      _queues[c.packageId]?.remove(c);
+      _queue.remove(c);
       c.answer(SourceFailed<Map<String, Object?>>(CancelledFailure(reason)));
       return;
     }
@@ -832,29 +491,18 @@ class WorkerSupervisor {
 
   void _pump() {
     if (_state != WorkerState.ready) return;
-    while (_busy.length < _limits!.maxConcurrentPackages) {
-      final _Call? next = _nextQueued();
+    while (_queue.busyCount < _limits!.maxConcurrentPackages) {
+      final WorkerCall? next = _queue.nextReady();
       if (next == null) return;
       _dispatch(next);
     }
   }
 
-  _Call? _nextQueued() {
-    for (var i = 0; i < _queueOrder.length; i++) {
-      final String pkg = _queueOrder[(_roundRobin + i) % _queueOrder.length];
-      final Queue<_Call>? queue = _queues[pkg];
-      if (queue == null || queue.isEmpty || _busy.contains(pkg)) continue;
-      _roundRobin = (_roundRobin + i + 1) % _queueOrder.length;
-      return queue.removeFirst();
-    }
-    return null;
-  }
-
-  void _dispatch(_Call c) {
+  void _dispatch(WorkerCall c) {
     final id = '$_generation-${++_counter}';
     c.requestId = id;
     _inFlight[id] = c;
-    if (!c.control && c.packageId != null) _busy.add(c.packageId!);
+    if (!c.control && c.packageId != null) _queue.markBusy(c.packageId!);
     final frame = ProtocolFrame(
       type: FrameType.request,
       id: id,
@@ -867,12 +515,29 @@ class WorkerSupervisor {
       _send(frame);
     } on ProtocolException catch (e) {
       _inFlight.remove(id);
-      _busy.remove(c.packageId);
+      _queue.markIdle(c.packageId);
       c.answer(SourceFailed<Map<String, Object?>>(ProtocolViolationFailure('Request not sent: ${e.message}')));
       scheduleMicrotask(_pump);
       return;
     }
     c.startDeadline(c.deadline ?? _limits!.operationDeadline, () => _onDeadline(c));
+  }
+
+  Future<SourceOutcome<R>> _sendControl<R extends ProtocolPayload>(
+    WorkerRequest<R> request, {
+    String? packageId,
+    Duration? deadline,
+  }) async {
+    final c = WorkerCall(
+      packageId: packageId,
+      op: request.operation.wire,
+      payload: request.toJson(),
+      deadline: deadline,
+      cancel: CancellationToken.none,
+      control: true,
+    );
+    _dispatch(c);
+    return _decode(request.operation.wire, await c.completer.future, request.decodeResponse);
   }
 
   void _send(ProtocolFrame frame) {
@@ -887,7 +552,7 @@ class WorkerSupervisor {
     }
   }
 
-  void _sendCancel(_Call c) {
+  void _sendCancel(WorkerCall c) {
     final String? id = c.requestId;
     if (id == null) return;
     try {
@@ -897,7 +562,7 @@ class WorkerSupervisor {
     }
   }
 
-  void _onDeadline(_Call c) {
+  void _onDeadline(WorkerCall c) {
     if (c.requestId == null || !_inFlight.containsKey(c.requestId)) return;
     if (c.control) {
       _inFlight.remove(c.requestId);
@@ -938,26 +603,15 @@ class WorkerSupervisor {
       return const SourceFailed<HandshakeResponse>(RuntimeUnavailableFailure('Runtime closed during startup'));
     }
     _attach(process);
-    final request = HandshakeRequest(
-      protocolVersions: const <int>[protocolVersion],
-      maxFrameBytes: limitsPolicy.maxFrameBytes,
-    );
-    final c = _Call(
-      packageId: null,
-      op: request.operation.wire,
-      payload: request.toJson(),
+    final SourceOutcome<HandshakeResponse> outcome = await _sendControl(
+      HandshakeRequest(
+        protocolVersions: const <int>[protocolVersion],
+        maxFrameBytes: limitsPolicy.maxFrameBytes,
+      ),
       deadline: switch (limitsPolicy) {
         final SupervisorLimits l => l.operationDeadline,
         final AdoptWorkerLimits a => a.handshakeDeadline,
       },
-      cancel: CancellationToken.none,
-      control: true,
-    );
-    _dispatch(c);
-    final SourceOutcome<HandshakeResponse> outcome = _decode(
-      request.operation.wire,
-      await c.completer.future,
-      request.decodeResponse,
     );
     if (outcome case SourceSuccess<HandshakeResponse>(:final HandshakeResponse value)) {
       if (value.protocolVersion != protocolVersion) {
@@ -1025,14 +679,14 @@ class WorkerSupervisor {
     }
     switch (frame.type) {
       case FrameType.response:
-        final _Call? c = _inFlight.remove(frame.id);
+        final WorkerCall? c = _inFlight.remove(frame.id);
         if (c == null) {
           unawaited(_fail(ProtocolViolationFailure('Reply for unknown request ${frame.id}')));
           return;
         }
         _settle(c, frame);
       case FrameType.reverseRequest:
-        final _Call? origin = _inFlight[frame.originId];
+        final WorkerCall? origin = _inFlight[frame.originId];
         if (origin == null || frame.op == null || !frame.op!.startsWith('host.')) {
           unawaited(
             _fail(ProtocolViolationFailure('Orphaned reverse request ${frame.id} (originating ${frame.originId})')),
@@ -1045,9 +699,9 @@ class WorkerSupervisor {
     }
   }
 
-  void _settle(_Call c, ProtocolFrame frame) {
+  void _settle(WorkerCall c, ProtocolFrame frame) {
     c.stopTimers();
-    if (!c.control) _busy.remove(c.packageId);
+    if (!c.control) _queue.markIdle(c.packageId);
     final Map<String, Object?>? error = frame.error;
     final SourceOutcome<Map<String, Object?>> outcome = error == null
         ? SourceSuccess<Map<String, Object?>>(frame.ok ?? const <String, Object?>{})
@@ -1060,7 +714,7 @@ class WorkerSupervisor {
     _pump();
   }
 
-  Future<void> _handleReverse(ProtocolFrame frame, _Call origin) async {
+  Future<void> _handleReverse(ProtocolFrame frame, WorkerCall origin) async {
     final int generation = _generation;
     final WorkerProcess? process = _process;
     final ReverseRequestHandler? handler = onReverseRequest;
@@ -1074,26 +728,7 @@ class WorkerSupervisor {
       cancel: cancel.token,
       interactionTimeout: _limits?.interactionTimeout,
     );
-    if (request.isInteraction) {
-      final SupervisorLimits limits = _limits!;
-      origin
-        ..interactions += 1
-        ..pauseDeadline();
-      // The show's own bound ends the interaction as interaction-required
-      // (showBrowserInteraction). This backstop only escalates a show that
-      // overruns that bound by a whole cancel grace, like a deadline.
-      origin.interactionTimer ??= Timer(limits.interactionTimeout + limits.cancelGrace, () => _onDeadline(origin));
-      if (origin.interactions == 1) {
-        origin.interactionClock
-          ..reset()
-          ..start();
-        sendEvent(
-          WorkerInteractionStarted.op,
-          WorkerInteractionStarted(of: frame.originId!, timeout: limits.interactionTimeout).toJson(),
-          generation: generation,
-        );
-      }
-    }
+    if (request.isInteraction) _beginInteraction(origin, frame.originId!, generation);
     SourceOutcome<Map<String, Object?>> outcome;
     try {
       outcome = handler == null
@@ -1107,20 +742,7 @@ class WorkerSupervisor {
     // call for its re-send: its bookkeeping belongs to the old generation
     // and must not touch the re-sent call's interaction count or timers.
     if (request.isInteraction && generation == _generation) {
-      origin.interactions -= 1;
-      if (origin.interactions == 0) {
-        origin.interactionTimer?.cancel();
-        origin.interactionTimer = null;
-        origin.interactionClock.stop();
-        origin.resumeDeadline();
-        // Written before this show's rres, so the worker resumes its engine
-        // deadline before it sees the reply. Dropped for a fenced generation.
-        sendEvent(
-          WorkerInteractionEnded.op,
-          WorkerInteractionEnded(of: frame.originId!, paused: origin.interactionClock.elapsed).toJson(),
-          generation: generation,
-        );
-      }
+      _endInteraction(origin, frame.originId!, generation);
     }
     // A late reply after a generation change is discarded, never delivered
     // to a newer request.
@@ -1147,6 +769,43 @@ class WorkerSupervisor {
     }
   }
 
+  void _beginInteraction(WorkerCall origin, String originId, int generation) {
+    final SupervisorLimits limits = _limits!;
+    origin
+      ..interactions += 1
+      ..pauseDeadline();
+    // The show's own bound ends the interaction as interaction-required
+    // (showBrowserInteraction). This backstop only escalates a show that
+    // overruns that bound by a whole cancel grace, like a deadline.
+    origin.interactionTimer ??= Timer(limits.interactionTimeout + limits.cancelGrace, () => _onDeadline(origin));
+    if (origin.interactions == 1) {
+      origin.interactionClock
+        ..reset()
+        ..start();
+      sendEvent(
+        WorkerInteractionStarted.op,
+        WorkerInteractionStarted(of: originId, timeout: limits.interactionTimeout).toJson(),
+        generation: generation,
+      );
+    }
+  }
+
+  void _endInteraction(WorkerCall origin, String originId, int generation) {
+    origin.interactions -= 1;
+    if (origin.interactions != 0) return;
+    origin.interactionTimer?.cancel();
+    origin.interactionTimer = null;
+    origin.interactionClock.stop();
+    origin.resumeDeadline();
+    // Written before this show's rres, so the worker resumes its engine
+    // deadline before it sees the reply. Dropped for a fenced generation.
+    sendEvent(
+      WorkerInteractionEnded.op,
+      WorkerInteractionEnded(of: originId, paused: origin.interactionClock.elapsed).toJson(),
+      generation: generation,
+    );
+  }
+
   void _onExit(WorkerProcess process, int code) {
     _live.remove(process);
     if (!identical(process, _process) || _closing) return;
@@ -1168,9 +827,9 @@ class WorkerSupervisor {
   }
 
   void _failInFlight(SourceFailure failure) {
-    final List<_Call> calls = _inFlight.values.toList();
+    final List<WorkerCall> calls = _inFlight.values.toList();
     _inFlight.clear();
-    _busy.clear();
+    _queue.clearBusy();
     for (final c in calls) {
       c
         ..stopTimers()
@@ -1183,13 +842,15 @@ class WorkerSupervisor {
     await process.exitCode;
   }
 
-  void _scheduleRestart(String reason, {_Call? timedOut}) {
+  Future<void> _killAllLive() => Future.wait(<Future<void>>[for (final WorkerProcess p in _live.toList()) _kill(p)]);
+
+  void _scheduleRestart(String reason, {WorkerCall? timedOut}) {
     final Future<void> restart = _restart(reason, timedOut: timedOut);
     _restartFuture = restart;
     unawaited(restart);
   }
 
-  Future<void> _restart(String reason, {_Call? timedOut}) async {
+  Future<void> _restart(String reason, {WorkerCall? timedOut}) async {
     if (_closing || _state != WorkerState.ready) {
       if (timedOut != null && _state == WorkerState.restarting) {
         timedOut.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${timedOut.op} exceeded its deadline')));
@@ -1199,9 +860,9 @@ class WorkerSupervisor {
     _state = WorkerState.restarting;
     final WorkerProcess? old = _process;
     _detach();
-    final List<_Call> interrupted = _inFlight.values.toList();
+    final List<WorkerCall> interrupted = _inFlight.values.toList();
     _inFlight.clear();
-    _busy.clear();
+    _queue.clearBusy();
     _generation++;
     if (old != null) await _kill(old);
     if (!_closing) await _fence(_generation);
@@ -1222,7 +883,7 @@ class WorkerSupervisor {
 
     final requeued = <String>[];
     final failed = <String>[];
-    for (final _Call c in interrupted.reversed) {
+    for (final WorkerCall c in interrupted.reversed) {
       c.stopTimers();
       if (identical(c, timedOut)) {
         c.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${c.op} exceeded its deadline; worker restarted')));
@@ -1234,7 +895,7 @@ class WorkerSupervisor {
         c
           ..requeues = 1
           ..resetForRequeue();
-        _queues[c.packageId]!.addFirst(c);
+        _queue.requeueFront(c.packageId!, c);
         requeued.add(c.packageId!);
         _events.add(OperationRequeuedEvent(_generation, c.packageId!, c.op));
       } else {
@@ -1259,10 +920,7 @@ class WorkerSupervisor {
       if (loaded is SourceFailed<PackageLoadResponse>) {
         reloadFailures.add(package.packageId);
         _packages.remove(package.packageId);
-        final Queue<_Call>? queue = _queues[package.packageId];
-        while (queue != null && queue.isNotEmpty) {
-          queue.removeFirst().answer(SourceFailed<Map<String, Object?>>(loaded.failure));
-        }
+        _queue.drainPackage(package.packageId, SourceFailed<Map<String, Object?>>(loaded.failure));
       }
       if (_closing || _state != WorkerState.restarting) return;
     }
@@ -1289,15 +947,7 @@ class WorkerSupervisor {
       // The staged bytes no longer match the digest trust admitted.
       return SourceFailed<PackageLoadResponse>(TrustFailure(TrustFailureReason.changed, e.message));
     }
-    final c = _Call(
-      packageId: package.packageId,
-      op: request.operation.wire,
-      payload: request.toJson(),
-      cancel: CancellationToken.none,
-      control: true,
-    );
-    _dispatch(c);
-    return _decode(request.operation.wire, await c.completer.future, request.decodeResponse);
+    return _sendControl(request, packageId: package.packageId);
   }
 
   /// Fences every generation below [validFrom] once, notifying
@@ -1322,11 +972,7 @@ class WorkerSupervisor {
     final WorkerProcess? process = _process;
     _detach();
     _failInFlight(failure);
-    for (final Queue<_Call> queue in _queues.values) {
-      while (queue.isNotEmpty) {
-        queue.removeFirst().answer(SourceFailed<Map<String, Object?>>(failure));
-      }
-    }
+    _queue.drainAll(SourceFailed<Map<String, Object?>>(failure));
     _packages.clear();
     if (process != null) await _kill(process);
     await _fence(_generation + 1);
@@ -1340,16 +986,12 @@ class WorkerSupervisor {
 
   Future<void> _closeInternal() async {
     _closing = true;
-    const closed = SourceFailed<Map<String, Object?>>(CancelledFailure('Runtime closed'));
-    for (final Queue<_Call> queue in _queues.values) {
-      while (queue.isNotEmpty) {
-        queue.removeFirst().answer(closed);
-      }
-    }
+    const closedFailure = CancelledFailure('Runtime closed');
+    _queue.drainAll(const SourceFailed<Map<String, Object?>>(closedFailure));
     final WorkerProcess? process = _process;
     if (process != null && _state == WorkerState.ready) {
       const request = ShutdownRequest();
-      final c = _Call(
+      final c = WorkerCall(
         packageId: null,
         op: request.operation.wire,
         payload: request.toJson(),
@@ -1362,13 +1004,7 @@ class WorkerSupervisor {
       await process.exitCode.timeout(_limits!.shutdownGrace, onTimeout: () => -1);
     }
     _detach();
-    for (final _Call c in _inFlight.values) {
-      c
-        ..stopTimers()
-        ..answer(closed);
-    }
-    _inFlight.clear();
-    _busy.clear();
+    _failInFlight(closedFailure);
     final Future<WorkerProcess>? launching = _launching;
     if (launching != null) {
       try {
@@ -1379,133 +1015,16 @@ class WorkerSupervisor {
       // _spawn kills a process whose launch completed after close began.
       await Future<void>.delayed(Duration.zero);
     }
-    await Future.wait(<Future<void>>[for (final WorkerProcess p in _live.toList()) _kill(p)]);
+    await _killAllLive();
     // A restart in progress notices _closing, answers its calls, and starts
     // nothing; wait for it, then for anything it launched meanwhile.
     final Future<void>? restart = _restartFuture;
     if (restart != null) await restart;
-    await Future.wait(<Future<void>>[for (final WorkerProcess p in _live.toList()) _kill(p)]);
+    await _killAllLive();
     await Future.wait(_drains);
     // Every generation is over: late reverse replies are discarded and the
     // owner closes their browser sessions.
     await _fence(_generation + 1);
     _state = WorkerState.closed;
   }
-}
-
-/// Conversion-scoped owner of the Tachi JVM worker (KTD4 ownership): created
-/// before loading, starts the worker on first use, and is closed in a `finally`
-/// covering loading through publication.
-///
-/// With a [browserPort], creates a [BrowserReverseBridge] serving the worker's
-/// `host.browser.*` reverse requests and fences/closes it with the worker.
-class ConversionRuntimeScope {
-  ConversionRuntimeScope({
-    required this.limits,
-    this.workerSpec,
-    this.launcher,
-    this.browserPort,
-    this.resolveBrowserSource,
-    this.onLog,
-    Redactor? redactor,
-    this.onGenerationFenced,
-    this.gate,
-  }) : redactor = redactor ?? Redactor();
-
-  /// Worker spec; `null` makes [worker] return [CapabilityUnavailableFailure].
-  final WorkerSpec? workerSpec;
-
-  /// Limits for the worker: fixed, or adopted from its handshake.
-  final SupervisorLimitsPolicy limits;
-  final WorkerLauncher? launcher;
-
-  /// Browser access for the worker; `null` answers every `host.browser.*`
-  /// request with [CapabilityUnavailableFailure].
-  final BrowserPort? browserPort;
-
-  /// Resolves the identity a worker package may open a browser session for;
-  /// `null` (or a `null` result) refuses the request.
-  final BrowserSourceResolver? resolveBrowserSource;
-  final void Function(String line)? onLog;
-  final Redactor redactor;
-  final FutureOr<void> Function(int generation)? onGenerationFenced;
-
-  /// The app-lifecycle gate every worker call passes through.
-  final BackgroundGate? gate;
-
-  WorkerSupervisor? _supervisor;
-  BrowserReverseBridge? _bridge;
-  Future<void>? _closeFuture;
-
-  /// Browser bridge created so far, if any.
-  BrowserReverseBridge? get bridge => _bridge;
-
-  /// Supervisor created so far, if any.
-  WorkerSupervisor? get supervisor => _supervisor;
-
-  /// Runs [body] with a new scope and always awaits [close] afterwards, so a
-  /// failure is returned only after the worker has exited.
-  static Future<T> run<T>(ConversionRuntimeScope scope, Future<T> Function(ConversionRuntimeScope scope) body) async {
-    try {
-      return await body(scope);
-    } finally {
-      await scope.close();
-    }
-  }
-
-  /// Returns the started supervisor, creating it on first use.
-  Future<SourceOutcome<WorkerSupervisor>> worker() async {
-    if (_closeFuture != null) {
-      return const SourceFailed<WorkerSupervisor>(RuntimeUnavailableFailure('Conversion runtime scope closed'));
-    }
-    final WorkerSpec? spec = workerSpec;
-    if (spec == null) {
-      return const SourceFailed<WorkerSupervisor>(
-        CapabilityUnavailableFailure('worker.jvm', 'No jvm worker is configured on this host'),
-      );
-    }
-    if (_supervisor == null) {
-      final SourceFailed<WorkerSupervisor>? refused = gate?.refusal<WorkerSupervisor>();
-      if (refused != null) return refused;
-      _supervisor = _create(spec);
-    }
-    final SourceOutcome<HandshakeResponse> started = await _supervisor!.start();
-    return started.map((_) => _supervisor!);
-  }
-
-  WorkerSupervisor _create(WorkerSpec spec) {
-    final BrowserPort? port = browserPort;
-    final BrowserReverseBridge? bridge = port == null
-        ? null
-        : _bridge = BrowserReverseBridge(
-            port: port,
-            interactionTimeout: switch (limits) {
-              final SupervisorLimits l => l.interactionTimeout,
-              AdoptWorkerLimits(:final Duration? interactionTimeout) => interactionTimeout,
-            },
-            resolveSource: (String? packageId, String sourceId) => resolveBrowserSource?.call(packageId, sourceId),
-            onLog: (String line) => onLog?.call(redactor.redact('[${spec.label}] $line')),
-          );
-    final supervisor = WorkerSupervisor(
-      spec: spec,
-      limits: limits,
-      launcher: launcher,
-      onReverseRequest: bridge?.handle,
-      onLog: onLog,
-      redactor: redactor,
-      onGenerationFenced: (int generation) async {
-        await bridge?.fence(generation);
-        await onGenerationFenced?.call(generation);
-      },
-      gate: gate,
-    );
-    bridge?.emitEvent = supervisor.sendEvent;
-    return supervisor;
-  }
-
-  /// Closes the worker, then its browser bridge, and waits for both. Idempotent.
-  Future<void> close() => _closeFuture ??= () async {
-    await _supervisor?.close();
-    await _bridge?.close();
-  }();
 }
