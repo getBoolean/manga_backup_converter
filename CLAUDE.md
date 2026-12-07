@@ -35,6 +35,8 @@ Manga Backup Converter — a Flutter/Dart monorepo that converts manga backup fi
 
 **Tests never contact a server.** HTTP in tests goes through capture replay (`fromAix(httpClient:)` for Aidoku); captures live under `fixtures/source_captures/<ecosystem>/<source>/` and are refreshed only by the capture tools (`tool/capture_source_fixtures.dart`, `packages/paperback_plugin_loader/tool/capture_paperback_sources.dart`, the Tachi Gradle `capture` task; never hand-edited; nested `.gitattributes` keeps them byte-exact). Captures keep only `content-type`, `location`, `retry-after`, `cf-mitigated` response headers. A WebView's own traffic lives in a separate browser capture, `<source>/browser/` (recorded only by `capture_paperback_sources.dart --browser` through the desktop helper's `--record` mode, WebView2 only; replayed by `DesktopWebViewConfig(offline: true, replay: BrowserCaptureReplay(...))`, which needs the replace tier, so Windows only).
 
+**Read `DESIGN.md` before any UI work** (app tokens, bans, motion and design process), then use the `anti-ui-slop` skill; `design-taste-frontend` applies only to web pages (HTML/React), not Flutter widgets. `DESIGN.md` wins on any conflict. Setup: `docs/design-skills.md`.
+
 ## One-Time Setup (per clone)
 
 ```bash
