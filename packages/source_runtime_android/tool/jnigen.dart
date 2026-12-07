@@ -19,9 +19,6 @@ import 'package:jnigen/jnigen.dart';
 /// Facade classes Dart calls or implements. Nothing else is bound: Android
 /// framework types (Context) appear as plain `JObject`.
 const List<String> _facadeClasses = <String>[
-  'dev.getboolean.sourceruntime.SourceRuntimeClient',
-  'dev.getboolean.sourceruntime.SourceRuntimeListener',
-  'dev.getboolean.sourceruntime.RuntimeDiagnostics',
   'dev.getboolean.sourceruntime.tachi.TachiWorkerConnection',
   'dev.getboolean.sourceruntime.tachi.TachiWorkerListener',
   'dev.getboolean.sourceruntime.tachi.FixtureAssets',

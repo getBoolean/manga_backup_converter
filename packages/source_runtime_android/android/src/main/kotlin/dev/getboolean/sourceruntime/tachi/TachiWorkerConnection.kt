@@ -228,7 +228,7 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
             linked = service
             service.linkToDeath(relay, 0)
             data.writeInterfaceToken(RuntimeCodes.DESCRIPTOR)
-            service.transact(dev.getboolean.sourceruntime.RuntimeProtocol.HELLO, data, reply, 0)
+            service.transact(RuntimeCodes.HELLO, data, reply, 0)
             reply.readException()
             val servicePid = reply.readInt()
             val sdkInt = reply.readInt()

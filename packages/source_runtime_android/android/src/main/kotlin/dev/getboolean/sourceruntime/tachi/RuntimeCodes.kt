@@ -16,6 +16,9 @@ internal object RuntimeCodes {
     const val DESCRIPTOR = "dev.getboolean.sourceruntime.IRuntime"
     const val REPLY_DESCRIPTOR = "dev.getboolean.sourceruntime.IReply"
 
+    /** Synchronous, bounded: replies with the service PID and SDK level. */
+    const val HELLO = IBinder.FIRST_CALL_TRANSACTION
+
     /** One-way: argsJson, reply binder. The outcome arrives as [WORKER_STARTED]. */
     const val WORKER_OPEN = IBinder.FIRST_CALL_TRANSACTION + 3
 

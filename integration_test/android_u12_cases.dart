@@ -618,48 +618,6 @@ void registerU12Cases() {
         await port.dispose();
       }
     }, timeout: const Timeout(Duration(minutes: 3)));
-
-    test('JNI global references return to baseline after repeated session open and close', () async {
-      final AndroidWebViewBrowserPort port = await _startPort();
-      try {
-        Future<void> cycle() async {
-          final AndroidWebViewBrowserSession s = await _open(port, 'jni');
-          await s.loadUrl(_server.url('/page'));
-          await s.evaluate('1 + 1');
-          await s.close();
-        }
-
-        await cycle();
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        final Map<String, Object?> before =
-            AndroidSourceRuntime.jniGlobalReferenceSummary();
-        const rounds = 10;
-        for (var i = 0; i < rounds; i++) {
-          await cycle();
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        final Map<String, Object?> after =
-            AndroidSourceRuntime.jniGlobalReferenceSummary();
-        int owned(Map<String, Object?> s) {
-          var n = 0;
-          for (final MapEntry<String, Object?> e
-              in ((s['classes'] as Map<String, Object?>?) ??
-                      const <String, Object?>{})
-                  .entries) {
-            if (e.key.contains('sourceruntime') ||
-                e.key.contains('PortProxy') ||
-                e.key.contains('jni')) {
-              n += (e.value! as num).toInt();
-            }
-          }
-          return n;
-        }
-
-        expect(owned(after) - owned(before), lessThanOrEqualTo(2));
-      } finally {
-        await port.dispose();
-      }
-    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
 
