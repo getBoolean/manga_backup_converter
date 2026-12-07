@@ -12,10 +12,11 @@
 //    (on macOS `/usr/bin/java` is the OS's launcher stub, always present; it
 //    is recorded, and the runtime check shows the bundled JRE ran instead).
 // 4. `--help`; the bundled JRE's version against the security floor.
-// 5. `__runtime-check`: the JVM worker, the Paperback worker and the WebView
-//    helper start, exercise local HTML and close; afterwards none of their processes run.
+// 5. `__runtime-check`: the JVM worker, the in-process Paperback QuickJS
+//    isolate and the WebView helper start, exercise local HTML and close;
+//    afterwards none of their child processes run.
 // 6. `__runtime-check --hold`, then the CLI is killed (a cancelled or
-//    crashed conversion): its workers and helper must exit on their own.
+//    crashed conversion): its JVM worker and helper must exit on their own.
 //
 // Exit code 0 when every check passes. With --receipt, writes a JSON receipt
 // (no paths outside the package, no environment values).
@@ -284,9 +285,13 @@ Future<void> main(List<String> args) async {
           report['developmentRoot'] == null,
       <String, Object?>{'reported': report?.containsKey('developmentRoot')},
     );
+    final pb = report?['paperback'] as Map<String, Object?>?;
     _record(
-      'runtime check starts the JVM worker, Paperback worker and WebView helper',
-      check.code == 0 && report?['ok'] == true,
+      'runtime check starts the JVM worker, Paperback QuickJS isolate and WebView helper',
+      check.code == 0 &&
+          report?['ok'] == true &&
+          pb?['quickjs'] == true &&
+          pb?['evaluated'] == 42,
       <String, Object?>{
         'exit': check.code,
         'tachi': _strip(report?['tachi'], pkg.path),
@@ -302,7 +307,7 @@ Future<void> main(List<String> args) async {
     );
     _record(
       'closing leaves no owned worker or helper process',
-      pids.length == 3 && leftAfterClose.isEmpty,
+      pids.length == 2 && leftAfterClose.isEmpty,
       <String, Object?>{
         'owned': pids.length,
         'left': leftAfterClose,
@@ -319,7 +324,7 @@ Future<void> main(List<String> args) async {
     killed = await _killMidSession(cli, env);
     _record(
       'killing the CLI leaves no owned worker or helper process',
-      killed.pids.length == 3 &&
+      killed.pids.length == 2 &&
           killed.left.isEmpty &&
           (!Platform.isMacOS || killed.webviewLeft.isEmpty),
       <String, Object?>{
@@ -530,7 +535,7 @@ _killMidSession(
 }
 
 List<int> _pids(Map<String, Object?>? report) => <int>[
-  for (final String key in <String>['tachi', 'paperback', 'helper'])
+  for (final String key in <String>['tachi', 'helper'])
     if ((report?[key] as Map<String, Object?>?)?['pid'] case final int pid) pid,
 ];
 

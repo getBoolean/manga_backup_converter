@@ -15,8 +15,8 @@ const String runtimeCheckCommand = '__runtime-check';
 
 /// Starts every bundled runtime the way a conversion does, without any
 /// source, repository or network access, and prints one JSON line:
-/// the JVM worker (handshake: Java version, pid), the Paperback worker (this
-/// executable re-launched; QuickJS loads), and the desktop WebView helper
+/// the JVM worker (handshake: Java version, pid), the Paperback QuickJS
+/// isolate (QuickJS loads and evaluates), and the desktop WebView helper
 /// (one session loads local HTML and evaluates a script).
 ///
 /// Then it closes them all, as a conversion's owner does, and exits; with

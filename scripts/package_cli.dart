@@ -6,7 +6,7 @@
 //   dart run scripts/package_cli.dart [--out <dir>] [--cache <dir>] [--offline-gradle]
 //
 // Output (default build/package/<os>-<arch>/):
-//   bin/        the CLI executable (also the Paperback worker: `__paperback-worker`)
+//   bin/        the CLI executable
 //   lib/        native code assets from `dart build cli` (QuickJS, wasm3, scraper, ...)
 //   runtime/tachi/            the JVM worker (installDist) and tachi-runtime.json
 //   runtime/jre/              Corretto 21 jlinked from the pinned archive
