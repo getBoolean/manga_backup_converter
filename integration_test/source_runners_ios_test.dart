@@ -222,7 +222,7 @@ void main() {
         );
         var maxSessions = 0;
         final poll = Timer.periodic(const Duration(milliseconds: 20), (_) {
-          final int n = h.runtimes.browserPort!.sessions.length;
+          final int n = h.runtimes.browserPort.sessions.length;
           if (n > maxSessions) maxSessions = n;
         });
         try {
@@ -246,7 +246,7 @@ void main() {
           expect(selection.searchFailures, isNotEmpty);
           expect(Directory('${h.root.path}/out').listSync(), isEmpty);
           // Late WebView callbacks: every session closed with the job.
-          expect(h.runtimes.browserPort!.sessions, isEmpty);
+          expect(h.runtimes.browserPort.sessions, isEmpty);
           _expectBaseline(h);
           // The port is usable for the next job.
           final HarnessRun next = await h.convert(

@@ -7,7 +7,7 @@ import 'package:mangabackupconverter/src/routing/presentation/routes/books_route
 import 'package:mangabackupconverter/src/routing/presentation/routes/setting_details_route.dart';
 import 'package:mangabackupconverter/src/routing/presentation/routes/settings_route.dart';
 
-final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
 );
 
@@ -19,7 +19,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>(
 
 GoRouter createRouter() {
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/',
     routes: <RouteBase>[
       GoRoute(

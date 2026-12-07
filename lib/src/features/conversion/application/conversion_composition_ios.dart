@@ -43,7 +43,7 @@ final class IosConversionConfig extends LocalRuntimeConfig {
     super.tachiPolicy,
     this.tachiReplay = const <String>[],
     this.tachiReplayHang = const <String>[],
-    this.browser = const WKWebViewBrowserConfig(),
+    this.browser = const InAppWebViewBrowserConfig(),
     super.paperbackLimits,
     super.onLog,
     super.redactor,
@@ -56,7 +56,7 @@ final class IosConversionConfig extends LocalRuntimeConfig {
   final List<String> tachiReplay;
   final List<String> tachiReplayHang;
 
-  final WKWebViewBrowserConfig browser;
+  final InAppWebViewBrowserConfig browser;
 }
 
 /// The device's local source runtimes on iOS, created once per app process
@@ -67,7 +67,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
     required IosConversionConfig super.config,
     required SourceOutcome<IosAidokuBackend> aidoku,
     required this._jvm,
-    required WKWebViewBrowserPort? browserPort,
+    required InAppWebViewBrowserPort browserPort,
     required super.paperbackLimits,
   }) : _aidoku = aidoku,
        _port = browserPort,
@@ -86,10 +86,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
     final SourceOutcome<IosAidokuBackend> aidoku = IosAidokuBackend.register(
       AidokuSourceProvider(httpClient: config.aidokuSiteClient),
     );
-    final WKWebViewBrowserPort? port =
-        WKWebViewBrowserPort.unavailableReason == null
-        ? WKWebViewBrowserPort(config: config.browser)
-        : null;
+    final port = InAppWebViewBrowserPort(config: config.browser);
     final PaperbackRuntimeLimits limits =
         config.paperbackLimits ??
         await PaperbackRuntimeLimits.forCurrentDevice();
@@ -138,13 +135,13 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
 
   final SourceOutcome<IosAidokuBackend> _aidoku;
   final SourceOutcome<IosJvmRuntime> _jvm;
-  final WKWebViewBrowserPort? _port;
+  final InAppWebViewBrowserPort _port;
 
   IosConversionConfig get _config => config as IosConversionConfig;
 
-  /// The shared WKWebView port, or `null` off the platform thread.
+  /// The shared mobile WebView port.
   @override
-  WKWebViewBrowserPort? get browserPort => _port;
+  InAppWebViewBrowserPort get browserPort => _port;
 
   /// The Aidoku backend, once registered.
   IosAidokuBackend? get aidoku => _aidoku.valueOrNull;
@@ -184,7 +181,6 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
           ..createSync(recursive: true),
         replay: _config.tachiReplay,
         replayHang: _config.tachiReplayHang,
-        browser: _port != null,
       ),
     );
     TachiRuntime? tachiRuntime;
@@ -216,13 +212,13 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   /// everything is usable again in the foreground.
   void setBackgrounded(bool backgrounded) {
     _aidoku.valueOrNull?.setBackgrounded(backgrounded);
-    _port?.setBackgrounded(backgrounded);
+    _port.setBackgrounded(backgrounded);
   }
 
   /// Follows the app lifecycle with [setBackgrounded].
   void bindToAppLifecycle() {
     _aidoku.valueOrNull?.bindToAppLifecycle();
-    _port?.bindToAppLifecycle();
+    _port.bindToAppLifecycle();
   }
 
   /// Closes the current conversion's scopes and the browser port. The JVM
@@ -231,6 +227,6 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   Future<void> close() async {
     await super.close();
     _aidoku.valueOrNull?.dispose();
-    await _port?.dispose();
+    await _port.dispose();
   }
 }

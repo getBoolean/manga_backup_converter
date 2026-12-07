@@ -40,7 +40,6 @@ void main(List<String> args) async {
 
     final List<Uri> sources = [
       pkg.resolve('src/source_runtime_ios.c'),
-      pkg.resolve('src/webkit_bridge.m'),
     ];
     final Uri outDir = input.outputDirectory;
     final Uri dylib = outDir.resolve('lib$_assetName.dylib');
@@ -55,7 +54,6 @@ void main(List<String> args) async {
       sdkPath,
       '-dynamiclib',
       '-O2',
-      '-fobjc-arc',
       '-fvisibility=hidden',
       if (hasJvm) '-I${runtimeInclude.toFilePath()}',
       '-I${pkg.resolve('src/').toFilePath()}',
@@ -63,10 +61,6 @@ void main(List<String> args) async {
       for (final Uri s in sources) s.toFilePath(),
       '-framework',
       'Foundation',
-      '-framework',
-      'UIKit',
-      '-framework',
-      'WebKit',
       if (hasJvm) ...[
         // Keep every JVM and JDK-native symbol: the VM resolves JNI natives
         // and JNI_OnLoad_<lib> with dlsym (patch 0002), so they must be

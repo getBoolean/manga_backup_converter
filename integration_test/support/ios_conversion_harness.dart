@@ -22,6 +22,7 @@ import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
+import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:source_runtime_testing/capture.dart';
@@ -119,10 +120,9 @@ final class IosConversionHarness extends ConversionHarness {
         for (final String s in tachiCaptureSources) '$testData/$s',
       ],
       tachiReplayHang: tachiReplayHang,
-      browser: WKWebViewBrowserConfig(
+      browser: InAppWebViewBrowserConfig(
         allowInteraction: false,
         offlineAllowedHosts: const <String>{},
-        storageDeletionTimeout: const Duration(seconds: 10),
         onLog: logs.add,
       ),
       onLog: (String line) {
@@ -140,7 +140,7 @@ final class IosConversionHarness extends ConversionHarness {
 
   /// Resource counters that must return to their baseline after each job.
   Map<String, Object?> resources() => <String, Object?>{
-    'browserSessions': runtimes.browserPort?.sessions.length,
+    'browserSessions': runtimes.browserPort.sessions.length,
     'aidokuPendingCalls': runtimes.aidoku?.pendingCalls,
     'liveVmWorkers': InVmWorkerProcess.liveWorkers,
     'jniGlobalRefs': runtimes.jvm?.globalRefCount,

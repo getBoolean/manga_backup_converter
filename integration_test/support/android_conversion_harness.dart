@@ -25,6 +25,7 @@ import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
+import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:source_runtime_testing/capture.dart';
@@ -64,31 +65,9 @@ List<int> processIds(String name) {
 /// The live `:source_runtime` service processes.
 List<int> servicePids() => processIds(serviceProcessName);
 
-Future<String?>? _offlineProbe;
-
-/// Why this device's WebViews cannot be kept off the network in replay mode
-/// (the WebView lacks `PROXY_OVERRIDE`, as API 28's image WebView 69 does),
-/// or `null` when they can. Probed once, by starting a replay-mode port.
-///
-/// When it is not `null`, no case may load anything in a WebView: the
-/// browser port refuses replay mode, the Tachi worker refuses
-/// `--offline-browser`, and WebView cases skip with this reason.
-Future<String?> webViewOfflineUnavailable() => _offlineProbe ??= () async {
-  final SourceOutcome<AndroidWebViewBrowserPort> started =
-      await AndroidWebViewBrowserPort.start(
-        config: const AndroidBrowserConfig(
-          allowInteraction: false,
-          offline: true,
-        ),
-      );
-  if (started case SourceSuccess<AndroidWebViewBrowserPort>(
-    :final AndroidWebViewBrowserPort value,
-  )) {
-    await value.dispose();
-    return null;
-  }
-  return started.failureOrNull!.message;
-}();
+/// Returns `null` because `InAppWebViewBrowserPort` enforces offline allowlists
+/// directly in `shouldOverrideUrlLoading` / `shouldInterceptRequest`.
+Future<String?> webViewOfflineUnavailable() async => null;
 
 /// The app's Android runtimes wired to replayed captures.
 final class AndroidConversionHarness extends ConversionHarness {
@@ -215,9 +194,9 @@ final class AndroidConversionHarness extends ConversionHarness {
         if (offlineUnavailable == null) '--offline-browser',
         ...tachiArguments,
       ],
-      browser: AndroidBrowserConfig(
+      browser: InAppWebViewBrowserConfig(
         allowInteraction: false,
-        offline: true,
+        offlineAllowedHosts: const <String>{},
         onLog: log,
       ),
       onLog: log,
@@ -243,7 +222,7 @@ final class AndroidConversionHarness extends ConversionHarness {
 
   /// Resource counters that must return to their baseline after each job.
   Map<String, Object?> resources() => <String, Object?>{
-    'browserSessions': runtimes.browserPort?.sessions.length,
+    'browserSessions': runtimes.browserPort.sessions.length,
     'gatedCalls': runtimes.backgroundGate.pendingCalls,
     'tachiScopeOpen': runtimes.tachiScope != null,
     'servicePids': servicePids(),

@@ -30,6 +30,7 @@ import 'package:aidoku_plugin_loader/source_adapter.dart'
 import 'package:http/http.dart' as http;
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
+import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:riverpod/misc.dart' show Override;
 import 'package:source_loaders/source_loaders.dart';

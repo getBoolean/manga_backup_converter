@@ -7,8 +7,6 @@
 # service is kept by its manifest entry.
 -keep class dev.getboolean.sourceruntime.tachi.TachiWorkerConnection { public *; }
 -keep interface dev.getboolean.sourceruntime.tachi.TachiWorkerListener { *; }
--keep class dev.getboolean.sourceruntime.browser.AppBrowserHost { public *; }
--keep interface dev.getboolean.sourceruntime.browser.AppBrowserListener { *; }
 -keep class dev.getboolean.sourceruntime.browser.AppForegroundMonitor { public *; }
 -keep interface dev.getboolean.sourceruntime.browser.AppForegroundListener { *; }
 

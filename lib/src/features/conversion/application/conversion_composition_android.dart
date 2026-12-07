@@ -44,13 +44,16 @@ final class AndroidConversionConfig extends LocalRuntimeConfig {
     super.tachiPolicy = const TachiArtifactPolicy(all: TachiArtifactKind.apk),
     this.tachiWorkerArguments = const <String>[],
     this.tachiHandshakeDeadline = androidTachiHandshakeDeadline,
-    AndroidBrowserConfig? browser,
+    InAppWebViewBrowserConfig? browser,
     super.paperbackLimits,
     super.onLog,
     super.redactor,
   }) : browser =
            browser ??
-           AndroidBrowserConfig(allowInteraction: interactive, onLog: onLog);
+           InAppWebViewBrowserConfig(
+             allowInteraction: interactive,
+             onLog: onLog,
+           );
 
   /// Whether a person can answer challenges: Cloudflare challenges open in
   /// the service's challenge Activity for at most [interactionTimeout], and
@@ -68,7 +71,7 @@ final class AndroidConversionConfig extends LocalRuntimeConfig {
   final Duration tachiHandshakeDeadline;
 
   /// The app-process browser port's configuration.
-  final AndroidBrowserConfig browser;
+  final InAppWebViewBrowserConfig browser;
 
   /// The Tachi worker's arguments: [tachiWorkerArguments], plus the
   /// interactive challenge bound when [interactive].
@@ -90,12 +93,12 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
     required AndroidConversionConfig super.config,
     required SourceOutcome<AndroidAidokuBackend> aidoku,
     required this._paperback,
-    required SourceOutcome<AndroidWebViewBrowserPort> browser,
+    required InAppWebViewBrowserPort browser,
     required super.paperbackLimits,
     required this.appForeground,
     required BackgroundGate gate,
   }) : _aidoku = aidoku,
-       _port = browser.valueOrNull,
+       _port = browser,
        tachi = AndroidTachiBackend(
          arguments: config.tachiArguments,
          handshakeDeadline: config.tachiHandshakeDeadline,
@@ -110,8 +113,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
            SourceFailed<AndroidAidokuBackend>(:final SourceFailure failure) =>
              SourceFailed<SourceProvider>(failure),
          },
-         browserPort: browser.valueOrNull,
-         browserUnavailable: browser.failureOrNull,
+         browserPort: browser,
        );
 
   /// Starts the long-lived parts: Aidoku and Paperback admission (their
@@ -151,20 +153,17 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
       foreground.addListener(gate.setBackgrounded);
       gate.setBackgrounded(foreground.isBackgrounded);
     }
-    final SourceOutcome<AndroidWebViewBrowserPort> browser =
-        await AndroidWebViewBrowserPort.start(
-          config: config.browser,
-          foreground: foreground,
-        );
-    if (browser case SourceFailed<AndroidWebViewBrowserPort>(
-      :final SourceFailure failure,
-    )) {
-      config.onLog?.call(
-        config.redactor.redact('[browser] unavailable: ${failure.message}'),
-      );
+    final browser = InAppWebViewBrowserPort(config: config.browser);
+    await browser.wipeAllSourceData();
+    if (foreground != null) {
+      foreground.addListener(browser.setBackgrounded);
+      browser.setBackgrounded(foreground.isBackgrounded);
+    } else {
+      browser.bindToAppLifecycle();
     }
     final PaperbackRuntimeLimits limits =
-        config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
+        config.paperbackLimits ??
+        await PaperbackRuntimeLimits.forCurrentDevice();
     config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<AndroidSourceRuntimes>(
       AndroidSourceRuntimes._(
@@ -181,7 +180,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
 
   final SourceOutcome<AndroidAidokuBackend> _aidoku;
   final SourceFailure? _paperback;
-  final AndroidWebViewBrowserPort? _port;
+  final InAppWebViewBrowserPort _port;
 
   /// The Tachi backend: the `:source_runtime` service worker's launcher.
   final AndroidTachiBackend tachi;
@@ -196,9 +195,9 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
   /// Whether source work is gated as backgrounded.
   bool get isBackgrounded => backgroundGate.isBackgrounded;
 
-  /// The app-process WebView port, or `null` when it could not start.
+  /// The app-process WebView port.
   @override
-  AndroidWebViewBrowserPort? get browserPort => _port;
+  InAppWebViewBrowserPort get browserPort => _port;
 
   /// The Aidoku backend, once registered.
   AndroidAidokuBackend? get aidoku => _aidoku.valueOrNull;
@@ -243,7 +242,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
   @override
   Future<void> close() async {
     await super.close();
-    await _port?.dispose();
+    await _port.dispose();
     appForeground?.dispose();
   }
 }

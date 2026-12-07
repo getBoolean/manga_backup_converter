@@ -235,7 +235,7 @@ void registerU14Cases() {
       }
       var maxSessions = 0;
       final poll = Timer.periodic(const Duration(milliseconds: 20), (_) {
-        final int n = h.runtimes.browserPort?.sessions.length ?? 0;
+        final int n = h.runtimes.browserPort.sessions.length;
         if (n > maxSessions) maxSessions = n;
       });
       try {
@@ -256,7 +256,7 @@ void registerU14Cases() {
         expect(error, isA<PartialConversionDeclined>());
         expect(selection.searchFailures, isNotEmpty);
         expect(h.outDir.listSync(), isEmpty);
-        expect(h.runtimes.browserPort!.sessions, isEmpty);
+        expect(h.runtimes.browserPort.sessions, isEmpty);
         _expectBaseline(h);
         // The port serves the next job.
         h.checkRun(await h.convert(const Mihon(), const Paperback()));

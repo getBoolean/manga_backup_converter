@@ -6,7 +6,6 @@ library;
 
 export 'src/aidoku_backend.dart';
 export 'src/app_foreground.dart';
-export 'src/browser_port.dart';
 export 'src/paperback_backend.dart';
 export 'src/runtime_licenses.dart';
 export 'src/tachi_backend.dart';

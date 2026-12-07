@@ -22,9 +22,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
-import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 
 import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
@@ -44,12 +44,11 @@ late MobileBrowserTestServer _server;
 /// loopback server.
 const Set<String> _loopback = <String>{'127.0.0.1'};
 
-WKWebViewBrowserPort _port({bool allowInteraction = false}) =>
-    WKWebViewBrowserPort(
-      config: WKWebViewBrowserConfig(
+InAppWebViewBrowserPort _port({bool allowInteraction = false}) =>
+    InAppWebViewBrowserPort(
+      config: InAppWebViewBrowserConfig(
         allowInteraction: allowInteraction,
         offlineAllowedHosts: _loopback,
-        storageDeletionTimeout: const Duration(seconds: 10),
         onLog: print,
       ),
     );
@@ -61,7 +60,7 @@ final class _WkHarness implements InteractiveBrowserPortHarness {
   _WkHarness({this.interactive = false});
 
   final bool interactive;
-  WKWebViewBrowserPort? _current;
+  InAppWebViewBrowserPort? _current;
 
   @override
   Future<BrowserPort> start() async {
@@ -73,8 +72,8 @@ final class _WkHarness implements InteractiveBrowserPortHarness {
   Future<void> closeInteractionWindow() async {
     final watch = Stopwatch()..start();
     while (watch.elapsed < const Duration(seconds: 10)) {
-      for (final WKWebViewBrowserSession s
-          in _current?.sessions ?? const <WKWebViewBrowserSession>{}) {
+      for (final InAppWebViewBrowserSession s
+          in _current?.sessions ?? const <InAppWebViewBrowserSession>{}) {
         if (s.isShowingInteraction) {
           // Let the sheet finish presenting, as a user would.
           await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -124,8 +123,8 @@ crossOriginFramePost(${jsonEncode(name)}, ${jsonEncode(message)})''';
 SourceIdentity _source(String id, {String ecosystem = 'paperback'}) =>
     mobileBrowserSource('u10', id, ecosystem: ecosystem);
 
-Future<WKWebViewBrowserSession> _open(
-  WKWebViewBrowserPort port,
+Future<InAppWebViewBrowserSession> _open(
+  InAppWebViewBrowserPort port,
   String id, {
   int generation = 1,
   String? ua,
@@ -138,7 +137,7 @@ Future<WKWebViewBrowserSession> _open(
     ),
   );
   expect(opened, isA<BrowserCompleted<BrowserSession>>());
-  return opened.valueOrNull! as WKWebViewBrowserSession;
+  return opened.valueOrNull! as InAppWebViewBrowserSession;
 }
 
 Future<void> _waitUntil(
@@ -184,13 +183,10 @@ void main() {
     );
 
     test('AE11: MangaFire 0.9 executeInWebView runs on WKWebView (offline replay; outcome recorded)', () async {
-      final port = WKWebViewBrowserPort(
-        config: const WKWebViewBrowserConfig(
+      final port = InAppWebViewBrowserPort(
+        config: const InAppWebViewBrowserConfig(
           allowInteraction: false,
-          // Block every network load: the page's own scripts would reach
-          // mangafire.to, and tests never contact a server.
           offlineAllowedHosts: <String>{},
-          storageDeletionTimeout: Duration(seconds: 10),
           onLog: print,
         ),
       );
@@ -223,10 +219,10 @@ void main() {
     });
 
     test('AE8: creation on the platform thread, completion with status, and navigation failure', () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       try {
         expect(ui.isRunningOnPlatformThread, isTrue);
-        final WKWebViewBrowserSession s = await _open(port, 'a');
+        final InAppWebViewBrowserSession s = await _open(port, 'a');
         final BrowserOutcome<BrowserPage> ok = await s.loadUrl(
           _server.url('/page'),
         );
@@ -251,9 +247,9 @@ void main() {
     });
 
     test('the cross-origin child frame runs and acknowledges, so the origin-rule drop is real', () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       try {
-        final WKWebViewBrowserSession s = await _open(port, 'a');
+        final InAppWebViewBrowserSession s = await _open(port, 'a');
         // Registered before the load, so the child frame has the channel
         // object too and really calls it.
         final messages = <String>[];
@@ -284,9 +280,9 @@ void main() {
     });
 
     test('AE8: a visible interaction completes on user dismissal, or times out, and settles once', () async {
-      final WKWebViewBrowserPort port = _port(allowInteraction: true);
+      final InAppWebViewBrowserPort port = _port(allowInteraction: true);
       try {
-        final WKWebViewBrowserSession s = await _open(port, 'a');
+        final InAppWebViewBrowserSession s = await _open(port, 'a');
         expect(
           await s.loadUrl(_server.url('/page')),
           isA<BrowserCompleted<BrowserPage>>(),
@@ -328,9 +324,9 @@ void main() {
     });
 
     test('AE8: backgrounding cancels pending work once, refuses new work, and resumes in the foreground', () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       try {
-        final WKWebViewBrowserSession s = await _open(port, 'a');
+        final InAppWebViewBrowserSession s = await _open(port, 'a');
         expect(
           await s.loadUrl(_server.url('/page')),
           isA<BrowserCompleted<BrowserPage>>(),
@@ -365,9 +361,9 @@ void main() {
     });
 
     test('AE8: late callbacks after supersession, close and fencing settle the right operation once', () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       try {
-        final WKWebViewBrowserSession s = await _open(port, 'a');
+        final InAppWebViewBrowserSession s = await _open(port, 'a');
         final Future<BrowserOutcome<BrowserPage>> first = s.loadUrl(
           _server.url('/page'),
         );
@@ -396,7 +392,7 @@ void main() {
         expect(s.pendingOperations, 0);
         expect(await s.evaluate('1'), isA<BrowserCancelled<String>>());
 
-        final WKWebViewBrowserSession old = await _open(port, 'b');
+        final InAppWebViewBrowserSession old = await _open(port, 'b');
         await port.fence(2);
         expect(old.isClosed, isTrue);
         expect(
@@ -409,20 +405,19 @@ void main() {
     });
 
     test('cookies, user agent, language, binary and UTF-8 stay consistent and per source', () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       try {
-        final WKWebViewBrowserSession a = await _open(
+        final InAppWebViewBrowserSession a = await _open(
           port,
           'a',
           ua: paperbackDefaultUserAgent,
         );
-        final WKWebViewBrowserSession b = await _open(port, 'b');
+        final InAppWebViewBrowserSession b = await _open(port, 'b');
         await verifyMobileBrowserConsistency(
           server: _server,
           a: a,
           b: b,
           updatedUserAgent: 'U10-UA/1.0',
-          checkInitialUserAgent: a.debugUserAgent,
           checkLoadDataUtf8: true,
         );
         await a.close();
@@ -433,7 +428,7 @@ void main() {
     });
 
     test("Tachi android.webkit translation: the shim's reverse requests through the bridge on WKWebView", () async {
-      final WKWebViewBrowserPort port = _port();
+      final InAppWebViewBrowserPort port = _port();
       final SourceIdentity tachi = _source('mangafire', ecosystem: 'tachi');
       final events = <(String, Map<String, Object?>)>[];
       final bridge =
