@@ -70,6 +70,15 @@ void main() {
     check(res).deepEquals(<String, Object?>{'result': 'null', 'scriptError': 'Error: boom'});
   });
 
+  test('malformed reverse request payload fails with protocol-violation', () async {
+    final rig = _Rig();
+    final String session = await rig.open();
+    final SourceOutcome<Map<String, Object?>> bad = await rig.call('host.browser.load', <String, Object?>{
+      'session': session,
+    });
+    check(bad.failureOrNull).isA<ProtocolViolationFailure>();
+  });
+
   group('host.browser.show completion', () {
     Future<SourceOutcome<Map<String, Object?>>> show(_Rig rig, String session, {CancellationToken? cancel}) =>
         rig.call('host.browser.show', <String, Object?>{'session': session}, cancel: cancel);

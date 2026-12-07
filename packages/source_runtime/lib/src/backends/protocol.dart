@@ -18,8 +18,7 @@
 /// Operations: `handshake`, `artifact.prepare`, `package.load`,
 /// `package.unload`, `settings.update`, `search`, `details`, `dispose`,
 /// `shutdown`. Their `payload` and `ok` shapes are the typed classes in
-/// `protocol_payloads.dart` ([WorkerRequest] and [HostBrowserRequest]
-/// subclasses), re-exported here; `doc/protocol-v1.md` documents them for
+/// `protocol_payloads.dart` ([WorkerRequest] subclasses), re-exported here; `doc/protocol-v1.md` documents them for
 /// worker authors. Logs go to stderr only; any other stdout text is a
 /// violation. Frames larger than the limit fail visibly; they are never
 /// truncated.

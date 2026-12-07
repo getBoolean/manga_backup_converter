@@ -1306,12 +1306,12 @@ void main() {
       final events = <Map<String, Object?>>[
         for (final Object? e in (await stats(s))['events']! as List<Object?>) e! as Map<String, Object?>,
       ];
-      final started = WorkerInteractionStarted.fromJson(events[0]['payload']! as Map<String, Object?>);
-      final ended = WorkerInteractionEnded.fromJson(events[1]['payload']! as Map<String, Object?>);
-      check(started.of).equals(ended.of);
-      check(started.of).startsWith('${s.generation}-');
-      check(started.timeout).equals(const Duration(seconds: 5));
-      check(ended.paused).isGreaterOrEqual(const Duration(milliseconds: 150));
+      final started = events[0]['payload']! as Map<String, Object?>;
+      final ended = events[1]['payload']! as Map<String, Object?>;
+      check(started['of']).equals(ended['of']);
+      check(started['of']! as String).startsWith('${s.generation}-');
+      check(started['timeoutMs']).equals(const Duration(seconds: 5).inMilliseconds);
+      check(ended['pausedMs']! as int).isGreaterOrEqual(150);
     });
 
     test('concurrent operations each get their own started and ended, keyed by request', () async {

@@ -452,11 +452,12 @@ void main() {
               required int generation,
             }) => events.add((op, payload));
       Future<SourceOutcome<Map<String, Object?>>> send(
-        HostBrowserRequest<ProtocolPayload> r,
+        String op,
+        Map<String, Object?> payload,
       ) => bridge.handle(
         ReverseRequest(
-          op: r.operation.wire,
-          payload: r.toJson(),
+          op: op,
+          payload: payload,
           packageId: tachi.packageId,
           generation: 1,
           cancel: CancellationToken.none,
@@ -465,61 +466,53 @@ void main() {
       Map<String, Object?> ok(SourceOutcome<Map<String, Object?>> o) =>
           (o as SourceSuccess<Map<String, Object?>>).value;
       try {
-        final opened = HostBrowserOpened.fromJson(
-          ok(
-            await send(
-              HostBrowserOpen(
-                sourceId: tachi.sourceId,
-                userAgent: 'Mozilla/5.0 (Linux; Android 14)',
-              ),
-            ),
-          ),
-        );
-        final String session = opened.session;
+        final session =
+            ok(
+                  await send('host.browser.open', <String, Object?>{
+                    'sourceId': tachi.sourceId,
+                    'userAgent': 'Mozilla/5.0 (Linux; Android 14)',
+                  }),
+                )['session']!
+                as String;
         // MangaFire's fallback path: addJavascriptInterface(obj, "ipc"),
         // loadDataWithBaseURL, then evaluateJavascript.
         ok(
-          await send(
-            HostBrowserSetMessageHandler(
-              session: session,
-              name: 'ipc',
-              enabled: true,
-            ),
-          ),
+          await send('host.browser.setMessageHandler', <String, Object?>{
+            'session': session,
+            'name': 'ipc',
+            'enabled': true,
+          }),
         );
         ok(
-          await send(
-            HostBrowserLoadData(
-              session: session,
-              html: '<html><body><script>window.ipc.postMessage("solved")</script></body></html>',
-              baseUrl: Uri.parse('https://mangafire.to/'),
-            ),
-          ),
+          await send('host.browser.loadData', <String, Object?>{
+            'session': session,
+            'html': '<html><body><script>window.ipc.postMessage("solved")</script></body></html>',
+            'baseUrl': 'https://mangafire.to/',
+          }),
         );
-        final evaluated = HostBrowserEvaluated.fromJson(
-          ok(
-            await send(
-              HostBrowserEvaluate(
-                session: session,
-                script: 'throw new Error("probe")',
-              ),
-            ),
-          ),
+        final Map<String, Object?> evaluated = ok(
+          await send('host.browser.evaluate', <String, Object?>{
+            'session': session,
+            'script': 'throw new Error("probe")',
+          }),
         );
         // The shim ignores scriptError: Android semantics (result "null").
-        expect(evaluated.result, 'null');
-        expect(evaluated.scriptError, contains('probe'));
+        expect(evaluated['result'], 'null');
+        expect(evaluated['scriptError'], contains('probe'));
         await _waitUntil(
-          () => events.any((e) => e.$1 == HostBrowserMessage.op),
+          () => events.any((e) => e.$1 == BrowserReverseBridge.messageOp),
           'ipc messages',
         );
         final messages = <String>[
           for (final (String op, Map<String, Object?> p) in events)
-            if (op == HostBrowserMessage.op)
-              HostBrowserMessage.fromJson(p).message,
+            if (op == BrowserReverseBridge.messageOp) p['message']! as String,
         ];
         expect(messages, <String>['solved']);
-        ok(await send(HostBrowserClose(session: session)));
+        ok(
+          await send('host.browser.close', <String, Object?>{
+            'session': session,
+          }),
+        );
       } finally {
         await bridge.close();
         await port.dispose();

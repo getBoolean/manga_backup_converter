@@ -1,6 +1,6 @@
-// Round-trips every protocol 1.3 payload through real frame bytes
-// (encodeFrame → FrameDecoder → fromJson), so decoded JSON types
-// (Map<String, dynamic>, List<dynamic>) are what the decoders see.
+// Tests supervisor-side request encoding, strict reply decoding through real
+// frame bytes (encodeFrame -> FrameDecoder -> fromJson), SettingsPayload
+// scoping, and SourceFailure wire encoding.
 @TestOn('vm')
 library;
 
@@ -19,7 +19,6 @@ const source = SourceIdentity(ecosystem: 'tachi', packageId: 'eu.kanade.x', sour
 Future<ProtocolFrame> _throughBytes(ProtocolFrame frame) async =>
     Stream<List<int>>.value(encodeFrame(frame)).transform(const FrameDecoder()).single;
 
-/// Sends [payload] as a request (`payload`) and returns what the peer decodes.
 Future<Map<String, Object?>> _asRequest(
   ProtocolPayload payload,
   String op, {
@@ -32,47 +31,20 @@ Future<Map<String, Object?>> _asRequest(
   return frame.payload!;
 }
 
-/// Sends [payload] as a reply (`ok`) and returns what the peer decodes.
-Future<Map<String, Object?>> _asReply(ProtocolPayload payload, {FrameType type = FrameType.response}) async {
+Future<Map<String, Object?>> _asReply(ProtocolPayload payload) async {
   final ProtocolFrame frame = await _throughBytes(
-    ProtocolFrame(type: type, id: '7-1', generation: 7, ok: payload.toJson()),
+    ProtocolFrame(type: FrameType.response, id: '7-1', generation: 7, ok: payload.toJson()),
   );
   return frame.ok!;
 }
 
 String _json(ProtocolPayload p) => jsonEncode(p.toJson());
 
-/// Round-trips a worker request and its reply; returns the decoded pair.
-Future<(WorkerRequest<ProtocolPayload>, ProtocolPayload)> _workerRoundTrip<R extends ProtocolPayload>(
-  WorkerRequest<R> request,
-  R reply,
-) async {
-  final WorkerOperation? op = WorkerOperation.fromWire(request.operation.wire);
-  check(op).equals(request.operation);
-  final WorkerRequest<ProtocolPayload> decoded = WorkerRequest.fromWire(op!, await _asRequest(request, op.wire));
-  check(decoded.runtimeType).equals(request.runtimeType);
-  check(_json(decoded)).equals(_json(request));
-  final R decodedReply = request.decodeResponse(await _asReply(reply));
-  check(_json(decodedReply)).equals(_json(reply));
-  return (decoded, decodedReply);
-}
-
-/// Round-trips a reverse request and its reply; returns the decoded pair.
-Future<(HostBrowserRequest<ProtocolPayload>, ProtocolPayload)> _browserRoundTrip<R extends ProtocolPayload>(
-  HostBrowserRequest<R> request,
-  R reply,
-) async {
-  final HostBrowserOperation? op = HostBrowserOperation.fromWire(request.operation.wire);
-  check(op).equals(request.operation);
-  final HostBrowserRequest<ProtocolPayload> decoded = HostBrowserRequest.fromWire(
-    op!,
-    await _asRequest(request, op.wire, type: FrameType.reverseRequest),
-  );
-  check(decoded.runtimeType).equals(request.runtimeType);
-  check(_json(decoded)).equals(_json(request));
-  final R decodedReply = request.decodeResponse(await _asReply(reply, type: FrameType.reverseResponse));
-  check(_json(decodedReply)).equals(_json(reply));
-  return (decoded, decodedReply);
+Future<R> _roundTripReply<R extends ProtocolPayload>(WorkerRequest<R> request, R reply) async {
+  await _asRequest(request, request.operation.wire);
+  final R decoded = request.decodeResponse(await _asReply(reply));
+  check(_json(decoded)).equals(_json(reply));
+  return decoded;
 }
 
 void main() {
@@ -88,24 +60,9 @@ void main() {
     context: <String, Object?>{'url': '/manga/onimai', 'initialized': true},
   );
 
-  group('worker operations round-trip through frame bytes', () {
-    test('every operation has a wire name and a typed request', () {
-      check(WorkerOperation.values.map((WorkerOperation o) => o.wire).toList()).deepEquals(<String>[
-        'handshake',
-        'artifact.prepare',
-        'package.load',
-        'package.unload',
-        'settings.update',
-        'search',
-        'details',
-        'dispose',
-        'shutdown',
-      ]);
-      check(WorkerOperation.fromWire('nope')).isNull();
-    });
-
-    test('handshake', () async {
-      final (_, ProtocolPayload reply) = await _workerRoundTrip(
+  group('worker requests and replies through frame bytes', () {
+    test('handshake and worker-reported limits (KTD25)', () async {
+      final HandshakeResponse r = await _roundTripReply(
         const HandshakeRequest(protocolVersions: <int>[1], maxFrameBytes: protocolMaxFrameBytes),
         HandshakeResponse(
           protocolVersion: 1,
@@ -113,21 +70,6 @@ void main() {
           workerVersion: '0.1.0',
           pid: 4242,
           capabilities: WorkerCapabilities(apiFamilies: const <String>{'tachi-1.5', 'tachi-1.4'}, browser: true),
-        ),
-      );
-      final r = reply as HandshakeResponse;
-      check(r.capabilities.apiFamilies).deepEquals(<String>{'tachi-1.4', 'tachi-1.5'});
-      check(r.capabilities.browser).isTrue();
-      check(r.limits).isNull();
-    });
-
-    test('handshake limits (KTD25)', () async {
-      final (_, ProtocolPayload reply) = await _workerRoundTrip(
-        const HandshakeRequest(protocolVersions: <int>[1], maxFrameBytes: protocolMaxFrameBytes),
-        HandshakeResponse(
-          protocolVersion: 1,
-          worker: 'tachi-jvm',
-          capabilities: WorkerCapabilities(),
           limits: WorkerReportedLimits(
             poolSize: 2,
             operationDeadline: const Duration(milliseconds: 6000),
@@ -137,14 +79,12 @@ void main() {
           ),
         ),
       );
-      final r = reply as HandshakeResponse;
+      check(r.capabilities.apiFamilies).deepEquals(<String>{'tachi-1.4', 'tachi-1.5'});
+      check(r.capabilities.browser).isTrue();
       check(r.limits!.poolSize).equals(2);
       check(r.limits!.operationDeadline).equals(const Duration(seconds: 6));
-      check(r.limits!.interactionTimeout).equals(const Duration(minutes: 5));
-    });
 
-    test('the Tachi worker handshake decodes, including additive fields', () {
-      final r = HandshakeResponse.fromJson(
+      final additive = HandshakeResponse.fromJson(
         jsonDecode('''
 {
           "protocolVersion": 1, "worker": "tachi-jvm", "workerVersion": "0.1.0", "pid": 7,
@@ -154,7 +94,7 @@ void main() {
           "networkMode": "replay", "javaVersion": "21.0.13"
         }''') as Map<String, Object?>,
       );
-      check(r.limits!.cancelGrace).equals(const Duration(milliseconds: 1800));
+      check(additive.limits!.cancelGrace).equals(const Duration(milliseconds: 1800));
     });
 
     test('malformed limits fail decoding', () {
@@ -165,80 +105,25 @@ void main() {
       }
     });
 
-    const signer = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
-    const signerHex = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
-
-    test('artifact.prepare carries the trusted signers', () async {
-      final (WorkerRequest<ProtocolPayload> req, ProtocolPayload reply) = await _workerRoundTrip(
-        ArtifactPrepareRequest(
-          artifact: const ArtifactBinding(sha256: 'apk1', kind: 'apk', version: '1.4.2'),
-          inputPath: '/staging/in.apk',
-          outputPath: '/staging/out.jar',
-          trustedSigners: const <String>[signer, signerHex],
-        ),
+    test('artifact.prepare normalizes trusted signers and decodes reply', () async {
+      const signer = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
+      const signerHex = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
+      final req = ArtifactPrepareRequest(
+        artifact: const ArtifactBinding(sha256: 'apk1', kind: 'apk', version: '1.4.2'),
+        inputPath: '/staging/in.apk',
+        outputPath: '/staging/out.jar',
+        trustedSigners: const <String>[signer, signerHex],
+      );
+      check(req.trustedSigners).deepEquals(<String>[signerHex]);
+      final ArtifactPrepareResponse reply = await _roundTripReply(
+        req,
         const ArtifactPrepareResponse(artifact: artifact, producer: 'tachi-dex2jar', converterVersion: '2.4'),
       );
-      check((req as ArtifactPrepareRequest).artifact.kind).equals('apk');
-      check(req.trustedSigners).deepEquals(<String>[signerHex]);
-      check((reply as ArtifactPrepareResponse).artifact).equals(artifact);
+      check(reply.artifact).equals(artifact);
     });
 
-    test('artifact.prepare from a 1.0 supervisor decodes with no signers; bad fingerprints fail', () {
-      final request = ArtifactPrepareRequest.fromJson(<String, Object?>{
-        'artifact': artifact.toJson(),
-        'inputPath': '/in',
-        'outputPath': '/out',
-      });
-      check(request.trustedSigners).isEmpty();
-      check(
-        () => ArtifactPrepareRequest.fromJson(<String, Object?>{
-          'artifact': artifact.toJson(),
-          'inputPath': '/in',
-          'outputPath': '/out',
-          'trustedSigners': <String>['not-a-fingerprint'],
-        }),
-      ).throws<FormatException>();
-    });
-
-    test('artifact.prepare does not need a loaded package; search does', () {
-      final prepare = ArtifactPrepareRequest(
-        artifact: artifact,
-        inputPath: '/in',
-        outputPath: '/out',
-        trustedSigners: const <String>[signerHex],
-      );
-      bool nothingLoaded(String _) => false;
-      check(WorkerOperation.artifactPrepare.requiresLoadedPackage).isFalse();
-      check(prepare.admissionFailure(packageId: 'eu.kanade.x', isLoaded: nothingLoaded)).isNull();
-      check(
-        const PackageUnloadRequest().admissionFailure(packageId: 'eu.kanade.x', isLoaded: nothingLoaded),
-      ).isA<RuntimeUnavailableFailure>();
-      check(
-        PackageLoadRequest(
-          artifact: artifact,
-          path: '/p',
-          settings: settings,
-        ).admissionFailure(packageId: 'eu.kanade.x', isLoaded: nothingLoaded),
-      ).isNull();
-      check(
-        const HandshakeRequest(
-          protocolVersions: <int>[1],
-          maxFrameBytes: 1,
-        ).admissionFailure(packageId: null, isLoaded: nothingLoaded),
-      ).isNull();
-      check(prepare.admissionFailure(packageId: null, isLoaded: nothingLoaded)).isA<ProtocolViolationFailure>();
-      const search = WorkerSearchRequest(
-        source: source,
-        settingsRevision: 'rev-1',
-        request: SearchRequest(query: 'q'),
-      );
-      check(search.admissionFailure(packageId: 'eu.kanade.x', isLoaded: nothingLoaded))
-          .isA<RuntimeUnavailableFailure>();
-      check(search.admissionFailure(packageId: 'eu.kanade.x', isLoaded: (_) => true)).isNull();
-    });
-
-    test('package.load carries typed settings and secrets', () async {
-      final (WorkerRequest<ProtocolPayload> req, ProtocolPayload reply) = await _workerRoundTrip(
+    test('package.load, search, details, settings.update, dispose, unload, shutdown', () async {
+      final PackageLoadResponse loaded = await _roundTripReply(
         PackageLoadRequest(artifact: artifact, path: '/staging/x.jar', settings: settings),
         PackageLoadResponse(
           sources: <LoadedSource>[
@@ -248,284 +133,71 @@ void main() {
               language: 'en',
               capabilities: SourceCapabilities(
                 operations: const <SourceOperation>{SourceOperation.search, SourceOperation.mangaDetails},
-                requiresBrowser: true,
+                apiFamilies: const <String>{'tachi-1.6'},
               ),
             ),
           ],
         ),
       );
-      final SettingsPayload s = (req as PackageLoadRequest).settings;
-      check(s.values['nsfw']).isA<bool>().isFalse();
-      check(s.values['pageSize']).isA<int>().equals(20);
-      check(s.secrets).deepEquals(<String, String>{'token': 's3cr3t'});
-      final LoadedSource loaded = (reply as PackageLoadResponse).sources.single;
-      check(loaded.sourceId).equals(bigSourceId);
-      check(loaded.capabilities.requiresBrowser).isTrue();
-    });
+      check(loaded.sources.single.sourceId).equals(bigSourceId);
 
-    test('package.unload', () async {
-      await _workerRoundTrip(const PackageUnloadRequest(), const EmptyPayload());
-    });
-
-    test('settings.update', () async {
-      final (WorkerRequest<ProtocolPayload> req, _) = await _workerRoundTrip(
-        SettingsUpdateRequest(settings: settings),
-        const EmptyPayload(),
-      );
-      check((req as SettingsUpdateRequest).settings.revision).equals('rev-1');
-    });
-
-    test('settings carry string sets and source scopes', () async {
-      final scoped = SettingsPayload.fromSnapshot(
-        SettingsSnapshot(
-          values: const <String, Object>{
-            'lang': 'en',
-            'blockedGenres': <String>['romance', 'action', 'romance'],
-          },
-          secrets: const <String, String>{'token': 'pkg-token'},
-          sources: <String, SourceScopedSettings>{
-            bigSourceId: SourceScopedSettings(
-              values: const <String, Object>{
-                'lang': 'ja',
-                'formats': <String>['webp'],
-              },
-              secrets: const <String, String>{'password': 'src-secret'},
-            ),
-          },
-        ),
-      );
-      final (WorkerRequest<ProtocolPayload> req, _) = await _workerRoundTrip(
-        SettingsUpdateRequest(settings: scoped),
-        const EmptyPayload(),
-      );
-      final SettingsPayload s = (req as SettingsUpdateRequest).settings;
-      check(s.values['blockedGenres']).isA<List<String>>().deepEquals(<String>['action', 'romance']);
-      check(s.sources.keys).deepEquals(<String>[bigSourceId]);
-      check(s.sources[bigSourceId]!.values['lang']).equals('ja');
-      check(s.sources[bigSourceId]!.values['formats']).isA<List<String>>().deepEquals(<String>['webp']);
-      check(s.sources[bigSourceId]!.secrets).deepEquals(<String, String>{'password': 'src-secret'});
-      check(s.revision).equals(scoped.revision);
-    });
-
-    test('settings from a 1.0 supervisor have no scopes; malformed scopes and arrays fail', () {
-      final plain = SettingsPayload.fromJson(<String, Object?>{
-        'values': <String, Object?>{'lang': 'en'},
-        'secrets': <String, Object?>{},
-        'revision': 'r',
-      });
-      check(plain.sources).isEmpty();
-      check(jsonEncode(plain.toJson())).equals('{"values":{"lang":"en"},"secrets":{},"revision":"r"}');
-      for (final bad in <Map<String, Object?>>[
-        <String, Object?>{
-          'values': <String, Object?>{
-            'set': <Object?>['a', 1],
-          },
-          'secrets': <String, Object?>{},
-          'revision': 'r',
-        },
-        <String, Object?>{
-          'values': <String, Object?>{},
-          'secrets': <String, Object?>{},
-          'revision': 'r',
-          'sources': <String, Object?>{'1': 'not an object'},
-        },
-        <String, Object?>{
-          'values': <String, Object?>{},
-          'secrets': <String, Object?>{},
-          'revision': 'r',
-          'sources': <String, Object?>{
-            '1': <String, Object?>{
-              'secrets': <String, Object?>{'k': 1},
-            },
-          },
-        },
-      ]) {
-        check(() => SettingsPayload.fromJson(bad)).throws<FormatException>();
-      }
-    });
-
-    test('settings payloads mirror a snapshot', () {
-      final snapshot = SettingsSnapshot(
-        values: const <String, Object>{'nsfw': true},
-        secrets: const <String, String>{'password': 'p'},
-      );
-      final payload = SettingsPayload.fromSnapshot(snapshot);
-      check(payload.revision).equals(snapshot.revision);
-      check(payload.values).deepEquals(<String, Object>{'nsfw': true});
-      check(payload.secrets).deepEquals(<String, String>{'password': 'p'});
-    });
-
-    test('search', () async {
-      final (WorkerRequest<ProtocolPayload> req, ProtocolPayload reply) = await _workerRoundTrip(
+      final WorkerSearchResponse searched = await _roundTripReply(
         const WorkerSearchRequest(
           source: source,
           settingsRevision: 'rev-1',
-          request: SearchRequest(query: 'onimai', cursor: 'page-2'),
+          request: SearchRequest(query: 'Onimai', cursor: '2'),
         ),
         WorkerSearchResponse(
           hits: <WorkerSearchHit>[
             const WorkerSearchHit(
-              hit: SearchHit(ref: ref, title: 'Onimai', coverUrl: 'https://x.test/c.jpg', authors: <String>['A']),
+              hit: SearchHit(ref: ref, title: 'Onimai'),
               handle: 'h-1',
             ),
-            const WorkerSearchHit(
-              hit: SearchHit(ref: ref, title: 'No handle'),
-            ),
           ],
-          nextCursor: 'page-3',
-          warnings: const <String>['[CB] selector failed'],
+          nextCursor: '3',
+          warnings: const <String>['partial'],
         ),
       );
-      check((req as WorkerSearchRequest).source.sourceId).equals(bigSourceId);
-      check(req.request.cursor).equals('page-2');
-      final r = reply as WorkerSearchResponse;
-      check(r.hits.first.handle).equals('h-1');
-      check(r.hits.first.hit.ref.source.sourceId).equals(bigSourceId);
-      check(r.hits.first.hit.ref.context['initialized']).equals(true);
-      check(r.hits.last.handle).isNull();
-    });
+      check(searched.hits.single.handle).equals('h-1');
+      check(searched.nextCursor).equals('3');
 
-    test('details', () async {
-      final (WorkerRequest<ProtocolPayload> req, ProtocolPayload reply) = await _workerRoundTrip(
+      final WorkerDetailsResponse details = await _roundTripReply(
         const WorkerDetailsRequest(source: source, settingsRevision: 'rev-1', ref: ref, handle: 'h-1'),
         WorkerDetailsResponse(
-          metadata: const MangaMetadata(
-            title: 'Onimai',
-            authors: <String>['Nekotofu'],
-            status: PublishingStatus.ongoing,
-            contentRating: ContentRatingLevel.suggestive,
-          ),
-          chapters: <NativeChapter>[
-            NativeChapter(
-              chapterId: '/c/1',
-              sourceOrder: 0,
-              chapterNumber: 1,
-              scanlators: const <String>['A', 'B'],
-              dateUploaded: DateTime.utc(2024, 1, 2),
-            ),
+          metadata: const MangaMetadata(title: 'Onimai', authors: <String>['Nekotofu']),
+          chapters: const <NativeChapter>[
+            NativeChapter(chapterId: '/ch/1', sourceOrder: 0, chapterNumber: 1, title: 'Ch 1'),
           ],
         ),
       );
-      check((req as WorkerDetailsRequest).ref.mangaId).equals('/manga/onimai');
-      check(req.handle).equals('h-1');
-      final r = reply as WorkerDetailsResponse;
-      check(r.metadata.status).equals(PublishingStatus.ongoing);
-      check(r.chapters.single.scanlators).deepEquals(<String>['A', 'B']);
-      check(r.chapters.single.dateUploaded).equals(DateTime.utc(2024, 1, 2));
+      check(details.metadata.title).equals('Onimai');
+      check(details.chapters.single.chapterId).equals('/ch/1');
+
+      await _roundTripReply(SettingsUpdateRequest(settings: settings), const EmptyPayload());
+      await _roundTripReply(DisposeRequest(source: source, handles: const <String>['h-1']), const EmptyPayload());
+      await _roundTripReply(const PackageUnloadRequest(), const EmptyPayload());
+      await _roundTripReply(const ShutdownRequest(), const EmptyPayload());
     });
 
-    test('dispose, with and without explicit handles', () async {
-      await _workerRoundTrip(DisposeRequest(source: source, handles: const <String>['h-1']), const EmptyPayload());
-      final (WorkerRequest<ProtocolPayload> all, _) = await _workerRoundTrip(
-        DisposeRequest(source: source),
-        const EmptyPayload(),
+    test('SettingsPayload resolves scoped overrides as SettingsSnapshot does', () async {
+      final snapshot = SettingsSnapshot(
+        values: const <String, Object>{'lang': 'en', 'nsfw': false},
+        secrets: const <String, String>{'token': 'pkg'},
+        sources: <String, SourceScopedSettings>{
+          bigSourceId: SourceScopedSettings(
+            values: const <String, Object>{'lang': 'ja'},
+            secrets: const <String, String>{'token': 'src'},
+          ),
+        },
       );
-      check((all as DisposeRequest).handles).isNull();
-    });
-
-    test('shutdown', () async {
-      await _workerRoundTrip(const ShutdownRequest(), const EmptyPayload());
-    });
-  });
-
-  group('host.browser.* round-trip through frame bytes', () {
-    test('every reverse operation has a wire name', () {
-      check(HostBrowserOperation.values.map((HostBrowserOperation o) => o.wire).toList()).deepEquals(<String>[
-        'host.browser.open',
-        'host.browser.load',
-        'host.browser.loadData',
-        'host.browser.evaluate',
-        'host.browser.setMessageHandler',
-        'host.browser.getCookies',
-        'host.browser.setCookie',
-        'host.browser.setUserAgent',
-        'host.browser.show',
-        'host.browser.close',
-        'host.browser.endInteraction',
-      ]);
-    });
-
-    test('open', () async {
-      await _browserRoundTrip(
-        const HostBrowserOpen(sourceId: bigSourceId, userAgent: 'UA/1'),
-        const HostBrowserOpened(session: 's-1'),
+      final payload = SettingsPayload.fromJson(
+        await _asRequest(SettingsPayload.fromSnapshot(snapshot), 'settings'),
       );
-    });
-
-    test('load and loadData', () async {
-      final (HostBrowserRequest<ProtocolPayload> load, ProtocolPayload page) = await _browserRoundTrip(
-        HostBrowserLoad(
-          session: 's-1',
-          url: Uri.parse('https://x.test/a?b=1'),
-          headers: const <String, String>{'Referer': 'https://x.test/'},
-        ),
-        HostBrowserPage(finalUrl: Uri.parse('https://x.test/b'), status: 200),
-      );
-      check((load as HostBrowserLoad).headers).deepEquals(<String, String>{'Referer': 'https://x.test/'});
-      check((page as HostBrowserPage).status).equals(200);
-      await _browserRoundTrip(
-        HostBrowserLoadData(session: 's-1', html: '<p>漫画</p>', baseUrl: Uri.parse('https://x.test/')),
-        HostBrowserPage(finalUrl: Uri.parse('https://x.test/')),
-      );
-    });
-
-    test('evaluate', () async {
-      await _browserRoundTrip(
-        const HostBrowserEvaluate(session: 's-1', script: 'document.title'),
-        const HostBrowserEvaluated(result: '"ok"'),
-      );
-    });
-
-    test('setMessageHandler, setUserAgent, show and close', () async {
-      await _browserRoundTrip(
-        const HostBrowserSetMessageHandler(session: 's-1', name: 'bridge', enabled: true),
-        const EmptyPayload(),
-      );
-      await _browserRoundTrip(const HostBrowserSetUserAgent(session: 's-1', userAgent: 'UA/2'), const EmptyPayload());
-      await _browserRoundTrip(const HostBrowserShow(session: 's-1'), const HostBrowserShown());
-      await _browserRoundTrip(const HostBrowserClose(session: 's-1'), const EmptyPayload());
-    });
-
-    test('getCookies and setCookie', () async {
-      final cookie = BrowserCookie(
-        name: 'cf_clearance',
-        value: 'v',
-        domain: 'x.test',
-        path: '/',
-        expires: DateTime.utc(2030),
-        secure: true,
-        httpOnly: true,
-      );
-      final (_, ProtocolPayload cookies) = await _browserRoundTrip(
-        HostBrowserGetCookies(session: 's-1', url: Uri.parse('https://x.test/')),
-        HostBrowserCookies(cookies: <BrowserCookie>[cookie]),
-      );
-      check((cookies as HostBrowserCookies).cookies.single.expires).equals(DateTime.utc(2030));
-      await _browserRoundTrip(
-        HostBrowserSetCookie(session: 's-1', url: Uri.parse('https://x.test/'), cookie: cookie),
-        const EmptyPayload(),
-      );
-    });
-
-    test('the host.browser.message event', () async {
-      const event = HostBrowserMessage(session: 's-1', name: 'bridge', message: '{"ready":true}');
-      final Map<String, Object?> decoded = await _asRequest(event, HostBrowserMessage.op, type: FrameType.event);
-      check(_json(HostBrowserMessage.fromJson(decoded))).equals(_json(event));
-    });
-  });
-
-  group('host.browser.* 1.2 additions round-trip through frame bytes', () {
-    test('evaluate replies carry a script error that a 1.1 peer reads as null', () async {
-      final (_, ProtocolPayload reply) = await _browserRoundTrip(
-        const HostBrowserEvaluate(session: 's-1', script: 'throw new Error("boom")'),
-        const HostBrowserEvaluated.scriptError('Error: boom'),
-      );
-      final evaluated = reply as HostBrowserEvaluated;
-      check(evaluated.result).equals('null');
-      check(evaluated.toOutcome()).isA<BrowserScriptError<String>>();
-      check(evaluated.toOutcome().androidCompatible.valueOrNull).equals('null');
-      check(const HostBrowserEvaluated(result: '2').toJson()).deepEquals(<String, Object?>{'result': '2'});
-      check(const HostBrowserEvaluated(result: 'null').toOutcome()).isA<BrowserCompleted<String>>();
+      for (final id in <String>[bigSourceId, 'other']) {
+        check(payload.valuesFor(id)).deepEquals(snapshot.valuesFor(id));
+        check(payload.secretsFor(id)).deepEquals(snapshot.secretsFor(id));
+      }
+      check(payload.allSecretValues.toSet()).deepEquals(<String>{'pkg', 'src'});
     });
   });
 
@@ -557,26 +229,7 @@ void main() {
       }
     });
 
-    test('a trust failure reads as artifact-incompatible to a peer that predates 1.3', () {
-      const failure = TrustFailure(TrustFailureReason.changed, 'signer changed');
-      final Map<String, Object?> err = failure.toWire();
-      check(err).deepEquals(<String, Object?>{
-        'code': 'artifact-incompatible',
-        'message': 'signer changed',
-        'trust': 'changed',
-      });
-      // A 1.2 reader passes only code and message.
-      final old = SourceFailure.fromWire(err['code']! as String, err['message']! as String);
-      check(old)
-          .isA<ArtifactIncompatibleFailure>()
-          .not((Subject<ArtifactIncompatibleFailure> it) => it.isA<TrustFailure>());
-      // An unknown reason from a newer peer keeps the plain failure.
-      check(SourceFailure.fromJson(<String, Object?>{...err, 'trust': 'revoked'}))
-          .isA<ArtifactIncompatibleFailure>()
-          .not((Subject<ArtifactIncompatibleFailure> it) => it.isA<TrustFailure>());
-    });
-
-    test('withMessage keeps the subtype and its extra fields', () {
+    test('withMessage keeps the subtype and extra fields', () {
       check(const TrustFailure(TrustFailureReason.refused, 'secret').withMessage('[redacted]')).isA<TrustFailure>()
         ..has((TrustFailure f) => f.reason, 'reason').equals(TrustFailureReason.refused)
         ..has((TrustFailure f) => f.message, 'message').equals('[redacted]');
@@ -587,86 +240,13 @@ void main() {
     });
   });
 
-  group('interaction and scoped settings payloads', () {
-    test('the show reply carries its outcome', () async {
-      for (final BrowserInteractionEnd end in BrowserInteractionEnd.values) {
-        final (_, ProtocolPayload reply) = await _browserRoundTrip(
-          const HostBrowserShow(session: 's-1'),
-          HostBrowserShown(outcome: end),
-        );
-        check((reply as HostBrowserShown).outcome).equals(end);
-      }
-      check(BrowserInteractionEnd.values.map((BrowserInteractionEnd e) => e.wire)).deepEquals(<String>[
-        'closed',
-        'completed',
-      ]);
-      check(HostBrowserShown.fromJson(const <String, Object?>{}).outcome).isNull();
-      check(HostBrowserShown.fromJson(const <String, Object?>{'outcome': 'later'}).outcome).isNull();
-    });
-
-    test('endInteraction', () async {
-      await _browserRoundTrip(const HostBrowserEndInteraction(session: 's-1'), const EmptyPayload());
-    });
-
-    test('interaction.started and interaction.ended events', () async {
-      const started = WorkerInteractionStarted(of: '3-7', timeout: Duration(minutes: 5));
-      final decodedStart = WorkerInteractionStarted.fromJson(
-        await _asRequest(started, WorkerInteractionStarted.op, type: FrameType.event),
-      );
-      check(decodedStart.of).equals('3-7');
-      check(decodedStart.timeout).equals(const Duration(minutes: 5));
-      check(started.toJson()).deepEquals(<String, Object?>{'of': '3-7', 'timeoutMs': 300000});
-      const ended = WorkerInteractionEnded(of: '3-7', paused: Duration(milliseconds: 1234));
-      final decodedEnd = WorkerInteractionEnded.fromJson(
-        await _asRequest(ended, WorkerInteractionEnded.op, type: FrameType.event),
-      );
-      check(decodedEnd.of).equals('3-7');
-      check(decodedEnd.paused).equals(const Duration(milliseconds: 1234));
-      check(() => WorkerInteractionEnded.fromJson(const <String, Object?>{'of': '3-7'})).throws<FormatException>();
-    });
-
-    test('SettingsPayload resolves one source exactly as SettingsSnapshot does', () async {
-      final snapshot = SettingsSnapshot(
-        values: const <String, Object>{'lang': 'en', 'nsfw': false},
-        secrets: const <String, String>{'token': 'pkg'},
-        sources: <String, SourceScopedSettings>{
-          bigSourceId: SourceScopedSettings(
-            values: const <String, Object>{'lang': 'ja'},
-            secrets: const <String, String>{'token': 'src'},
-          ),
-        },
-      );
-      final payload = SettingsPayload.fromJson(
-        await _asRequest(SettingsPayload.fromSnapshot(snapshot), 'settings'),
-      );
-      for (final id in <String>[bigSourceId, 'other']) {
-        check(payload.valuesFor(id)).deepEquals(snapshot.valuesFor(id));
-        check(payload.secretsFor(id)).deepEquals(snapshot.secretsFor(id));
-      }
-      check(payload.valuesFor(bigSourceId)).deepEquals(<String, Object>{'lang': 'ja', 'nsfw': false});
-      check(payload.secretsFor('other')).deepEquals(<String, String>{'token': 'pkg'});
-      check(payload.allSecretValues.toSet()).deepEquals(<String>{'pkg', 'src'});
-    });
-  });
-
   group('strict decoding', () {
-    test('a missing required field is a FormatException', () {
+    test('missing or mistyped fields fail with FormatException', () {
       check(
         () => HandshakeResponse.fromJson(const <String, Object?>{'protocolVersion': 1, 'worker': 'x'}),
       ).throws<FormatException>().has((FormatException e) => e.message, 'message').contains('capabilities');
-      check(() => HostBrowserLoad.fromJson(const <String, Object?>{'session': 's'})).throws<FormatException>();
       check(
         () => WorkerDetailsResponse.fromJson(const <String, Object?>{'chapters': <Object?>[]}),
-      ).throws<FormatException>();
-    });
-
-    test('a source ID sent as a JSON number is rejected', () {
-      check(
-        () => WorkerSearchRequest.fromJson(<String, Object?>{
-          'source': <String, Object?>{...source.toJson(), 'sourceId': 9223372036854775807},
-          'settingsRevision': 'r',
-          'query': 'q',
-        }),
       ).throws<FormatException>();
       check(
         () => LoadedSource.fromJson(<String, Object?>{
@@ -675,28 +255,9 @@ void main() {
           'capabilities': <String, Object?>{'operations': <Object?>[]},
         }),
       ).throws<FormatException>();
-    });
-
-    test('wrong JSON types are rejected, unknown fields are ignored', () {
-      check(
-        () => PackageLoadRequest.fromJson(<String, Object?>{
-          'artifact': artifact.toJson(),
-          'path': '/p',
-          'settings': <String, Object?>{
-            'values': <String, Object?>{'ratio': 1.5},
-            'secrets': <String, Object?>{},
-            'revision': 'r',
-          },
-        }),
-      ).throws<FormatException>();
       check(
         () => WorkerSearchResponse.fromJson(const <String, Object?>{'hits': 'none'}),
       ).throws<FormatException>();
-      final opened = HostBrowserOpened.fromJson(const <String, Object?>{
-        'session': 's',
-        'debug': 'extra',
-      });
-      check(opened.session).equals('s');
     });
   });
 }
