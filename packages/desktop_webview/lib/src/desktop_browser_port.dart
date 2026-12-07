@@ -61,21 +61,6 @@ final class DesktopWebViewConfig {
   final Duration? wipeRetry;
 }
 
-/// Settles exactly once; later results (late callbacks) are ignored.
-final class _Settle<T> {
-  final Completer<BrowserOutcome<T>> _c = Completer<BrowserOutcome<T>>();
-
-  Future<BrowserOutcome<T>> get future => _c.future;
-
-  bool get isSettled => _c.isCompleted;
-
-  bool settle(BrowserOutcome<T> outcome) {
-    if (_c.isCompleted) return false;
-    _c.complete(outcome);
-    return true;
-  }
-}
-
 /// `BrowserPort` over one `desktop_webview_helper` process (KTD20).
 ///
 /// One port (and so one helper process) serves one conversion; each source
@@ -278,10 +263,9 @@ class DesktopBrowserSession implements BrowserSession {
   @override
   final int generation;
 
-  /// Cancels each pending operation with a reason.
-  final Set<void Function(String reason)> _pending = <void Function(String reason)>{};
+  final BrowserOpTracker _ops = BrowserOpTracker();
   final Map<String, void Function(String message)> _handlers = <String, void Function(String message)>{};
-  _Settle<void>? _interaction;
+  BrowserPendingOp<void>? _interaction;
   String? _closedReason;
   BrowserOutcome<void>? _closeAfterCrash;
 
@@ -290,13 +274,12 @@ class DesktopBrowserSession implements BrowserSession {
   /// Whether a [showForInteraction] call is in progress.
   bool get isShowing => !isClosed && _interaction != null && !_interaction!.isSettled;
 
-  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) {
-    final String? closed = _closedReason;
-    if (closed != null) return BrowserCancelled<T>(closed);
-    if (generation < _port._validFrom) return BrowserCancelled<T>('Generation $generation is fenced');
-    if (cancel?.isCancelled ?? false) return BrowserCancelled<T>(cancel!.reason ?? 'cancelled');
-    return null;
-  }
+  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) => BrowserOpTracker.checkAlive<T>(
+    closedReason: _closedReason,
+    generation: generation,
+    validFrom: _port._validFrom,
+    cancel: cancel,
+  );
 
   Future<BrowserOutcome<T>> _call<T>(
     String op,
@@ -308,26 +291,13 @@ class DesktopBrowserSession implements BrowserSession {
   }) async {
     final BrowserCancelled<T>? dead = _dead<T>(cancel);
     if (dead != null) return dead;
-    final settle = _Settle<T>();
-    void cancelPending(String reason) => settle.settle(BrowserCancelled<T>(reason));
-    _pending.add(cancelPending);
-    if (cancel != null) {
-      unawaited(
-        cancel.whenCancelled.then((_) {
-          if (settle.settle(BrowserCancelled<T>(cancel.reason ?? 'cancelled'))) onCancelled?.call();
-        }),
-      );
-    }
+    final BrowserPendingOp<T> pending = _ops.track<T>(operation ?? op, cancel, onCancel: onCancelled);
     unawaited(
       _helper.request(op, <String, Object?>{...params, 'session': id}).then((HelperReply reply) {
-        settle.settle(_map<T>(reply, onOk, operation ?? op));
+        pending.settle(_map<T>(reply, onOk, operation ?? op));
       }),
     );
-    try {
-      return await settle.future;
-    } finally {
-      _pending.remove(cancelPending);
-    }
+    return pending.future;
   }
 
   BrowserOutcome<T> _map<T>(HelperReply reply, BrowserOutcome<T> Function(Map<String, Object?>) onOk, String op) =>
@@ -407,14 +377,7 @@ class DesktopBrowserSession implements BrowserSession {
   Future<BrowserOutcome<String>> evaluate(String script, {CancellationToken? cancel}) async {
     final BrowserCancelled<String>? dead = _dead<String>(cancel);
     if (dead != null) return dead;
-    final settle = _Settle<String>();
-    void cancelPending(String reason) => settle.settle(BrowserCancelled<String>(reason));
-    _pending.add(cancelPending);
-    if (cancel != null) {
-      unawaited(
-        cancel.whenCancelled.then((_) => settle.settle(BrowserCancelled<String>(cancel.reason ?? 'cancelled'))),
-      );
-    }
+    final BrowserPendingOp<String> pending = _ops.track<String>('evaluate', cancel);
     unawaited(
       _helper.request('eval', <String, Object?>{'session': id, 'script': script}).then((HelperReply reply) {
         if (reply case HelperError(
@@ -422,12 +385,12 @@ class DesktopBrowserSession implements BrowserSession {
           :final message,
         )) {
           _port.config.onLog?.call('[desktop_webview] $code in session $id: $message');
-          settle.settle(
+          pending.settle(
             code == 'script-error' ? BrowserScriptError<String>(message) : const BrowserCompleted<String>('null'),
           );
           return;
         }
-        settle.settle(
+        pending.settle(
           _map<String>(
             reply,
             (Map<String, Object?> ok) => BrowserCompleted<String>(ok['result']! as String),
@@ -436,11 +399,7 @@ class DesktopBrowserSession implements BrowserSession {
         );
       }),
     );
-    try {
-      return await settle.future;
-    } finally {
-      _pending.remove(cancelPending);
-    }
+    return pending.future;
   }
 
   @override
@@ -538,22 +497,18 @@ class DesktopBrowserSession implements BrowserSession {
     if (_interaction != null && !_interaction!.isSettled) {
       return const BrowserCapabilityUnavailable<void>('showForInteraction', 'An interaction is already showing');
     }
-    final _Settle<void> interaction = _interaction = _Settle<void>();
+    final BrowserPendingOp<void> interaction = _interaction = BrowserPendingOp<void>(
+      'showForInteraction',
+      onCancel: _hide,
+    )..bindCancellation(cancel);
     final HelperReply shown = await _helper.request('show', <String, Object?>{'session': id});
     if (shown is! HelperOk) {
       interaction.settle(_map<void>(shown, _done, 'showForInteraction'));
       return interaction.future;
     }
     final timer = Timer(timeout, () {
-      if (interaction.settle(BrowserInteractionRequired<void>('Interaction timed out after $timeout'))) _hide();
+      if (interaction.needInteraction('Interaction timed out after $timeout')) _hide();
     });
-    if (cancel != null) {
-      unawaited(
-        cancel.whenCancelled.then((_) {
-          if (interaction.settle(BrowserCancelled<void>(cancel.reason ?? 'cancelled'))) _hide();
-        }),
-      );
-    }
     try {
       return await interaction.future;
     } finally {
@@ -603,10 +558,8 @@ class DesktopBrowserSession implements BrowserSession {
         'Browser helper exited before confirming storage deletion ($reason); the next helper start-up wipes its data',
       );
     }
-    for (final void Function(String) cancelPending in _pending.toList()) {
-      cancelPending(reason);
-    }
-    _interaction?.settle(BrowserCancelled<void>(reason));
+    _ops.cancelAll(reason);
+    _interaction?.cancel(reason);
     _handlers.clear();
   }
 

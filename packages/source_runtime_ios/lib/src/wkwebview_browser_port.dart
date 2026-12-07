@@ -8,7 +8,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io' show Platform;
-import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
@@ -314,33 +313,11 @@ final class WKWebViewBrowserPort implements BrowserPort {
   }
 }
 
-/// One settle-once pending operation of a session.
-final class _Op<T> {
-  _Op(this.operation);
-
-  final String operation;
-  final Completer<BrowserOutcome<T>> _completer = Completer<BrowserOutcome<T>>();
-  StreamSubscription<void>? _cancelSub;
-
-  Future<BrowserOutcome<T>> get future => _completer.future;
-
-  bool get isSettled => _completer.isCompleted;
-
-  bool settle(BrowserOutcome<T> outcome) {
-    if (_completer.isCompleted) return false;
-    _completer.complete(outcome);
-    unawaited(_cancelSub?.cancel());
-    return true;
-  }
-
-  void cancel(String reason) => settle(BrowserCancelled<T>(reason));
-}
-
 /// A pending main-frame navigation.
 final class _Nav {
   _Nav(this.op, this.requested);
 
-  final _Op<BrowserPage> op;
+  final BrowserPendingOp<BrowserPage> op;
   final Uri requested;
 
   /// Address of the `WKNavigation` WebKit returned for this load.
@@ -353,7 +330,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
     : source = request.source,
       generation = request.generation,
       _nativeId = _WkBridge.nextSessionId(),
-      _bridgeName = 'srt${_randomHex()}' {
+      _bridgeName = BrowserMessageChannel.randomBridgeName() {
     _WkBridge.ensureCallbacks();
     _WkBridge.registerSession(_nativeId, this);
     final int parked = _withCString(
@@ -374,11 +351,6 @@ final class WKWebViewBrowserSession implements BrowserSession {
     }
   }
 
-  static final Random _random = Random.secure();
-
-  static String _randomHex() =>
-      List<String>.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-
   final WKWebViewBrowserPort _port;
   final int _nativeId;
 
@@ -398,9 +370,9 @@ final class WKWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<void>>? _closeFuture;
   Uri? _documentUrl;
   _Nav? _nav;
-  final Set<_Op<Object?>> _pending = <_Op<Object?>>{};
+  final BrowserOpTracker _ops = BrowserOpTracker();
   final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
-  _Op<void>? _interactionOp;
+  BrowserPendingOp<void>? _interactionOp;
 
   bool get isClosed => _closedReason != null;
 
@@ -408,32 +380,24 @@ final class WKWebViewBrowserSession implements BrowserSession {
   Uri? get documentUrl => _documentUrl;
 
   /// Operations still waiting for WebKit (for disposal tests).
-  int get pendingOperations => _pending.where((_Op<Object?> o) => !o.isSettled).length + (_nav == null ? 0 : 1);
+  int get pendingOperations => _ops.pendingCount + (_nav == null ? 0 : 1);
 
   bool get _fenced => generation < _port._validFrom;
 
   bool get _ignoreCallbacks => isClosed || _fenced;
 
-  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) {
-    final String? closed = _closedReason;
-    if (closed != null) return BrowserCancelled<T>(closed);
-    if (_fenced) return BrowserCancelled<T>('Generation $generation is fenced');
-    if (cancel?.isCancelled ?? false) return BrowserCancelled<T>(cancel!.reason ?? 'cancelled');
-    return null;
-  }
+  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) => BrowserOpTracker.checkAlive<T>(
+    closedReason: _closedReason,
+    generation: generation,
+    validFrom: _port._validFrom,
+    cancel: cancel,
+  );
 
   BrowserCancelled<T>? _refuseWork<T>(CancellationToken? cancel) =>
       _dead<T>(cancel) ?? (_port._backgrounded ? BrowserCancelled<T>('The app is in the background') : null);
 
-  _Op<T> _track<T>(String operation, CancellationToken? cancel) {
-    final op = _Op<T>(operation);
-    _pending.add(op as _Op<Object?>);
-    unawaited(op.future.whenComplete(() => _pending.remove(op)));
-    if (cancel != null) {
-      op._cancelSub = cancel.whenCancelled.asStream().listen((_) => op.cancel(cancel.reason ?? 'cancelled'));
-    }
-    return op;
-  }
+  BrowserPendingOp<T> _track<T>(String operation, CancellationToken? cancel, {bool survivesBackground = false}) =>
+      _ops.track<T>(operation, cancel, survivesBackground: survivesBackground);
 
   // --- native events ---------------------------------------------------------
 
@@ -509,9 +473,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
       case native.SRT_WK_EVENT_TERMINATED:
         _port._log('web content process of session $id terminated');
         _nav?.op.settle(BrowserNavigationFailed<BrowserPage>(_nav!.requested, 'The web content process terminated'));
-        for (final _Op<Object?> op in _pending.toList()) {
-          op.cancel('The web content process terminated');
-        }
+        _ops.cancelAll('The web content process terminated');
       case native.SRT_WK_EVENT_MESSAGE:
         final Map<String, Object?>? d = _decodeMap(payload);
         if (d == null) return;
@@ -613,7 +575,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
 
   _Nav _beginNav(Uri url, CancellationToken? cancel, {required bool isData}) {
     _nav?.op.cancel('Superseded by a new load');
-    final _Op<BrowserPage> op = _track<BrowserPage>(isData ? 'loadData' : 'loadUrl', cancel);
+    final BrowserPendingOp<BrowserPage> op = _track<BrowserPage>(isData ? 'loadData' : 'loadUrl', cancel);
     final _Nav nav = _nav = _Nav(op, url);
     unawaited(
       op.future.whenComplete(() {
@@ -643,7 +605,7 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
   Future<BrowserOutcome<String>> evaluate(String script, {CancellationToken? cancel}) async {
     final BrowserCancelled<String>? refused = _refuseWork<String>(cancel);
     if (refused != null) return refused;
-    final _Op<String> op = _track<String>('evaluate', cancel);
+    final BrowserPendingOp<String> op = _track<String>('evaluate', cancel);
     await ui.runOnPlatformThread(() {
       if (op.isSettled || isClosed) return;
       final int opId = _WkBridge.registerOp((int status, String? payload) => op.settle(_evaluated(status, payload)));
@@ -728,7 +690,7 @@ void 0;
       if (!existed) return const BrowserCompleted<void>(null);
       _channels.remove(name);
       await _rebuildUserScripts();
-      await _runInCurrentDocument('try { delete window[${jsonEncode(name)}]; } catch (e) {} void 0;');
+      await _runInCurrentDocument(BrowserMessageChannel.deleteScript(name));
     } else {
       _channels[name] = handler;
       if (!existed) {
@@ -745,7 +707,7 @@ void 0;
   Future<BrowserOutcome<List<BrowserCookie>>> getCookies(Uri url, {CancellationToken? cancel}) async {
     final BrowserCancelled<List<BrowserCookie>>? dead = _dead<List<BrowserCookie>>(cancel);
     if (dead != null) return dead;
-    final _Op<List<BrowserCookie>> op = _track<List<BrowserCookie>>('getCookies', cancel);
+    final BrowserPendingOp<List<BrowserCookie>> op = _track<List<BrowserCookie>>('getCookies', cancel);
     await ui.runOnPlatformThread(() {
       if (op.isSettled || isClosed) return;
       final int opId = _WkBridge.registerOp((int status, String? payload) {
@@ -758,22 +720,17 @@ void 0;
           final list = jsonDecode(payload) as List<Object?>;
           for (final raw in list) {
             final c = raw! as Map<String, Object?>;
-            final domain = c['domain']! as String;
-            final path = c['path']! as String;
-            final secure = c['secure'] == true;
-            if (!_cookieMatches(url, domain: domain, path: path, secure: secure)) continue;
             final int? expiresMs = (c['expiresMs'] as num?)?.toInt();
-            cookies.add(
-              BrowserCookie(
-                name: c['name']! as String,
-                value: c['value']! as String,
-                domain: domain,
-                path: path,
-                expires: expiresMs == null ? null : DateTime.fromMillisecondsSinceEpoch(expiresMs, isUtc: true),
-                secure: secure,
-                httpOnly: c['httpOnly'] == true,
-              ),
+            final cookie = BrowserCookie(
+              name: c['name']! as String,
+              value: c['value']! as String,
+              domain: c['domain']! as String,
+              path: c['path']! as String,
+              expires: expiresMs == null ? null : DateTime.fromMillisecondsSinceEpoch(expiresMs, isUtc: true),
+              secure: c['secure'] == true,
+              httpOnly: c['httpOnly'] == true,
             );
+            if (cookie.matchesUrl(url, hostOnlyWithoutLeadingDot: true)) cookies.add(cookie);
           }
         }
         op.settle(BrowserCompleted<List<BrowserCookie>>(cookies));
@@ -781,17 +738,6 @@ void 0;
       native.srt_wk_get_cookies(_nativeId, opId);
     });
     return op.future;
-  }
-
-  static bool _cookieMatches(Uri url, {required String domain, required String path, required bool secure}) {
-    if (secure && url.scheme != 'https') return false;
-    final String host = url.host.toLowerCase();
-    final String d = domain.toLowerCase();
-    final bool domainOk = d.startsWith('.') ? (host == d.substring(1) || host.endsWith(d)) : host == d;
-    if (!domainOk) return false;
-    final String requestPath = url.path.isEmpty ? '/' : url.path;
-    if (path.isEmpty || path == '/') return true;
-    return requestPath == path || requestPath.startsWith(path.endsWith('/') ? path : '$path/');
   }
 
   @override
@@ -810,7 +756,7 @@ void 0;
       'httpOnly': cookie.httpOnly,
       if (cookie.expires != null) 'expiresMs': cookie.expires!.toUtc().millisecondsSinceEpoch,
     });
-    final _Op<void> op = _track<void>('setCookie', cancel);
+    final BrowserPendingOp<void> op = _track<void>('setCookie', cancel);
     await ui.runOnPlatformThread(() {
       if (op.isSettled || isClosed) return;
       final int opId = _WkBridge.registerOp((int status, _) {
@@ -860,7 +806,7 @@ void 0;
     if (_interactionOp != null && !_interactionOp!.isSettled) {
       return const BrowserCapabilityUnavailable<void>('showForInteraction', 'An interaction is already showing');
     }
-    final _Op<void> op = _track<void>('showForInteraction', cancel);
+    final BrowserPendingOp<void> op = _track<void>('showForInteraction', cancel, survivesBackground: true);
     _interactionOp = op;
     final int presented = await ui.runOnPlatformThread(() => isClosed ? 0 : native.srt_wk_present(_nativeId));
     if (presented == 0) {
@@ -890,7 +836,7 @@ void 0;
   /// the sheet away does (UIKit sends no dismissal callback for a
   /// programmatic dismissal, so this settles the same operation).
   Future<void> debugUserDismiss() async {
-    final _Op<void>? op = _interactionOp;
+    final BrowserPendingOp<void>? op = _interactionOp;
     if (op == null) return;
     await ui.runOnPlatformThread(() => native.srt_wk_dismiss(_nativeId));
     op.settle(const BrowserCompleted<void>(null));
@@ -905,10 +851,7 @@ void 0;
       nav.op.cancel('The app entered the background');
       unawaited(ui.runOnPlatformThread(() => native.srt_wk_stop(_nativeId)));
     }
-    for (final _Op<Object?> op in _pending.toList()) {
-      if (op.operation == 'showForInteraction') continue;
-      op.cancel('The app entered the background');
-    }
+    _ops.cancelAll('The app entered the background', keepBackgroundSurvivors: true);
   }
 
   @override
@@ -921,9 +864,7 @@ void 0;
     _WkBridge.unregisterSession(_nativeId);
     _channels.clear();
     _nav?.op.cancel(reason);
-    for (final _Op<Object?> op in _pending.toList()) {
-      op.cancel(reason);
-    }
+    _ops.cancelAll(reason);
     if (!deleteStorage) {
       await ui.runOnPlatformThread(() => native.srt_wk_close(_nativeId, 0, 0));
       return const BrowserCompleted<void>(null);

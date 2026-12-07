@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:meta/meta.dart';
 import 'package:source_runtime/src/contracts/cancellation.dart';
@@ -204,6 +205,15 @@ abstract final class BrowserMessageChannel {
     }
     return documentUrl.origin == frameOrigin.origin;
   }
+
+  /// Script that removes a previously injected channel object from `window`.
+  static String deleteScript(String name) => 'try { delete window[${jsonEncode(name)}]; } catch (e) {} void 0;';
+
+  static final Random _random = Random.secure();
+
+  /// Generates an unguessable private bridge identifier for a browser session.
+  static String randomBridgeName() =>
+      'srt${List<String>.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
 }
 
 /// Request to open a source-scoped browser session.
@@ -271,6 +281,27 @@ final class BrowserCookie {
     final String bare = (d.startsWith('.') ? d.substring(1) : d).toLowerCase();
     final String h = host.toLowerCase();
     return h == bare || h.endsWith('.$bare');
+  }
+
+  /// Whether this cookie applies to [url] (scheme, domain, and path).
+  ///
+  /// When [hostOnlyWithoutLeadingDot] is true (as with `NSHTTPCookie`), a
+  /// domain without a leading `.` matches only the exact host.
+  bool matchesUrl(Uri url, {bool hostOnlyWithoutLeadingDot = false}) {
+    if (secure && url.scheme != 'https') return false;
+    final String? d = domain;
+    if (d != null) {
+      final String host = url.host.toLowerCase();
+      final String lower = d.toLowerCase();
+      final bool domainOk = hostOnlyWithoutLeadingDot
+          ? (lower.startsWith('.') ? (host == lower.substring(1) || host.endsWith(lower)) : host == lower)
+          : matches(host);
+      if (!domainOk) return false;
+    }
+    final String? p = path;
+    if (p == null || p.isEmpty || p == '/') return true;
+    final String requestPath = url.path.isEmpty ? '/' : url.path;
+    return requestPath == p || requestPath.startsWith(p.endsWith('/') ? p : '$p/');
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -452,3 +483,94 @@ Future<BrowserOutcome<BrowserInteractionEnd>> showBrowserInteraction(
 }
 
 enum _InteractionStop { completed, timeout, cancelled }
+
+/// One settle-once pending operation of a [BrowserSession].
+final class BrowserPendingOp<T> {
+  BrowserPendingOp(this.operation, {this.survivesBackground = false, this.onCancel});
+
+  final String operation;
+  final bool survivesBackground;
+  void Function()? onCancel;
+  final Completer<BrowserOutcome<T>> _completer = Completer<BrowserOutcome<T>>();
+  StreamSubscription<void>? _cancelSub;
+
+  Future<BrowserOutcome<T>> get future => _completer.future;
+
+  bool get isSettled => _completer.isCompleted;
+
+  bool settle(BrowserOutcome<T> outcome) {
+    if (_completer.isCompleted) return false;
+    _completer.complete(outcome);
+    unawaited(_cancelSub?.cancel());
+    return true;
+  }
+
+  bool cancel(String reason) => settle(BrowserCancelled<T>(reason));
+
+  bool needInteraction(String reason) => settle(BrowserInteractionRequired<T>(reason));
+
+  void bindCancellation(CancellationToken? cancel) {
+    if (cancel == null) return;
+    _cancelSub = cancel.whenCancelled.asStream().listen((_) {
+      if (this.cancel(cancel.reason ?? 'cancelled')) onCancel?.call();
+    });
+  }
+}
+
+/// Tracks a [BrowserSession]'s in-flight [BrowserPendingOp]s and enforces
+/// closed / fenced / cancelled guards uniformly across platform ports.
+final class BrowserOpTracker {
+  final Set<BrowserPendingOp<Object?>> _pending = <BrowserPendingOp<Object?>>{};
+
+  int get pendingCount => _pending.where((BrowserPendingOp<Object?> o) => !o.isSettled).length;
+
+  BrowserPendingOp<T> track<T>(
+    String operation,
+    CancellationToken? cancel, {
+    bool survivesBackground = false,
+    void Function()? onCancel,
+  }) {
+    final op = BrowserPendingOp<T>(operation, survivesBackground: survivesBackground, onCancel: onCancel)
+      ..bindCancellation(cancel);
+    _pending.add(op as BrowserPendingOp<Object?>);
+    unawaited(op.future.whenComplete(() => _pending.remove(op)));
+    return op;
+  }
+
+  /// Cancels all tracked operations (skipping background survivors when
+  /// [keepBackgroundSurvivors] is true). Returns whether any op settled.
+  bool cancelAll(String reason, {bool keepBackgroundSurvivors = false}) {
+    var settledAny = false;
+    for (final BrowserPendingOp<Object?> op in _pending.toList()) {
+      if (keepBackgroundSurvivors && op.survivesBackground) continue;
+      if (op.cancel(reason)) settledAny = true;
+    }
+    return settledAny;
+  }
+
+  /// Settles all tracked operations as [BrowserInteractionRequired] (skipping
+  /// background survivors when [keepBackgroundSurvivors] is true). Returns
+  /// whether any op settled.
+  bool needInteractionAll(String reason, {bool keepBackgroundSurvivors = false}) {
+    var settledAny = false;
+    for (final BrowserPendingOp<Object?> op in _pending.toList()) {
+      if (keepBackgroundSurvivors && op.survivesBackground) continue;
+      if (op.needInteraction(reason)) settledAny = true;
+    }
+    return settledAny;
+  }
+
+  /// Returns [BrowserCancelled] when the session is closed, fenced, or
+  /// [cancel] fired; `null` otherwise.
+  static BrowserCancelled<T>? checkAlive<T>({
+    required String? closedReason,
+    required int generation,
+    required int validFrom,
+    CancellationToken? cancel,
+  }) {
+    if (closedReason != null) return BrowserCancelled<T>(closedReason);
+    if (generation < validFrom) return BrowserCancelled<T>('Generation $generation is fenced');
+    if (cancel?.isCancelled ?? false) return BrowserCancelled<T>(cancel!.reason ?? 'cancelled');
+    return null;
+  }
+}

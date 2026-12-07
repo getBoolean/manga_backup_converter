@@ -11,7 +11,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpDate, Platform;
-import 'dart:math';
 
 import 'package:jni/jni.dart';
 import 'package:jni_flutter/jni_flutter.dart';
@@ -362,7 +361,7 @@ final class AndroidWebViewBrowserPort implements BrowserPort {
       }
     }
     final id = 'aw-${_nextSession++}';
-    final bridge = 'srt${_randomHex()}';
+    final String bridge = BrowserMessageChannel.randomBridgeName();
     final _Reply r = await _call('open', <String, Object?>{
       'session': id,
       'bridge': bridge,
@@ -435,37 +434,6 @@ final class AndroidWebViewBrowserPort implements BrowserPort {
   /// Test hook: closes the shown interaction exactly as its close button does.
   Future<bool> debugCloseInteractionAsUser() async =>
       (await _call('closeInteraction', const <String, Object?>{})).payload['closed'] == true;
-
-  static final Random _random = Random.secure();
-
-  static String _randomHex() =>
-      List<String>.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-}
-
-/// One settle-once pending operation of a session.
-final class _Op<T> {
-  _Op(this.operation, {this.survivesBackground = false});
-
-  final String operation;
-  final bool survivesBackground;
-  final Completer<BrowserOutcome<T>> _completer = Completer<BrowserOutcome<T>>();
-  StreamSubscription<void>? _cancelSub;
-  void Function()? onCancel;
-
-  Future<BrowserOutcome<T>> get future => _completer.future;
-
-  bool get isSettled => _completer.isCompleted;
-
-  bool settle(BrowserOutcome<T> outcome) {
-    if (_completer.isCompleted) return false;
-    _completer.complete(outcome);
-    unawaited(_cancelSub?.cancel());
-    return true;
-  }
-
-  bool cancel(String reason) => settle(BrowserCancelled<T>(reason));
-
-  bool needInteraction(String reason) => settle(BrowserInteractionRequired<T>(reason));
 }
 
 /// An app-process Android WebView session; see [AndroidWebViewBrowserPort].
@@ -493,11 +461,11 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
 
   String? _closedReason;
   Future<BrowserOutcome<void>>? _closeFuture;
-  final Set<_Op<Object?>> _pending = <_Op<Object?>>{};
+  final BrowserOpTracker _ops = BrowserOpTracker();
   final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
-  final Map<String, _Op<String>> _promises = <String, _Op<String>>{};
-  _Op<BrowserPage>? _nav;
-  _Op<void>? _interaction;
+  final Map<String, BrowserPendingOp<String>> _promises = <String, BrowserPendingOp<String>>{};
+  BrowserPendingOp<BrowserPage>? _nav;
+  BrowserPendingOp<void>? _interaction;
 
   /// Base URL of the current loadData document, or `null` after a loadUrl.
   Uri? _dataDocument;
@@ -508,34 +476,28 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
   bool get isShowingInteraction => _interaction != null && !_interaction!.isSettled;
 
   /// Operations still waiting for the WebView (for disposal tests).
-  int get pendingOperations => _pending.where((_Op<Object?> o) => !o.isSettled).length;
+  int get pendingOperations => _ops.pendingCount;
 
   bool get _fenced => generation < _port._validFrom;
 
   bool get _ignoreCallbacks => isClosed || _fenced;
 
-  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) {
-    final String? closed = _closedReason;
-    if (closed != null) return BrowserCancelled<T>(closed);
-    if (_fenced) return BrowserCancelled<T>('Generation $generation is fenced');
-    if (cancel?.isCancelled ?? false) return BrowserCancelled<T>(cancel!.reason ?? 'cancelled');
-    return null;
-  }
+  BrowserCancelled<T>? _dead<T>(CancellationToken? cancel) => BrowserOpTracker.checkAlive<T>(
+    closedReason: _closedReason,
+    generation: generation,
+    validFrom: _port._validFrom,
+    cancel: cancel,
+  );
 
   BrowserOutcome<T>? _refuseWork<T>(CancellationToken? cancel) =>
       _dead<T>(cancel) ?? (_port.isBackgrounded ? BrowserInteractionRequired<T>('The app is in the background') : null);
 
-  _Op<T> _track<T>(String operation, CancellationToken? cancel, {bool survivesBackground = false}) {
-    final op = _Op<T>(operation, survivesBackground: survivesBackground);
-    _pending.add(op as _Op<Object?>);
-    unawaited(op.future.whenComplete(() => _pending.remove(op)));
-    if (cancel != null) {
-      op._cancelSub = cancel.whenCancelled.asStream().listen((_) {
-        if (op.cancel(cancel.reason ?? 'cancelled')) op.onCancel?.call();
-      });
-    }
-    return op;
-  }
+  BrowserPendingOp<T> _track<T>(
+    String operation,
+    CancellationToken? cancel, {
+    bool survivesBackground = false,
+    void Function()? onCancel,
+  }) => _ops.track<T>(operation, cancel, survivesBackground: survivesBackground, onCancel: onCancel);
 
   /// Sends [op] for this session and returns the reply, or `null` when the
   /// session closed or was fenced before it arrived (late reply discarded).
@@ -597,11 +559,15 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
     _nav?.cancel('Superseded by a new load');
     _dataDocument = op == 'loadData' ? requested : null;
     // The document is replaced: promise results of the old one never come.
-    for (final _Op<String> p in _promises.values) {
+    for (final BrowserPendingOp<String> p in _promises.values) {
       p.cancel('The document was replaced by a new load');
     }
     _promises.clear();
-    final _Op<BrowserPage> nav = _nav = _track<BrowserPage>(op, cancel)..onCancel = () => unawaited(_send('stop'));
+    final BrowserPendingOp<BrowserPage> nav = _nav = _track<BrowserPage>(
+      op,
+      cancel,
+      onCancel: () => unawaited(_send('stop')),
+    );
     unawaited(
       _send(op, args).then((_Reply? r) {
         if (r == null) return;
@@ -663,7 +629,7 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<String>> evaluate(String script, {CancellationToken? cancel}) async {
     final BrowserOutcome<String>? refused = _refuseWork<String>(cancel);
     if (refused != null) return refused;
-    final _Op<String> op = _track<String>('evaluate', cancel);
+    final BrowserPendingOp<String> op = _track<String>('evaluate', cancel);
     final evalId = '${_bridge}e${_nextEval++}';
     // Registered before sending: a promise that settles at once posts its
     // result on the bridge before evaluateJavascript replies.
@@ -721,7 +687,7 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
       case 'e':
         // Promise results only from the top frame's document.
         if (event['mainFrame'] != true) return;
-        final _Op<String>? op = _promises.remove(data['id']);
+        final BrowserPendingOp<String>? op = _promises.remove(data['id']);
         if (op == null) return;
         if (data['e'] is String) {
           op.settle(BrowserScriptError<String>(data['e']! as String));
@@ -795,7 +761,7 @@ void 0;''';
       if (!existed) return const BrowserCompleted<void>(null);
       _channels.remove(name);
       await _rebuildStartScripts();
-      await _runInCurrentDocument('try { delete window[${jsonEncode(name)}]; } catch (e) {} void 0;');
+      await _runInCurrentDocument(BrowserMessageChannel.deleteScript(name));
     } else {
       _channels[name] = handler;
       if (!existed) {
@@ -818,7 +784,11 @@ void 0;''';
         'Cookie URL scheme "${url.scheme}" is not http(s)',
       );
     }
-    final _Op<List<BrowserCookie>> op = _track<List<BrowserCookie>>('getCookies', cancel, survivesBackground: true);
+    final BrowserPendingOp<List<BrowserCookie>> op = _track<List<BrowserCookie>>(
+      'getCookies',
+      cancel,
+      survivesBackground: true,
+    );
     unawaited(
       _send('getCookies', <String, Object?>{'url': url.toString()}).then((_Reply? r) {
         if (r == null) {
@@ -861,7 +831,7 @@ void 0;''';
       if (cookie.secure) 'Secure',
       if (cookie.httpOnly) 'HttpOnly',
     ].join('; ');
-    final _Op<void> op = _track<void>('setCookie', cancel, survivesBackground: true);
+    final BrowserPendingOp<void> op = _track<void>('setCookie', cancel, survivesBackground: true);
     unawaited(
       _send('setCookie', <String, Object?>{'url': url.toString(), 'header': header}).then((_Reply? r) {
         if (r == null) {
@@ -896,8 +866,12 @@ void 0;''';
     if (isShowingInteraction) {
       return const BrowserCapabilityUnavailable<void>('showForInteraction', 'An interaction is already showing');
     }
-    final _Op<void> op = _interaction = _track<void>('showForInteraction', cancel, survivesBackground: true)
-      ..onCancel = () => unawaited(_send('hide'));
+    final BrowserPendingOp<void> op = _interaction = _track<void>(
+      'showForInteraction',
+      cancel,
+      survivesBackground: true,
+      onCancel: () => unawaited(_send('hide')),
+    );
     final timer = Timer(timeout, () {
       if (op.settle(BrowserInteractionRequired<void>('Interaction timed out after $timeout'))) unawaited(_send('hide'));
     });
@@ -928,21 +902,14 @@ void 0;''';
 
   void _enterBackground() {
     if (isClosed) return;
-    var stopped = false;
-    for (final _Op<Object?> op in _pending.toList()) {
-      if (op.survivesBackground) continue;
-      if (op.needInteraction('The app entered the background') && !stopped) {
-        stopped = true;
-        unawaited(_send('stop'));
-      }
+    if (_ops.needInteractionAll('The app entered the background', keepBackgroundSurvivors: true)) {
+      unawaited(_send('stop'));
     }
   }
 
   void _settleAll(String reason) {
     if (!_closedSignal.isCompleted) _closedSignal.complete(null);
-    for (final _Op<Object?> op in _pending.toList()) {
-      op.cancel(reason);
-    }
+    _ops.cancelAll(reason);
     _promises.clear();
     _channels.clear();
   }
