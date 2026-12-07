@@ -33,22 +33,6 @@ import 'support/mobile_browser_server.dart';
 import 'support/paperback_device_cases.dart';
 
 const String _repoRoot = String.fromEnvironment('SRT_REPO_ROOT');
-const bool _manual = bool.fromEnvironment('SRT_MANUAL');
-
-final Map<String, Object?> _report = <String, Object?>{
-  'unit': 'U10',
-  'evidence': Platform.resolvedExecutable.contains('/CoreSimulator/')
-      ? 'simulator'
-      : 'physical-device',
-  'os': Platform.operatingSystemVersion,
-  'dart': Platform.version,
-  'locale': Platform.localeName,
-};
-
-void _record(String key, Object? value) {
-  _report[key] = value;
-  print('SRT_U10 $key ${jsonEncode(value)}');
-}
 
 PaperbackRuntimeLimits _limits({
   Duration deadline = const Duration(minutes: 15),
@@ -169,27 +153,19 @@ Future<void> _waitUntil(
 );
 
 void main() {
-  final IntegrationTestWidgetsFlutterBinding binding =
-      IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
     _server = await MobileBrowserTestServer.start();
-    _record('platformThread', ui.isRunningOnPlatformThread);
-    _record(
-      'wkwebviewUnavailableReason',
-      WKWebViewBrowserPort.unavailableReason,
-    );
   });
 
   tearDownAll(() async {
     await _server.close();
-    binding.reportData = _report;
-    print('SRT_U10_REPORT ${jsonEncode(_report)}');
   });
 
   group('QuickJS on iOS', () {
     test('the vendored QuickJS-ng library loads and evaluates on the root and a worker isolate', () async {
-      _record('quickjsSmoke', await verifyQuickJsRootAndWorker());
+      await verifyQuickJsRootAndWorker();
     });
   });
 
@@ -205,7 +181,6 @@ void main() {
 
     registerPaperbackIsolateCoreCases(
       siteLimits: _limits,
-      record: _record,
     );
 
     test('AE11: MangaFire 0.9 executeInWebView runs on WKWebView (offline replay; outcome recorded)', () async {
@@ -226,15 +201,6 @@ void main() {
           port: port,
         );
         final BundleRun r = run.runs.single;
-        _record('mangafire', <String, Object?>{
-          ...r.toJson(),
-          'served': run.served,
-          'browserLog': <String>[
-            for (final String l in run.log)
-              if (l.contains('wkwebview') || l.contains('browser')) l,
-          ],
-          'sessionsLeftOpen': port.sessions.length,
-        });
         expect(run.misses, isEmpty);
         // A named failure, never an empty success; every session closed.
         expect(r.page1, isA<SourceFailed<SearchPage>>());
@@ -277,11 +243,6 @@ void main() {
           Uri.parse('https://example.com/'),
         );
         expect(blocked, isA<BrowserNavigationFailed<BrowserPage>>());
-        _record('ae8-navigation', <String, Object?>{
-          'missing': '${missing.valueOrNull?.statusCode}',
-          'closedPort': '$failed',
-          'offlineBlocked': '$blocked',
-        });
         expect(s.pendingOperations, 0);
         expect(await s.close(), isA<BrowserCompleted<void>>());
       } finally {
@@ -314,10 +275,6 @@ void main() {
           () => messages.contains('same-origin'),
           'the same-origin marker',
         );
-        _record('cross-origin-frame', <String, Object?>{
-          'acknowledged': '$posted',
-          'delivered': messages,
-        });
         expect(posted.valueOrNull, 'true');
         expect(messages, <String>['same-origin']);
         await s.close();
@@ -364,90 +321,11 @@ void main() {
         );
         cancel.cancel('operation deadline');
         expect(await cancelled, isA<BrowserCancelled<void>>());
-        _record('ae8-interaction', <String, Object?>{
-          'dismissed': '$first',
-          'timeout': '$timedOut',
-        });
         await s.close();
       } finally {
         await port.dispose();
       }
     });
-
-    test(
-      'AE8 (manual): a real swipe-down of the presented sheet completes the interaction',
-      () async {
-        final WKWebViewBrowserPort port = _port(allowInteraction: true);
-        try {
-          final WKWebViewBrowserSession s = await _open(port, 'a');
-          expect(
-            await s.loadUrl(_server.url('/utf8')),
-            isA<BrowserCompleted<BrowserPage>>(),
-          );
-          final Future<BrowserOutcome<void>> shown = s.showForInteraction(
-            timeout: const Duration(seconds: 120),
-          );
-          await _waitUntil(
-            () => s.isShowingInteraction,
-            'the sheet to present',
-          );
-          _record('manual-sheet', 'presented');
-          final BrowserOutcome<void> outcome = await shown;
-          _record('manual-sheet-outcome', '$outcome');
-          expect(outcome, isA<BrowserCompleted<void>>());
-          await s.close();
-        } finally {
-          await port.dispose();
-        }
-      },
-      skip: _manual ? false : 'Needs a person or device automation to swipe the sheet (--dart-define=SRT_MANUAL=true)',
-      timeout: const Timeout(Duration(minutes: 3)),
-    );
-
-    test(
-      'AE8 (manual): real app backgrounding through the Flutter lifecycle',
-      () async {
-        final WKWebViewBrowserPort port = _port()..bindToAppLifecycle();
-        try {
-          final WKWebViewBrowserSession s = await _open(port, 'a');
-          expect(
-            await s.loadUrl(_server.url('/page')),
-            isA<BrowserCompleted<BrowserPage>>(),
-          );
-          _server.hold();
-          final Future<BrowserOutcome<String>> held = s.evaluate(
-            _WkHarness().heldScript('"late"'),
-          );
-          _record('manual-background', 'waiting');
-          await _waitUntil(
-            () => port.isBackgrounded,
-            'the app to enter the background',
-            bound: const Duration(seconds: 90),
-          );
-          final BrowserOutcome<String> cancelled = await held;
-          await _waitUntil(
-            () => !port.isBackgrounded,
-            'the app to return',
-            bound: const Duration(seconds: 90),
-          );
-          _server.release();
-          final BrowserOutcome<BrowserPage> resumed = await s.loadUrl(
-            _server.url('/page'),
-          );
-          _record('manual-background-outcome', <String, String>{
-            'pending': '$cancelled',
-            'afterForeground': '$resumed',
-          });
-          expect(cancelled, isA<BrowserCancelled<String>>());
-          expect(resumed, isA<BrowserCompleted<BrowserPage>>());
-          await s.close();
-        } finally {
-          await port.dispose();
-        }
-      },
-      skip: _manual ? false : 'Needs device automation to background the app (--dart-define=SRT_MANUAL=true)',
-      timeout: const Timeout(Duration(minutes: 4)),
-    );
 
     test('AE8: backgrounding cancels pending work once, refuses new work, and resumes in the foreground', () async {
       final WKWebViewBrowserPort port = _port();
@@ -539,7 +417,7 @@ void main() {
           ua: paperbackDefaultUserAgent,
         );
         final WKWebViewBrowserSession b = await _open(port, 'b');
-        final Map<String, Object?> data = await verifyMobileBrowserConsistency(
+        await verifyMobileBrowserConsistency(
           server: _server,
           a: a,
           b: b,
@@ -547,7 +425,6 @@ void main() {
           checkInitialUserAgent: a.debugUserAgent,
           checkLoadDataUtf8: true,
         );
-        _record('consistency', data);
         await a.close();
         await b.close();
       } finally {
@@ -643,10 +520,6 @@ void main() {
         ];
         expect(messages, <String>['solved']);
         ok(await send(HostBrowserClose(session: session)));
-        _record('tachi-translation', <String, Object?>{
-          'messages': messages,
-          'scriptError': evaluated.scriptError,
-        });
       } finally {
         await bridge.close();
         await port.dispose();

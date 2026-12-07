@@ -12,11 +12,10 @@
 // Evidence from an emulator is labelled `emulator`; it never stands in for
 // the physical ARM64 cells.
 
-// ignore_for_file: avoid_print, do_not_use_environment
+// ignore_for_file: avoid_print
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -29,26 +28,6 @@ import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
 import '../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
 import 'support/mobile_browser_server.dart';
 import 'support/paperback_device_cases.dart';
-
-void _receipt(String scenario, Map<String, Object?> data) {
-  print(
-    'U12_RECEIPT ${jsonEncode(<String, Object?>{'scenario': scenario, 'evidence': _evidence, 'abi': '${Abi.current()}', ...data})}',
-  );
-}
-
-/// `emulator` on an Android emulator image, else `physical-device`.
-final String _evidence = () {
-  try {
-    final String hw = File('/proc/cpuinfo').readAsStringSync();
-    final bool emulated =
-        Abi.current() == Abi.androidX64 ||
-        hw.contains('QEMU') ||
-        hw.contains('Android virtual');
-    return emulated ? 'emulator' : 'physical-device';
-  } on Object {
-    return 'unknown';
-  }
-}();
 
 late MobileBrowserTestServer _server;
 
@@ -184,7 +163,7 @@ void registerU12Cases() {
     tearDownAll(() => Directory.current = previous);
 
     test('QuickJS-ng: the vendored build for this ABI loads and evaluates on the root and a worker isolate', () async {
-      final Map<String, Object?> info = await verifyQuickJsRootAndWorker();
+      await verifyQuickJsRootAndWorker();
       expect(
         AndroidPaperbackBackend.register(_FakeProvider('paperback')),
         isA<SourceSuccess<AndroidPaperbackBackend>>(),
@@ -193,22 +172,16 @@ void registerU12Cases() {
         AndroidPaperbackBackend.register(_FakeProvider('tachi')),
         isA<SourceFailed<AndroidPaperbackBackend>>(),
       );
-      _receipt('quickjs', <String, Object?>{
-        'nativeLibrary': paperbackNativeLibrary,
-        ...info,
-      });
     });
 
     registerPaperbackIsolateCoreCases(
       siteLimits: () => limits,
-      record: _receipt,
       includeMangahub: true,
       includeMemoryExhaustion: true,
     );
 
     test('AE11: MangaFire 0.9 executeInWebView runs on the app-process WebView (offline replay; outcome recorded)', () async {
-      final log = <String>[];
-      final AndroidWebViewBrowserPort port = await _startPort(log: log);
+      final AndroidWebViewBrowserPort port = await _startPort();
       try {
         final InAppSiteRun run = await runSiteInIsolate(
           'mangafire',
@@ -216,18 +189,6 @@ void registerU12Cases() {
           port: port,
         );
         final BundleRun r = run.runs.single;
-        final Map<String, Object?> state = await port.debugState();
-        _receipt('paperback-mangafire', <String, Object?>{
-          ...r.toJson(),
-          'served': run.served,
-          'misses': run.misses,
-          'browserLog': <String>[
-            for (final String l in <String>[...run.log, ...log])
-              if (l.contains('android-webview') || l.contains('browser')) l,
-          ],
-          'sessionsLeftOpen': port.sessions.length,
-          'refusedBrowserRequests': state['refusedRequests'],
-        });
         expect(run.misses, isEmpty);
         // A named failure, never an empty success; every session closed.
         expect(r.page1, isA<SourceFailed<SearchPage>>());
@@ -254,14 +215,6 @@ void registerU12Cases() {
       try {
         final AndroidWebViewBrowserSession a = await _open(port, 'a');
         final AndroidWebViewBrowserSession b = await _open(port, 'b');
-        final Map<String, Object?> state = await port.debugState();
-        _receipt('isolation-probe', <String, Object?>{
-          'webView': port.info['webViewPackage'],
-          'features': port.info['features'],
-          'isolation': port.isolationReport,
-          'sessionProfiles': <String?>[a.profile, b.profile],
-          'profilesWhileOpen': state['profiles'],
-        });
         if (port.sourceIsolationAvailable) {
           expect(a.profile, isNotNull);
           expect(a.profile, isNot(b.profile));
@@ -279,12 +232,6 @@ void registerU12Cases() {
                 !free.contains(p))
               p,
         ];
-        _receipt('isolation-close', <String, Object?>{
-          'sessionProfiles': <String?>[a.profile, b.profile],
-          'profilesAfterClose': after['profiles'],
-          'freeProfiles': free,
-          'leftover': leftover,
-        });
         expect(leftover, isEmpty);
       } finally {
         await port.dispose();
@@ -330,10 +277,6 @@ void registerU12Cases() {
           (await b.evaluate('localStorage.getItem("k")')).valueOrNull,
           'null',
         );
-        _receipt('isolation-unavailable', <String, Object?>{
-          'isolation': port.isolationReport,
-          'refused': '$refused',
-        });
         await b.close();
       } finally {
         await port.dispose();
@@ -359,12 +302,6 @@ void registerU12Cases() {
         final List<String> refused =
             ((await port.debugState())['refusedRequests']! as List<Object?>)
                 .cast<String>();
-        _receipt('replay-fails-closed', <String, Object?>{
-          'blockedLoad': '$blocked',
-          'pageFetch': fetched.valueOrNull,
-          'offlineProxy': port.info['offlineProxy'],
-          'refusedRequests': refused,
-        });
         expect(refused.any((String l) => l.contains('example.com')), isTrue);
         expect(
           refused.any((String l) => l.contains('u12-replay-check.invalid')),
@@ -392,12 +329,6 @@ void registerU12Cases() {
         final BrowserOutcome<BrowserPage> toFile = await s.loadUrl(
           _server.url('/to-file'),
         );
-        _receipt('navigation', <String, Object?>{
-          'ok': '${ok.valueOrNull?.statusCode}',
-          'missing': '${missing.valueOrNull?.statusCode}',
-          'closedPort': '$gone',
-          'redirectToFile': '$toFile',
-        });
         expect(ok, isA<BrowserCompleted<BrowserPage>>());
         expect(missing.valueOrNull?.statusCode, 404);
         expect(gone, isA<BrowserNavigationFailed<BrowserPage>>());
@@ -418,13 +349,12 @@ void registerU12Cases() {
           ua: paperbackDefaultUserAgent,
         );
         final AndroidWebViewBrowserSession b = await _open(port, 'b');
-        final Map<String, Object?> data = await verifyMobileBrowserConsistency(
+        await verifyMobileBrowserConsistency(
           server: _server,
           a: a,
           b: b,
           updatedUserAgent: 'U12-UA/1.0',
         );
-        _receipt('consistency', data);
         await a.close();
         await b.close();
       } finally {
@@ -495,11 +425,6 @@ void registerU12Cases() {
         );
         cancel.cancel('operation deadline');
         expect(await cancelled, isA<BrowserCancelled<void>>());
-        _receipt('interaction', <String, Object?>{
-          'closedByUser': '$closed',
-          'timeout': '$timedOut',
-          'recreations': 2,
-        });
         await s.close();
       } finally {
         _server.release();
@@ -586,11 +511,6 @@ void registerU12Cases() {
         }
         port.setBackgroundedOverride(null);
         expect(background, isA<InteractionRequiredFailure>());
-        _receipt('execute-in-webview', <String, Object?>{
-          'result': done['result'],
-          'survivedRecreation': survived['result'],
-          'backgrounded': '$background',
-        });
       } finally {
         _server.release();
         await port.dispose();
@@ -633,10 +553,6 @@ void registerU12Cases() {
           await pending;
           _server.release();
           await Future<void>.delayed(const Duration(seconds: 1));
-          _receipt('late-callbacks', <String, Object?>{
-            'outcome': '$failure',
-            'pending': s.pendingOperations,
-          });
           expect(failure, isA<PaperbackBrowserException>());
           expect(s.isClosed, isTrue);
           expect(s.pendingOperations, 0);
@@ -696,11 +612,6 @@ void registerU12Cases() {
           for (final Object? c in cleared['cookies']! as List<Object?>)
             (c! as Map<String, Object?>)['name']! as String,
         ];
-        _receipt('cloudflare-bypass', <String, Object?>{
-          'unattended': '$unattendedFailure',
-          'cookieNames': cookieNames,
-          'userAgent': cleared['userAgent'] != null,
-        });
         expect(cookieNames, contains('cf_clearance'));
         expect(port.sessions, isEmpty);
       } finally {
@@ -744,13 +655,6 @@ void registerU12Cases() {
           return n;
         }
 
-        _receipt('jni-references', <String, Object?>{
-          'rounds': rounds,
-          'totalBefore': before['total'],
-          'totalAfter': after['total'],
-          'ownedBefore': owned(before),
-          'ownedAfter': owned(after),
-        });
         expect(owned(after) - owned(before), lessThanOrEqualTo(2));
       } finally {
         await port.dispose();

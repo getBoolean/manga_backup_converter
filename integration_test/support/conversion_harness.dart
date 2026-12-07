@@ -240,7 +240,6 @@ final class HarnessRun {
     required this.result,
     required this.published,
     required this.outputPath,
-    required this.elapsed,
     required this.maxTickGap,
   });
 
@@ -249,7 +248,6 @@ final class HarnessRun {
   final ConversionResult result;
   final Uint8List published;
   final String outputPath;
-  final Duration elapsed;
 
   /// Largest gap between 16 ms ticks of a root-isolate timer during the job
   /// (the main run loop never blocked if it stays small).
@@ -438,7 +436,6 @@ abstract base class ConversionHarness {
       if (gap > maxGap) maxGap = gap;
       last = now;
     });
-    final watch = Stopwatch()..start();
     try {
       final ConversionResult result = await service.convert(
         ConversionRequest(
@@ -461,7 +458,6 @@ abstract base class ConversionHarness {
         result: result,
         published: out.existsSync() ? out.readAsBytesSync() : Uint8List(0),
         outputPath: path,
-        elapsed: watch.elapsed,
         maxTickGap: maxGap,
       );
     } finally {
@@ -470,9 +466,8 @@ abstract base class ConversionHarness {
   }
 
   /// Complete accounting and validation of [run], plus its destination
-  /// checks (AE1 identities, read/partial/bookmark state). Returns the
-  /// receipt fields.
-  Map<String, Object?> checkRun(HarnessRun run) {
+  /// checks (AE1 identities, read/partial/bookmark state).
+  void checkRun(HarnessRun run) {
     final ConversionResult result = run.result;
     expect(run.published, result.draft.bytes, reason: 'published bytes');
     expect(
@@ -537,26 +532,5 @@ abstract base class ConversionHarness {
     // The emitted identity is the one the local runtime enumerated.
     expect(emitted, runtimeIdentity.sourceId);
     expect(chapters, greaterThan(0));
-    final int transferred = result.report.count(
-      RecordKind.chapterState,
-      RecordDisposition.transferred,
-    );
-    return <String, Object?>{
-      'direction': '${run.source.alias} -> ${run.target.alias}',
-      'runtime': ecosystemOf(run.target),
-      'emittedSourceId': emitted,
-      'runtimeSourceId': runtimeIdentity.sourceId,
-      'artifactSha256': runtimeIdentity.artifact.sha256,
-      'artifactKind': runtimeIdentity.artifact.kind,
-      'chapters': chapters,
-      'statefulChapters': stateful,
-      'transferred': transferred,
-      'losses': result.report.count(RecordKind.chapterState) - transferred,
-      'outputBytes': run.published.length,
-      'outputSha256': sha256Hex(run.published),
-      'publishedInAppStorage': run.outputPath.startsWith(root.path),
-      'elapsedMs': run.elapsed.inMilliseconds,
-      'maxMainLoopGapMs': run.maxTickGap.inMilliseconds,
-    };
   }
 }

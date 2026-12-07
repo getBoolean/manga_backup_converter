@@ -139,7 +139,6 @@ void registerAidokuQualificationCases({
     AidokuDefaultsMapper? defaultsFor,
   })
   register,
-  required void Function(String scenario, Map<String, Object?> data) receipt,
   required String htmlBackendLabel,
 }) {
   final printed = <String>[];
@@ -174,7 +173,6 @@ void registerAidokuQualificationCases({
         );
         final ArtifactLease lease = await admit(q);
         final settings = SettingsSnapshot();
-        final watch = Stopwatch()..start();
         final SourcePackage package = await capturePrints(
           () async =>
               (await provider
@@ -182,19 +180,16 @@ void registerAidokuQualificationCases({
                       .timeout(aidokuNoHang))
                   .valueOrNull!,
         );
-        final int openMs = watch.elapsedMilliseconds;
         try {
           final SourceSession session = package.sessions.single;
           expect(session.identity.sourceId, q.sourceId);
           expect(session.identity.artifact, lease.binding);
 
-          watch.reset();
           final SourceOutcome<SearchPage> searched = await capturePrints(
             () => session
                 .search(const SearchRequest(query: 'Onimai'))
                 .timeout(aidokuNoHang),
           );
-          final int searchMs = watch.elapsedMilliseconds;
           final SearchPage page = searched.valueOrNull!;
           expect(page.hits, isNotEmpty);
           expect(page.warnings, isEmpty, reason: 'host warnings during search');
@@ -205,11 +200,9 @@ void registerAidokuQualificationCases({
                 );
           expect(hit.title, isNotEmpty);
 
-          watch.reset();
           final SourceOutcome<MangaSnapshot> fetched = await capturePrints(
             () => session.fetchManga(hit.ref).timeout(aidokuNoHang),
           );
-          final int detailsMs = watch.elapsedMilliseconds;
           final MangaSnapshot snapshot = fetched.valueOrNull!;
           expect(snapshot.metadata.title, isNotEmpty);
           expect(snapshot.chapters, isNotEmpty);
@@ -225,20 +218,6 @@ void registerAidokuQualificationCases({
             reason:
                 'the $htmlBackendLabel HTML backend must load in the WASM isolate',
           );
-          receipt('source', <String, Object?>{
-            'sourceId': q.sourceId,
-            'artifact': q.aix,
-            'artifactSha256': lease.binding.sha256,
-            'hits': page.hits.length,
-            'title': snapshot.metadata.title,
-            'chapters': snapshot.chapters.length,
-            'requestsServed': replay.served.length,
-            'replayMisses': replay.misses.length,
-            'hostWarnings': page.warnings.length,
-            'openMs': openMs,
-            'searchMs': searchMs,
-            'detailsMs': detailsMs,
-          });
         } finally {
           await package.close();
           lease.release();
@@ -289,11 +268,6 @@ void registerAidokuQualificationCases({
             .timeout(aidokuNoHang);
         expect(next.valueOrNull?.hits, isNotEmpty);
         expect(replay.misses, isEmpty);
-        receipt('cancel-in-flight', <String, Object?>{
-          'failure': cancelled.failureOrNull!.code,
-          'answeredAfterMs': cancelMs,
-          'nextCallHits': next.valueOrNull!.hits.length,
-        });
       } finally {
         await package.close();
         lease.release();
@@ -318,7 +292,6 @@ void registerAidokuQualificationCases({
         SyntheticAix.trapInSearch(),
         aidokuNoNetworkClient,
       );
-      final codes = <String>[];
       for (var i = 0; i < 2; i++) {
         final SourceFailure? failure =
             (await session
@@ -327,9 +300,7 @@ void registerAidokuQualificationCases({
                 .failureOrNull;
         expect(failure, isA<SourceErrorFailure>());
         expect(failure!.message, contains('unreachable'));
-        codes.add(failure.code);
       }
-      receipt('wasm-trap', <String, Object?>{'failures': codes});
     },
   );
 
@@ -340,8 +311,6 @@ void registerAidokuQualificationCases({
         SyntheticAix.trapInStart(),
         aidokuNoNetworkClient,
       );
-      final codes = <String>[];
-      final watch = Stopwatch()..start();
       for (var i = 0; i < 2; i++) {
         final SourceFailure? failure =
             (await session
@@ -349,12 +318,7 @@ void registerAidokuQualificationCases({
                     .timeout(aidokuNoHang))
                 .failureOrNull;
         expect(failure, isA<RuntimeUnavailableFailure>());
-        codes.add(failure!.code);
       }
-      receipt('isolate-death', <String, Object?>{
-        'failures': codes,
-        'elapsedMs': watch.elapsedMilliseconds,
-      });
     },
   );
 
@@ -394,11 +358,5 @@ void registerAidokuQualificationCases({
         greaterThanOrEqualTo(SyntheticAix.probePeriodSeconds * 1000 - 20),
       );
     }
-    receipt('headers-rate-limit', <String, Object?>{
-      'headerValues': values,
-      'rateLimit':
-          '${SyntheticAix.probePermits}/${SyntheticAix.probePeriodSeconds}s',
-      'windowGapsMs': gaps,
-    });
   });
 }

@@ -41,23 +41,6 @@ const String serviceProcessName = '$appPackage:source_runtime';
 /// of the same installation, and `run-as` reaches it from the host.
 Directory get appDataDirectory => Directory.systemTemp.parent;
 
-/// Device facts every receipt carries (Evidence Identity, Android).
-Future<Map<String, Object?>> deviceFacts() async {
-  Future<String> prop(String name) async =>
-      ((await Process.run('getprop', <String>[name])).stdout as String).trim();
-  final emulator = await prop('ro.kernel.qemu') == '1';
-  return <String, Object?>{
-    'evidenceClass': emulator ? 'emulator' : 'device',
-    'sdk': int.tryParse(await prop('ro.build.version.sdk')),
-    'release': await prop('ro.build.version.release'),
-    'abi': await prop('ro.product.cpu.abi'),
-    'model': await prop('ro.product.model'),
-    'buildType': const bool.fromEnvironment('dart.vm.product')
-        ? 'release'
-        : 'debug',
-  };
-}
-
 /// PIDs of this app's processes named [name] (same UID, so `/proc` shows
 /// them).
 List<int> processIds(String name) {

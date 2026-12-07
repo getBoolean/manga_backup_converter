@@ -12,8 +12,8 @@
 // unless the run is on a device.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -56,15 +56,9 @@ const List<_Qualification> _sources = <_Qualification>[
 
 const String _query = 'Onimai';
 
-/// Diagnostic: start the VM without `--illegal-native-access=deny` to show the
-/// baked java.base native-load guard on its own (never the shipping setting).
-// ignore: do_not_use_environment
-const bool _guardOnly = bool.fromEnvironment('U9_GUARD_ONLY');
-
 void main() {
   final IntegrationTestWidgetsFlutterBinding binding =
       IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final receipts = <Map<String, Object?>>[];
   final logs = <String>[];
   final platformMessages = <String>[];
   late BundledRuntime bundle;
@@ -72,23 +66,8 @@ void main() {
   late Directory work;
   late ArtifactCache cache;
   late int baselineGlobalRefs;
-  late int baselineImages;
   late String testSigner;
   late IosTachiBackend qualification;
-  final evidenceClass = Platform.resolvedExecutable.contains('/CoreSimulator/')
-      ? 'simulator'
-      : 'device';
-
-  void receipt(String name, Map<String, Object?> data) {
-    final r = <String, Object?>{
-      'case': name,
-      'evidenceClass': evidenceClass,
-      ...data,
-    };
-    receipts.add(r);
-    // ignore: avoid_print
-    print('U9_RECEIPT ${jsonEncode(r)}');
-  }
 
   String data(String rel) => '${bundle.testData}/$rel';
 
@@ -168,26 +147,11 @@ void main() {
     testSigner = File(bundle.fixtures['test-signer.txt']!)
         .readAsStringSync()
         .trim();
-    baselineImages = IosJvmRuntime.loadedImageCount;
-    final sw = Stopwatch()..start();
     runtime = await IosJvmRuntime.start(
       javaHome: bundle.javaHome,
-      options: bundle.productionOptions(
-        tempDirectory: work.path,
-        // ignore: avoid_redundant_argument_values
-        denyIllegalNativeAccess: !_guardOnly,
-      ),
+      options: bundle.productionOptions(tempDirectory: work.path),
     );
     baselineGlobalRefs = runtime.globalRefCount;
-    receipt('vm-start', <String, Object?>{
-      'wallMs': sw.elapsedMilliseconds,
-      'start': runtime.startEvent.payload,
-      'stamp': bundle.stamp,
-      'classPathJars': bundle.classPath.length,
-      'globalRefsAfterStart': baselineGlobalRefs,
-      'imagesBeforeStart': baselineImages,
-      'imagesAfterStart': IosJvmRuntime.loadedImageCount,
-    });
     // Record every platform message the app sends while sources run; the
     // source runtime must not use any.
     binding.defaultBinaryMessenger.allMessagesHandler =
@@ -206,20 +170,6 @@ void main() {
   tearDownAll(() async {
     binding.defaultBinaryMessenger.allMessagesHandler = null;
     await qualification.close();
-    receipt('summary', <String, Object?>{
-      'platformMessagesDuringRun': platformMessages.toSet().toList(),
-      'vmCount': runtime.createdVmCount(),
-      'globalRefs': runtime.globalRefCount,
-      'baselineGlobalRefs': baselineGlobalRefs,
-      'liveWorkers': InVmWorkerProcess.liveWorkers,
-      'armedDeadlines': InVmWorkerProcess.armedDeadlines,
-      'firedDeadlines': InVmWorkerProcess.firedDeadlines,
-      'images': IosJvmRuntime.loadedImageCount,
-      'replayMisses': logs
-          .where((String l) => l.contains('capture miss'))
-          .toList(),
-    });
-    binding.reportData = <String, dynamic>{'receipts': receipts};
   });
 
   test('the worker runs in the single VM: interpreter only, iOS platform hooks, no Dart thread attached', () async {
@@ -232,13 +182,6 @@ void main() {
     expect(runtime.callingThreadAttached(), isFalse);
     expect(hs.protocolVersion, 1);
     expect(hs.capabilities.apiFamilies, contains('tachi-1.6'));
-    receipt('handshake', <String, Object?>{
-      'worker': hs.worker,
-      'protocol': '${hs.protocolVersion}',
-      'apiFamilies': hs.capabilities.apiFamilies.toList()..sort(),
-      'limits': hs.limits?.toJson(),
-      'liveWorkers': InVmWorkerProcess.liveWorkers,
-    });
   });
 
   // AE7: both artifact paths, exact int64 source IDs, search/details/chapters from captures.
@@ -251,7 +194,6 @@ void main() {
           final trust = ArtifactTrustAnchor(
             signerFingerprints: const <String>[_keiyoushiSigner],
           );
-          final sw = Stopwatch()..start();
           final SourceOutcome<IosTachiPreparedArtifact> prepared =
               await qualification.prepare(
                 packageId: packageIdOf(q),
@@ -260,13 +202,10 @@ void main() {
                 version: versionOf(q),
                 trust: trust,
               );
-          final int prepareMs = sw.elapsedMilliseconds;
           expect(prepared.failureOrNull, isNull);
           final IosTachiPreparedArtifact a = prepared.valueOrNull!;
-          sw.reset();
           final SourceOutcome<SourcePackage> opened = await qualification
               .openPackage(a, SettingsSnapshot());
-          final int loadMs = sw.elapsedMilliseconds;
           expect(opened.failureOrNull, isNull);
           final SourcePackage package = opened.valueOrNull!;
           try {
@@ -286,11 +225,9 @@ void main() {
             final SourceSession session = package.sessions.firstWhere(
               (SourceSession s) => s.identity.sourceId == q.querySourceId,
             );
-            sw.reset();
             final SourceOutcome<SearchPage> searched = await session.search(
               const SearchRequest(query: _query),
             );
-            final int searchMs = sw.elapsedMilliseconds;
             expect(searched.failureOrNull, isNull);
             final SearchPage page = searched.valueOrNull!;
             expect(page.hits, isNotEmpty);
@@ -299,10 +236,8 @@ void main() {
                   h.title.toLowerCase().contains(_query.toLowerCase()),
               orElse: () => page.hits.first,
             );
-            sw.reset();
             final SourceOutcome<MangaSnapshot> fetched = await session
                 .fetchManga(hit.ref);
-            final int detailsMs = sw.elapsedMilliseconds;
             expect(fetched.failureOrNull, isNull);
             final MangaSnapshot snapshot = fetched.valueOrNull!;
             expect(snapshot.ref.mangaId, hit.ref.mangaId);
@@ -322,20 +257,6 @@ void main() {
               ],
             ]);
             results['${q.dir}/$kind'] = canonical;
-            receipt('ae7-${q.dir}-$kind', <String, Object?>{
-              'sourceIds': ids,
-              'querySourceId': q.querySourceId,
-              'prepareMs': prepareMs,
-              'loadMs': loadMs,
-              'searchMs': searchMs,
-              'detailsMs': detailsMs,
-              'hits': page.hits.length,
-              'title': snapshot.metadata.title,
-              'chapters': snapshot.chapters.length,
-              'resultBytes': utf8.encode(canonical).length,
-              'preparedSha256': a.binding.sha256,
-              'inputSha256': a.input.sha256,
-            });
           } finally {
             await package.close();
           }
@@ -382,51 +303,49 @@ void main() {
     test(
       'a JAR with one modified class fails verification before loading',
       () async {
-        final Uint8List jar = artifact(q, 'jar');
-        final zip = _Zip.read(jar);
-        final String victim = zip.names.firstWhere(
-          (String n) => n.endsWith('.class'),
+        final Uint8List jar = _rewriteZip(
+          artifact(q, 'jar'),
+          modify: (ArchiveFile f) {
+            if (!f.name.endsWith('.class')) return false;
+            final bytes = Uint8List.fromList(f.readBytes()!);
+            bytes[bytes.length ~/ 2] ^= 0x01;
+            return bytes;
+          },
         );
-        zip.replace(
-          victim,
-          (Uint8List b) => Uint8List.fromList(b)..[b.length ~/ 2] ^= 0x01,
-        );
-        final SourceFailure? f = await prepareFailure(zip.write(), 'jar');
+        final SourceFailure? f = await prepareFailure(jar, 'jar');
         expect(f, isA<ArtifactIncompatibleFailure>());
-        receipt('tamper-jar-modified', <String, Object?>{
-          'entry': victim,
-          'failure': f.toString(),
-        });
       },
     );
 
     test(
       'a JAR with an appended unsigned class fails verification before loading',
       () async {
-        final zip = _Zip.read(artifact(q, 'jar'))
-          ..add(
-            'eu/kanade/tachiyomi/extension/en/weebcentral/Injected.class',
-            _minimalClass(),
-          );
-        final SourceFailure? f = await prepareFailure(zip.write(), 'jar');
+        final Uint8List jar = _rewriteZip(
+          artifact(q, 'jar'),
+          add: <String, Uint8List>{
+            'eu/kanade/tachiyomi/extension/en/weebcentral/Injected.class':
+                _minimalClass(),
+          },
+        );
+        final SourceFailure? f = await prepareFailure(jar, 'jar');
         expect(f, isA<ArtifactIncompatibleFailure>());
         expect(f!.message, contains('not covered by the signature'));
-        receipt('tamper-jar-appended', <String, Object?>{
-          'failure': f.toString(),
-        });
       },
     );
 
     test('a tampered APK fails verification before conversion', () async {
-      final zip = _Zip.read(artifact(q, 'apk'))
-        ..replace(
-          'classes.dex',
-          (Uint8List b) => Uint8List.fromList(b)..[b.length - 9] ^= 0x01,
-        );
-      final SourceFailure? f = await prepareFailure(zip.write(), 'apk');
+      final Uint8List apk = _rewriteZip(
+        artifact(q, 'apk'),
+        modify: (ArchiveFile f) {
+          if (f.name != 'classes.dex') return false;
+          final bytes = Uint8List.fromList(f.readBytes()!);
+          bytes[bytes.length - 9] ^= 0x01;
+          return bytes;
+        },
+      );
+      final SourceFailure? f = await prepareFailure(apk, 'apk');
       expect(f, isA<ArtifactIncompatibleFailure>());
       expect(f!.message, contains('APK signature'));
-      receipt('tamper-apk', <String, Object?>{'failure': f.toString()});
     });
 
     test('an APK signed by another key is refused', () async {
@@ -442,7 +361,6 @@ void main() {
           )
           .then((SourceOutcome<IosTachiPreparedArtifact> r) => r.failureOrNull);
       expect(f, isA<ArtifactIncompatibleFailure>());
-      receipt('untrusted-signer', <String, Object?>{'failure': f.toString()});
     });
 
     test(
@@ -467,9 +385,6 @@ void main() {
             .openPackage(a, SettingsSnapshot());
         expect(opened.failureOrNull, isA<ArtifactIncompatibleFailure>());
         file.writeAsBytesSync(original);
-        receipt('tamper-cached', <String, Object?>{
-          'failure': opened.failureOrNull.toString(),
-        });
       },
     );
   });
@@ -542,14 +457,6 @@ void main() {
         final String c2 = await count();
         expect(c2, c1, reason: 'the loop kept running after its deadline');
         expect(InVmWorkerProcess.armedDeadlines, armedBefore);
-        receipt('ae8-$query', <String, Object?>{
-          'nativeDeadlineMs': native.inMilliseconds,
-          'elapsedMs': elapsed,
-          'overshootMs': elapsed - native.inMilliseconds,
-          'failure': r.failureOrNull.toString(),
-          'counterAfter': c1,
-          'generation': generation,
-        });
       });
     }
 
@@ -589,13 +496,6 @@ void main() {
           expect(elapsed, lessThan(4000));
           expect(b.supervisor!.generation, 1);
           await p.close();
-          receipt('ae8-browser', <String, Object?>{
-            'nativeDeadlineMs': native.inMilliseconds,
-            'elapsedMs': elapsed,
-            'opensRequested': port.opens,
-            'opensCancelled': port.cancelled,
-            'failure': r.failureOrNull.toString(),
-          });
         } finally {
           await b.close();
         }
@@ -633,10 +533,6 @@ void main() {
         final String title = r.valueOrNull!.hits.single.title;
         expect(title, 'no-glue:eval=null');
         await p.close();
-        receipt('browser-script-error', <String, Object?>{
-          'title': title,
-          'evaluations': port.evaluations,
-        });
       } finally {
         await b.close();
       }
@@ -662,26 +558,13 @@ void main() {
         'reflective',
         'foreign',
       ]);
-      if (_guardOnly) {
-        // Diagnostic run without --illegal-native-access=deny: the baked guard
-        // alone refuses every JNI load; foreign lookups are only refused by deny.
-        expect(attempts['loadLibrary'], 'UnsatisfiedLinkError');
-        expect(attempts['load'], 'UnsatisfiedLinkError');
-        expect(attempts['reflective'], 'UnsatisfiedLinkError');
-      } else {
-        for (final String outcome in attempts.values) {
-          expect(
-            outcome,
-            anyOf('IllegalCallerException', 'UnsatisfiedLinkError'),
-          );
-        }
+      for (final String outcome in attempts.values) {
+        expect(
+          outcome,
+          anyOf('IllegalCallerException', 'UnsatisfiedLinkError'),
+        );
       }
       expect(IosJvmRuntime.loadedImageCount, images);
-      receipt('r18-native', <String, Object?>{
-        'attempts': title,
-        'images': images,
-        'denyIllegalNativeAccess': !_guardOnly,
-      });
     });
   });
 
@@ -703,7 +586,6 @@ void main() {
     )).valueOrNull!;
     final String path = await first.lease.verifiedPath();
     first.lease.release();
-    final counts = <Map<String, int>>[];
     for (var i = 0; i < 5; i++) {
       final IosTachiPreparedArtifact a = (await qualification.prepare(
         packageId: packageIdOf(q),
@@ -729,12 +611,6 @@ void main() {
         isNull,
       );
       await p.close();
-      counts.add(<String, int>{
-        'globalRefs': runtime.globalRefCount,
-        'armedDeadlines': InVmWorkerProcess.armedDeadlines,
-        'liveWorkers': InVmWorkerProcess.liveWorkers,
-        'vms': runtime.createdVmCount(),
-      });
     }
     expect(runtime.createdVmCount(), 1);
     expect(runtime.globalRefCount, baselineGlobalRefs);
@@ -768,15 +644,6 @@ void main() {
     await again.close();
     expect(runtime.createdVmCount(), 1);
     expect(runtime.globalRefCount, baselineGlobalRefs);
-    receipt('lifecycle', <String, Object?>{
-      'cycles': counts,
-      'baselineGlobalRefs': baselineGlobalRefs,
-      'afterSecondBackend': <String, int>{
-        'globalRefs': runtime.globalRefCount,
-        'liveWorkers': InVmWorkerProcess.liveWorkers,
-        'vms': runtime.createdVmCount(),
-      },
-    });
   });
 
   test('no platform channel carried any source operation', () {
@@ -924,110 +791,30 @@ Uint8List _minimalClass() => Uint8List.fromList(<int>[
   0x00, // interfaces, fields, methods, attributes
 ]);
 
-/// Minimal ZIP rewriter for the tamper cases: reads every entry (stored or
-/// deflated), lets the test replace or add entries, and writes a plain ZIP
-/// with stored entries. Signature files are carried over unchanged, so the
-/// result is a signed archive whose content no longer matches.
-final class _Zip {
-  _Zip._(this._entries);
-
-  final Map<String, Uint8List> _entries;
-
-  Iterable<String> get names => _entries.keys;
-
-  factory _Zip.read(Uint8List bytes) {
-    final view = ByteData.sublistView(bytes);
-    int eocd = bytes.length - 22;
-    while (eocd >= 0 && view.getUint32(eocd, Endian.little) != 0x06054b50) {
-      eocd--;
-    }
-    final int count = view.getUint16(eocd + 10, Endian.little);
-    int p = view.getUint32(eocd + 16, Endian.little);
-    final entries = <String, Uint8List>{};
-    for (var i = 0; i < count; i++) {
-      final int method = view.getUint16(p + 10, Endian.little);
-      final int compressed = view.getUint32(p + 20, Endian.little);
-      final int nameLen = view.getUint16(p + 28, Endian.little);
-      final int extraLen = view.getUint16(p + 30, Endian.little);
-      final int commentLen = view.getUint16(p + 32, Endian.little);
-      final int local = view.getUint32(p + 42, Endian.little);
-      final String name = utf8.decode(bytes.sublist(p + 46, p + 46 + nameLen));
-      final int localName = view.getUint16(local + 26, Endian.little);
-      final int localExtra = view.getUint16(local + 28, Endian.little);
-      final int start = local + 30 + localName + localExtra;
-      final Uint8List raw = bytes.sublist(start, start + compressed);
-      if (!name.endsWith('/')) {
-        entries[name] = method == 0
-            ? raw
-            : Uint8List.fromList(ZLibDecoder(raw: true).convert(raw));
+/// Rewrites a signed JAR/APK for the tamper cases, preserving signature files
+/// while modifying one entry or appending unsigned entries.
+Uint8List _rewriteZip(
+  Uint8List bytes, {
+  Object Function(ArchiveFile f)? modify,
+  Map<String, Uint8List> add = const <String, Uint8List>{},
+}) {
+  final Archive input = ZipDecoder().decodeBytes(bytes);
+  final out = Archive();
+  var modified = false;
+  for (final ArchiveFile f in input.files) {
+    if (!f.isFile) continue;
+    var data = Uint8List.fromList(f.readBytes()!);
+    if (!modified && modify != null) {
+      final Object res = modify(f);
+      if (res is Uint8List) {
+        data = res;
+        modified = true;
       }
-      p += 46 + nameLen + extraLen + commentLen;
     }
-    return _Zip._(entries);
+    out.addFile(ArchiveFile.noCompress(f.name, data.length, data));
   }
-
-  void replace(String name, Uint8List Function(Uint8List) change) =>
-      _entries[name] = change(_entries[name]!);
-
-  void add(String name, Uint8List data) => _entries[name] = data;
-
-  Uint8List write() {
-    final out = BytesBuilder();
-    final central = BytesBuilder();
-    for (final MapEntry<String, Uint8List> e in _entries.entries) {
-      final List<int> name = utf8.encode(e.key);
-      final int crc = _crc32(e.value);
-      final int offset = out.length;
-      final local = ByteData(30)
-        ..setUint32(0, 0x04034b50, Endian.little)
-        ..setUint16(4, 20, Endian.little)
-        ..setUint32(14, crc, Endian.little)
-        ..setUint32(18, e.value.length, Endian.little)
-        ..setUint32(22, e.value.length, Endian.little)
-        ..setUint16(26, name.length, Endian.little);
-      out
-        ..add(local.buffer.asUint8List())
-        ..add(name)
-        ..add(e.value);
-      final dir = ByteData(46)
-        ..setUint32(0, 0x02014b50, Endian.little)
-        ..setUint16(4, 20, Endian.little)
-        ..setUint16(6, 20, Endian.little)
-        ..setUint32(16, crc, Endian.little)
-        ..setUint32(20, e.value.length, Endian.little)
-        ..setUint32(24, e.value.length, Endian.little)
-        ..setUint16(28, name.length, Endian.little)
-        ..setUint32(42, offset, Endian.little);
-      central
-        ..add(dir.buffer.asUint8List())
-        ..add(name);
-    }
-    final int dirOffset = out.length;
-    final Uint8List dirBytes = central.toBytes();
-    out.add(dirBytes);
-    final end = ByteData(22)
-      ..setUint32(0, 0x06054b50, Endian.little)
-      ..setUint16(8, _entries.length, Endian.little)
-      ..setUint16(10, _entries.length, Endian.little)
-      ..setUint32(12, dirBytes.length, Endian.little)
-      ..setUint32(16, dirOffset, Endian.little);
-    out.add(end.buffer.asUint8List());
-    return out.toBytes();
+  for (final MapEntry<String, Uint8List> e in add.entries) {
+    out.addFile(ArchiveFile.noCompress(e.key, e.value.length, e.value));
   }
-
-  static final List<int> _table = List<int>.generate(256, (int n) {
-    var c = n;
-    for (var k = 0; k < 8; k++) {
-      c = (c & 1) != 0 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
-    }
-    return c;
-  });
-
-  static int _crc32(Uint8List data) {
-    var c = 0xFFFFFFFF;
-    for (final b in data) {
-      c = _table[(c ^ b) & 0xFF] ^ (c >>> 8);
-    }
-    return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
-  }
+  return Uint8List.fromList(ZipEncoder().encode(out));
 }

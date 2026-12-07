@@ -1,7 +1,6 @@
 // Shared Paperback in-app QuickJS worker isolate test cases for mobile device
 // suites (U10 iOS, U12 Android).
 
-import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,39 +22,28 @@ PaperbackRuntimeLimits paperbackLoopLimits(
   jobSlice: const Duration(milliseconds: 5),
 );
 
-/// Verifies QuickJS-ng evaluates on both the root isolate and a worker isolate,
-/// returning diagnostic metrics for the platform receipt.
-Future<Map<String, Object?>> verifyQuickJsRootAndWorker() async {
+/// Verifies QuickJS-ng evaluates on both the root isolate and a worker isolate.
+Future<void> verifyQuickJsRootAndWorker() async {
   final runtime = JsRuntime();
   final JsContext c = runtime.newContext();
   final Object? sum = c.toDart(c.eval('6 * 7'));
   runtime.dispose();
   expect(sum, 42);
-  final Map<String, Object?> worker = await Isolate.run(() {
+  final Object? workerValue = await Isolate.run(() {
     final r = JsRuntime();
     final JsContext ctx = r.newContext();
     final Object? v = ctx.toDart(ctx.eval('[1,2,3].map(x => x * 2).join(",")'));
     r.dispose();
-    return <String, Object?>{
-      'value': v,
-      'threadStack': QuickJs.threadStackAvailable(),
-    };
+    return v;
   });
-  expect(worker['value'], '2,4,6');
-  return <String, Object?>{
-    'rootThreadStack': QuickJs.threadStackAvailable(),
-    'workerThreadStack': worker['threadStack'],
-    'physicalMemory': QuickJs.physicalMemory(),
-    'processors': Platform.numberOfProcessors,
-  };
+  expect(workerValue, '2,4,6');
 }
 
 /// Registers the shared Paperback in-app worker isolate cases:
 /// WeebCentral 0.9/0.8, MangaDex 0.9/0.8, sync/jobs JS loop native deadlines,
-/// root-isolate kill, and host-call deadline + protocol 1.3 interaction pause.
+/// root-isolate kill, and host-call deadline.
 void registerPaperbackIsolateCoreCases({
   required PaperbackRuntimeLimits Function() siteLimits,
-  required void Function(String scenario, Map<String, Object?> data) record,
   bool includeMangahub = false,
   bool includeMemoryExhaustion = false,
 }) {
@@ -66,10 +54,6 @@ void registerPaperbackIsolateCoreCases({
         'weebcentral',
         limits: siteLimits(),
       );
-      record('paperback-weebcentral', <String, Object?>{
-        'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-        'misses': run.misses,
-      });
       expect(run.misses, isEmpty);
       expect(
         run.runs.map((BundleRun r) => r.family).toList(),
@@ -96,10 +80,6 @@ void registerPaperbackIsolateCoreCases({
         'mangadex',
         limits: siteLimits(),
       );
-      record('paperback-mangadex', <String, Object?>{
-        'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-        'misses': run.misses,
-      });
       expect(run.misses, isEmpty);
       final BundleRun inkdex = run.runs.firstWhere(
         (BundleRun r) => r.family == PaperbackApiFamily.v09,
@@ -127,10 +107,6 @@ void registerPaperbackIsolateCoreCases({
           'mangahub',
           limits: siteLimits(),
         );
-        record('paperback-mangahub', <String, Object?>{
-          'runs': <Object?>[for (final BundleRun r in run.runs) r.toJson()],
-          'misses': run.misses,
-        });
         expect(run.misses, isEmpty);
         final BundleRun r = run.runs.single;
         expect(r.family, PaperbackApiFamily.v08);
@@ -154,18 +130,13 @@ void registerPaperbackIsolateCoreCases({
           limits: paperbackLoopLimits(const Duration(milliseconds: 400)),
         );
         try {
-          final watch = Stopwatch()..start();
           final SourceOutcome<PaperbackSearchPage> res = await h.search(
             'Loop',
             mode,
             null,
             cancel: CancellationToken.none,
           );
-          watch.stop();
           expect(res.failureOrNull, isA<TimeoutFailure>());
-          record('loop-$mode', <String, Object?>{
-            'elapsedMs': watch.elapsedMilliseconds,
-          });
           final SourceOutcome<PaperbackSearchPage> next = await h.search(
             'Loop',
             'again',
@@ -191,24 +162,18 @@ void registerPaperbackIsolateCoreCases({
           ),
         );
         try {
-          final watch = Stopwatch()..start();
           final SourceOutcome<PaperbackSearchPage> res = await h.search(
             'Loop',
             'memory',
             null,
             cancel: CancellationToken.none,
           );
-          watch.stop();
           final SourceFailure? failure = res.failureOrNull;
           expect(failure, isA<SourceErrorFailure>());
           expect(
             (failure! as SourceErrorFailure).message,
             contains('memory limit'),
           );
-          record('memory-exhaustion', <String, Object?>{
-            'message': failure.message,
-            'elapsedMs': watch.elapsedMilliseconds,
-          });
         } finally {
           await h.close();
         }
@@ -235,10 +200,6 @@ void registerPaperbackIsolateCoreCases({
         const Duration(seconds: 10),
       );
       watch.stop();
-      record('kill', <String, Object?>{
-        'outcome': '${res.failureOrNull}',
-        'elapsedMs': watch.elapsedMilliseconds,
-      });
       expect(res.failureOrNull, isNotNull);
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     },
@@ -259,9 +220,6 @@ void registerPaperbackIsolateCoreCases({
           cancel: CancellationToken.none,
         );
         expect(res.failureOrNull, isA<TimeoutFailure>());
-        record('host-call-deadline', <String, Object?>{
-          'deadlineMs': deadline.inMilliseconds,
-        });
       } finally {
         await h.close();
       }

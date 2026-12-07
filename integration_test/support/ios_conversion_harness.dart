@@ -33,11 +33,6 @@ export 'conversion_harness.dart';
 // ignore: do_not_use_environment
 const String repoRoot = String.fromEnvironment('SRT_REPO_ROOT');
 
-String get evidenceClass =>
-    Platform.resolvedExecutable.contains('/CoreSimulator/')
-    ? 'simulator'
-    : 'device';
-
 /// The app container's `Library/Application Support` (survives relaunches
 /// of the same installation).
 Directory get appSupport => Directory(

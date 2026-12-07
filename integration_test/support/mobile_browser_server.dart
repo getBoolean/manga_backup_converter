@@ -217,7 +217,7 @@ Future<void> waitUntil(
 /// Shared consistency check across mobile [BrowserPort] implementations:
 /// user agent, language, server/port cookies per source, 256-byte binary
 /// fetch, and UTF-8 titles/messages.
-Future<Map<String, Object?>> verifyMobileBrowserConsistency({
+Future<void> verifyMobileBrowserConsistency({
   required MobileBrowserTestServer server,
   required BrowserSession a,
   required BrowserSession b,
@@ -321,10 +321,4 @@ Future<Map<String, Object?>> verifyMobileBrowserConsistency({
       'データ ✓',
     );
   }
-
-  return <String, Object?>{
-    'navigatorLanguage': navLanguage,
-    'acceptLanguage': acceptLanguage,
-    'cookieNames': names,
-  };
 }

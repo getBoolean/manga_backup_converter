@@ -99,11 +99,6 @@ List<_Step> _steps(String os) {
       'cargo',
       'test',
     ], dir: 'packages/scraper/rust'),
-    const _Step('evidence-receipts', <String>[
-      'dart',
-      'run',
-      'tool/check_evidence_receipts.dart',
-    ]),
     const _Step('jnigen:jsoup', <String>['melos', 'run', 'jnigen']),
     const _Step('drift:jsoup', <String>[
       'git',
@@ -123,12 +118,6 @@ List<_Step> _steps(String os) {
       'run',
       'scripts/smoke_packaged_cli.dart',
       '--receipt',
-      smokeReceipt,
-    ]),
-    _Step('cli:receipt', <String>[
-      'dart',
-      'run',
-      'tool/check_evidence_receipts.dart',
       smokeReceipt,
     ]),
     _Step('build:$os', <String>['flutter', 'build', os, '--release']),

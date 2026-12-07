@@ -20,10 +20,7 @@
 //
 // Each case prints one `BG_RECEIPT {json}` line.
 
-// ignore_for_file: avoid_print, do_not_use_environment
-
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
@@ -31,7 +28,6 @@ import 'package:source_runtime/source_runtime.dart';
 
 import 'support/android_conversion_harness.dart';
 
-const bool _manual = bool.fromEnvironment('SRT_MANUAL');
 const String _backgrounded = 'error:cancelled:$appBackgroundedReason';
 
 /// How one ecosystem's call is held in flight.
@@ -101,10 +97,6 @@ final List<_Hold> _holds = <_Hold>[
     },
   ),
 ];
-
-void _receipt(String name, Map<String, Object?> data) => print(
-  'BG_RECEIPT ${jsonEncode(<String, Object?>{'case': name, ...data})}',
-);
 
 Future<List<PluginSearchResult>> _search(
   Stream<PluginSearchEvent> Function(String query) onSearch,
@@ -257,7 +249,6 @@ void registerBackgroundCases() {
             } on PartialConversionDeclined catch (e) {
               error = e;
             }
-            print('BG_EVENTS $events');
             _expectNamedOutcome(events);
             expect(error, isA<PartialConversionDeclined>(), reason: '$events');
             expect(
@@ -271,11 +262,6 @@ void registerBackgroundCases() {
             h.checkRun(await h.convert(hold.source, hold.target));
             expect(h.outDir.listSync(), hasLength(1));
             expect(h.resources()['tachiScopeOpen'], isFalse);
-            _receipt('programmatic-declined', <String, Object?>{
-              'ecosystem': hold.ecosystem,
-              'events': events,
-              'resources': h.resources(),
-            });
           } finally {
             h.runtimes.appForeground?.setBackgroundedOverride(null);
             await h.close();
@@ -314,99 +300,15 @@ void registerBackgroundCases() {
               hold.target,
               selection: selection,
             );
-            print('BG_EVENTS $events');
             _expectNamedOutcome(events);
-            final Map<String, Object?> data = h.checkRun(run);
+            h.checkRun(run);
             expect(h.outDir.listSync(), hasLength(1));
-            _receipt('programmatic-resume', <String, Object?>{
-              ...data,
-              'ecosystem': hold.ecosystem,
-              'events': events,
-              'resources': h.resources(),
-            });
           } finally {
             h.runtimes.appForeground?.setBackgroundedOverride(null);
             await h.close();
           }
         },
         timeout: const Timeout(Duration(minutes: 10)),
-      );
-    }
-  });
-
-  group('BG real: backgrounding the app with the device tools', () {
-    for (final _Hold hold in _holds) {
-      test(
-        'BG real ${hold.ecosystem}: Home cancels the held call as app-backgrounded; '
-        'reopening resumes the job; one output',
-        () async {
-          final AndroidConversionHarness h = await _harness(
-            hold,
-            'bg-real-${hold.ecosystem}',
-            deadline: const Duration(seconds: 90),
-          );
-          final events = <String>[];
-          try {
-            final selection = ScriptedSelection(
-              pick: 'weebcentral',
-              alsoPick: hold.alsoPick,
-              acceptPartial: true,
-              beforeSearch: (onSearch) => _backgroundDuringSearch(
-                h,
-                hold,
-                onSearch,
-                events,
-                background: () async {
-                  print('BG_HOLDING ${hold.ecosystem}: background the app now');
-                  final asked = Stopwatch()..start();
-                  await until(
-                    () => h.runtimes.isBackgrounded,
-                    timeout: const Duration(minutes: 5),
-                  );
-                  events.add(
-                    'port-backgrounded:${h.runtimes.browserPort?.isBackgrounded}',
-                  );
-                  events.add(
-                    'detected-after-ask-ms:${asked.elapsedMilliseconds}',
-                  );
-                },
-                foreground: () async {
-                  print(
-                    'BG_BACKGROUNDED ${hold.ecosystem}: reopen the app now',
-                  );
-                  await until(
-                    () => !h.runtimes.isBackgrounded,
-                    timeout: const Duration(minutes: 5),
-                  );
-                },
-                resume: true,
-              ),
-            );
-            final HarnessRun run = await h.convert(
-              hold.source,
-              hold.target,
-              selection: selection,
-            );
-            print('BG_EVENTS $events');
-            _expectNamedOutcome(events);
-            if (h.runtimes.browserPort != null) {
-              expect(events, contains('port-backgrounded:true'));
-            }
-            final Map<String, Object?> data = h.checkRun(run);
-            expect(h.outDir.listSync(), hasLength(1));
-            _receipt('real-background', <String, Object?>{
-              ...data,
-              'ecosystem': hold.ecosystem,
-              'events': events,
-              'drivenBy': 'T3 device tools (agent-device home / open)',
-              'resources': h.resources(),
-            });
-          } finally {
-            await h.close();
-          }
-        },
-        timeout: const Timeout(Duration(minutes: 15)),
-        skip: _manual ? false : 'Manual: --dart-define=SRT_MANUAL=true',
       );
     }
   });

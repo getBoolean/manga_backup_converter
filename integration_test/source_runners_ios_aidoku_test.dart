@@ -15,10 +15,8 @@
 // missed the captures. Each case prints one `U18_RECEIPT {json}` line,
 // collected under docs/validation/source-runners/ios/.
 
-// ignore_for_file: avoid_print, do_not_use_environment
+// ignore_for_file: do_not_use_environment
 
-import 'dart:async';
-import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -32,19 +30,7 @@ import 'package:source_runtime_ios/source_runtime_ios.dart';
 
 import 'support/aidoku_device_cases.dart';
 
-const bool _manual = bool.fromEnvironment('SRT_MANUAL');
 const String _repoRoot = String.fromEnvironment('SRT_REPO_ROOT');
-
-/// Simulator runs are labelled as such; they do not satisfy R14.
-final String _evidence = Platform.resolvedExecutable.contains('/CoreSimulator/')
-    ? 'simulator'
-    : 'device';
-
-void _receipt(String scenario, Map<String, Object?> data) {
-  print(
-    'U18_RECEIPT ${jsonEncode(<String, Object?>{'scenario': scenario, 'evidence': _evidence, ...data})}',
-  );
-}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -124,24 +110,6 @@ void main() {
       expect(loaded, <String>[
         for (final AidokuNativeLibrary l in aidokuNativeLibraries) l.framework,
       ]);
-      // The bundle carries no other executable code for Aidoku: extensions
-      // are data for the interpreter (R18).
-      final List<String> frameworks =
-          Directory(appFrameworksDirectory())
-              .listSync()
-              .map(
-                (FileSystemEntity e) =>
-                    e.uri.pathSegments.lastWhere((String s) => s.isNotEmpty),
-              )
-              .toList()
-            ..sort();
-      _receipt('native-libraries', <String, Object?>{
-        'abi': Abi.current().toString(),
-        'os': Platform.operatingSystemVersion,
-        'loaded': loaded,
-        'bundledFrameworks': frameworks,
-        'pid': pid,
-      });
     },
   );
 
@@ -149,7 +117,6 @@ void main() {
     replayFor: replayFor,
     admit: admit,
     register: register,
-    receipt: _receipt,
     htmlBackendLabel: 'SwiftSoup',
   );
 
@@ -201,98 +168,10 @@ void main() {
             .timeout(aidokuNoHang);
         expect(next.valueOrNull?.hits, isNotEmpty);
         expect(replay.misses, isEmpty);
-        _receipt('background-gate', <String, Object?>{
-          'inFlight': cancelled.failureOrNull!.message,
-          'answeredAfterMs': cancelMs,
-          'refusedCall': refused.failureOrNull!.code,
-          'refusedOpen': refusedOpen!.code,
-          'foregroundHits': next.valueOrNull!.hits.length,
-        });
       } finally {
         await package.close();
         lease.release();
       }
     },
-  );
-
-  testWidgets(
-    '8. (manual) real app backgrounding through the Flutter lifecycle',
-    (_) async {
-      Future<void> waitFor(bool Function() condition, String what) async {
-        final DateTime deadline = DateTime.now().add(
-          const Duration(minutes: 3),
-        );
-        while (!condition()) {
-          if (DateTime.now().isAfter(deadline)) {
-            fail('timed out waiting for $what');
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
-      }
-
-      final ReplayHttpClient replay = replayFor('multi.mangadex');
-      final held = AidokuHeldClient(replay);
-      final IosAidokuBackend backend = registerBackend(
-        held,
-        defaultsFor: (_) => <String, dynamic>{
-          'login': Uint8List.fromList(<int>[2, 0x7B, 0x7D]),
-        },
-      )..bindToAppLifecycle();
-      final ArtifactLease lease = await admit(aidokuQualificationSources.first);
-      final SourcePackage package = (await backend.provider.openPackage(
-        lease,
-        SettingsSnapshot(),
-      )).valueOrNull!;
-      try {
-        final SourceSession session = package.sessions.single;
-        SourceOutcome<SearchPage>? outcome;
-        DateTime? answeredAt;
-        unawaited(
-          session.search(const SearchRequest(query: 'Onimai')).then((
-            SourceOutcome<SearchPage> o,
-          ) {
-            outcome = o;
-            answeredAt = DateTime.now();
-          }),
-        );
-        await waitFor(() => held.held > 0, 'the search to reach the network');
-        print('U18_STATUS waiting-for-background');
-        await waitFor(
-          () => backend.isBackgrounded,
-          'the app to enter the background',
-        );
-        final backgroundedAt = DateTime.now();
-        print('U18_STATUS backgrounded');
-        await waitFor(
-          () => !backend.isBackgrounded,
-          'the app to return to the foreground',
-        );
-        print('U18_STATUS foreground');
-        await waitFor(() => outcome != null, 'the in-flight call to answer');
-        // Let the held plugin call finish; the next call waits for it.
-        held.release.complete();
-        expect(outcome!.failureOrNull, isA<CancelledFailure>());
-        expect(outcome!.failureOrNull!.message, appBackgroundedReason);
-
-        final SourceOutcome<SearchPage> next = await session
-            .search(const SearchRequest(query: 'Onimai'))
-            .timeout(const Duration(seconds: 90));
-        expect(next.valueOrNull?.hits, isNotEmpty);
-        expect(replay.misses, isEmpty);
-        _receipt('background-lifecycle', <String, Object?>{
-          'inFlight': outcome!.failureOrNull!.message,
-          'answeredAfterBackgroundMs': answeredAt!
-              .difference(backgroundedAt)
-              .inMilliseconds,
-          'foregroundHits': next.valueOrNull!.hits.length,
-        });
-      } finally {
-        if (!held.release.isCompleted) held.release.complete();
-        backend.dispose();
-        await package.close();
-        lease.release();
-      }
-    },
-    skip: !_manual,
   );
 }

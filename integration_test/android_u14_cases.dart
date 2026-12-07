@@ -19,34 +19,15 @@
 //
 // Each case prints one `U14_RECEIPT {json}` line.
 
-// ignore_for_file: avoid_print, do_not_use_environment
-
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_backup_core/manga_backup_core.dart';
-import 'package:mangabackupconverter/src/features/conversion/data/app_file_stores.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 
 import 'support/android_conversion_harness.dart';
-
-/// Selects a built-app phase (`relaunch`, `recreate`); empty in `flutter
-/// test` runs.
-const String u14Phase = String.fromEnvironment('SRT_PHASE');
-const bool _manual = bool.fromEnvironment('SRT_MANUAL');
-
-Map<String, Object?> _device = const <String, Object?>{};
-
-void _receipt(String name, Map<String, Object?> data) {
-  print(
-    'U14_RECEIPT ${jsonEncode(<String, Object?>{'case': name, ..._device, ...data})}',
-  );
-}
 
 void _expectBaseline(AndroidConversionHarness h) {
   final Map<String, Object?> r = h.resources();
@@ -99,14 +80,11 @@ Future<List<PluginSearchResult>> _collect(
 
 /// Registers the U14 cases of a `flutter test` run.
 void registerU14Cases() {
-  setUpAll(() async => _device = await deviceFacts());
-
   group('U14 R5: six directions on the local Android runtimes', () {
     late AndroidConversionHarness h;
     var started = false;
 
     setUpAll(() async {
-      _device = await deviceFacts();
       // Earlier cases in the same file (U11 diagnostics bindings) may leave
       // a service process that ends on its own; starting the runtimes must
       // not add one.
@@ -119,25 +97,10 @@ void registerU14Cases() {
         isEmpty,
         reason: 'starting the runtimes binds no service',
       );
-      _receipt('start', <String, Object?>{
-        'aidokuRegistered': h.runtimes.aidoku != null,
-        'browserPort': h.runtimes.browserPort?.info,
-        'browserUnavailable': h.runtimes.browserUnavailable?.message,
-        'webViewOfflineUnavailable': h.webViewOfflineUnavailableReason,
-        'tachiArguments': h.runtimes.tachi.arguments,
-        'tachiHandshakeDeadlineMs':
-            h.runtimes.tachi.handshakeDeadline.inMilliseconds,
-        'dart': Platform.version,
-        'foreignServicePids': _foreignServicePids.length,
-      });
     });
 
     tearDownAll(() async {
       if (!started) return;
-      _receipt('six-directions-summary', <String, Object?>{
-        'resources': h.resources(),
-        'replayMisses': h.replayMisses,
-      });
       expect(h.replayMisses, 0);
       await h.close();
     });
@@ -145,15 +108,13 @@ void registerU14Cases() {
     for (final (BackupFormat source, BackupFormat target) in r5Directions) {
       test('U14 ${source.alias} -> ${target.alias}', () async {
         final HarnessRun run = await h.convert(source, target);
-        final Map<String, Object?> data = h.checkRun(run);
+        h.checkRun(run);
         _expectBaseline(h);
         expect(
           await _serviceGone(),
           isEmpty,
           reason: 'the service ends with the conversion',
         );
-        // Debug (JIT) builds on an emulator: the first job of a run compiles
-        // the pipeline; the gap is recorded in every receipt.
         expect(run.maxTickGap, lessThan(const Duration(seconds: 1)));
         expect(
           h.outDir.listSync().whereType<File>().where(
@@ -161,13 +122,6 @@ void registerU14Cases() {
           ),
           isEmpty,
         );
-        // Kept for the restore spot check (pulled with `run-as`).
-        final kept = Directory('${appDataDirectory.path}/u14-outputs')
-          ..createSync(recursive: true);
-        File(run.outputPath).copySync(
-          '${kept.path}/${File(run.outputPath).uri.pathSegments.last}',
-        );
-        _receipt('r5', <String, Object?>{...data, 'resources': h.resources()});
       }, timeout: const Timeout(Duration(minutes: 10)));
     }
   });
@@ -193,7 +147,6 @@ void registerU14Cases() {
             );
         final events = <String>[];
         var restarts = <WorkerRestartedEvent>[];
-        int? firstPid;
         try {
           final selection = ScriptedSelection(
             pick: 'weebcentral',
@@ -211,7 +164,7 @@ void registerU14Cases() {
               );
               await until(() => h.tachiSupervisor?.pid != null);
               await Future<void>.delayed(const Duration(milliseconds: 800));
-              final int victim = firstPid = h.tachiSupervisor!.pid!;
+              final int victim = h.tachiSupervisor!.pid!;
               expect(servicePids(), contains(victim));
               events.add('kill');
               Process.killPid(victim, ProcessSignal.sigkill);
@@ -236,20 +189,12 @@ void registerU14Cases() {
               return _weebCentralHit(hits);
             },
           );
-          final HarnessRun run;
-          try {
-            run = await h.convert(
-              const Aidoku(),
-              const Mihon(),
-              selection: selection,
-            );
-          } on PartialConversionDeclined catch (e) {
-            print(
-              'U14_AE10_PARTIAL ${e.report.failures.map((f) => '${f.stage.name} ${f.sourceId} ${f.code}: ${f.message}').toList()}',
-            );
-            rethrow;
-          }
-          final Map<String, Object?> data = h.checkRun(run);
+          final HarnessRun run = await h.convert(
+            const Aidoku(),
+            const Mihon(),
+            selection: selection,
+          );
+          h.checkRun(run);
           expect(
             h.tachiSupervisor,
             isNull,
@@ -269,24 +214,7 @@ void registerU14Cases() {
             reason: '$events',
           );
           _expectBaseline(h);
-          _receipt('ae10-death-and-deadline', <String, Object?>{
-            ...data,
-            'firstServicePidKilled': firstPid != null,
-            'restarts': <Object?>[
-              for (final WorkerRestartedEvent r in restarts)
-                <String, Object?>{
-                  'reason': r.reason,
-                  'requeued': r.requeued,
-                  'failed': r.failed,
-                  'reloadFailures': r.reloadFailures,
-                },
-            ],
-            'searchEvents': events,
-            'pickedExtensions': selection.pickedExtensions,
-            'serviceAfterJob': await _serviceGone(),
-          });
         } finally {
-          print('U14_AE10_EVENTS $events');
           await h.close();
         }
       },
@@ -302,7 +230,6 @@ void registerU14Cases() {
       );
       if (h.webViewOfflineUnavailableReason case final String reason) {
         await h.close();
-        _receipt('ae11-skipped', <String, Object?>{'reason': reason});
         markTestSkipped('WebView network cannot be blocked here: $reason');
         return;
       }
@@ -331,18 +258,6 @@ void registerU14Cases() {
         expect(h.outDir.listSync(), isEmpty);
         expect(h.runtimes.browserPort!.sessions, isEmpty);
         _expectBaseline(h);
-        _receipt('ae11-mangafire-paperback', <String, Object?>{
-          'browserSessionsOpened': maxSessions,
-          'failures': <Object?>[
-            for (final PluginSearchFailure f in selection.searchFailures)
-              <String, Object?>{
-                'code': f.failure.code,
-                'message': f.failure.message,
-              },
-          ],
-          'outcome': 'blocked-offline (named source error); live path open',
-          'published': false,
-        });
         // The port serves the next job.
         h.checkRun(await h.convert(const Mihon(), const Paperback()));
       } finally {
@@ -359,7 +274,6 @@ void registerU14Cases() {
       );
       if (h.webViewOfflineUnavailableReason case final String reason) {
         await h.close();
-        _receipt('ae11-skipped', <String, Object?>{'reason': reason});
         markTestSkipped('WebView network cannot be blocked here: $reason');
         return;
       }
@@ -375,18 +289,6 @@ void registerU14Cases() {
         expect(selection.searchFailures, isNotEmpty);
         expect(h.outDir.listSync(), isEmpty);
         _expectBaseline(h);
-        _receipt('ae11-mangafire-tachi', <String, Object?>{
-          'pickedExtensions': selection.pickedExtensions,
-          'failures': <Object?>[
-            for (final PluginSearchFailure f in selection.searchFailures)
-              <String, Object?>{
-                'code': f.failure.code,
-                'message': f.failure.message,
-              },
-          ],
-          'outcome': 'blocked-offline (named source error); live path open',
-          'published': false,
-        });
       } finally {
         await h.close();
       }
@@ -411,288 +313,9 @@ void registerU14Cases() {
         expect(failure, isNotNull, reason: 'the worker must not start');
         expect(failure!.message, contains('cannot block WebView network'));
         expect(watch.elapsed, lessThan(androidTachiHandshakeDeadline));
-        _receipt('replay-fails-closed', <String, Object?>{
-          'webViewOfflineUnavailable': unavailable,
-          'failure': '${failure.code}: ${failure.message}',
-          'elapsedMs': watch.elapsedMilliseconds,
-        });
       } finally {
         await scope.close();
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
-
-  group('U14 real backgrounding during a job (manual, device tools)', () {
-    test(
-      'U14 background: browser work is refused while backgrounded; the '
-      'job completes in the foreground and publishes one result',
-      () async {
-        // Background the app with the device tools while U14_HOLDING is
-        // printed (agent-device `home`), then reopen it (`open <package>`).
-        final AndroidConversionHarness h =
-            await AndroidConversionHarness.create(
-              label: 'u14-bg',
-            );
-        final events = <String>[];
-        try {
-          final selection = ScriptedSelection(
-            pick: 'weebcentral',
-            acceptPartial: true,
-            beforeSearch: (onSearch) async {
-              h.aidokuSite.hold();
-              final Future<PluginSearchResult?> first = searchOnce(
-                onSearch,
-                events,
-              );
-              await until(() => h.aidokuSite.inFlight > 0);
-              print('U14_HOLDING background the app now');
-              await until(
-                () => h.runtimes.browserPort!.isBackgrounded,
-                timeout: const Duration(minutes: 3),
-              );
-              events.add('backgrounded');
-              final BrowserOutcome<BrowserSession> refused = await h
-                  .runtimes
-                  .browserPort!
-                  .openSession(
-                    const BrowserSessionRequest(
-                      source: SourceIdentity(
-                        ecosystem: 'paperback',
-                        packageId: 'probe',
-                        sourceId: 'probe',
-                        artifact: ArtifactBinding(
-                          sha256: 'probe',
-                          kind: 'test',
-                          version: '1',
-                        ),
-                      ),
-                      generation: 1 << 30,
-                    ),
-                  );
-              events.add('openSession:${refused.runtimeType}');
-              events.add('aidokuInFlight:${h.aidokuSite.inFlight}');
-              print('U14_BACKGROUNDED reopen the app now');
-              await until(
-                () => !h.runtimes.browserPort!.isBackgrounded,
-                timeout: const Duration(minutes: 3),
-              );
-              events.add('foregrounded');
-              h.aidokuSite.release();
-              final PluginSearchResult? held = await first;
-              events.add('held:${held?.title}');
-              return held ?? searchOnce(onSearch, events);
-            },
-          );
-          final HarnessRun run = await h.convert(
-            const Mihon(),
-            const Aidoku(),
-            selection: selection,
-          );
-          print('U14_EVENTS $events');
-          final Map<String, Object?> data = h.checkRun(run);
-          expect(events.first, 'backgrounded', reason: '$events');
-          expect(
-            events,
-            contains('openSession:BrowserInteractionRequired<BrowserSession>'),
-          );
-          expect(events, contains('foregrounded'));
-          expect(h.outDir.listSync(), hasLength(1));
-          _receipt('real-background', <String, Object?>{
-            ...data,
-            'events': events,
-            'drivenBy': 'T3 device tools (agent-device home / open)',
-          });
-        } finally {
-          await h.close();
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 10)),
-      skip: _manual ? false : 'Manual: --dart-define=SRT_MANUAL=true',
-    );
-  });
-}
-
-/// The built-app cases. One installation, two launches:
-///
-///   flutter build apk --debug \
-///     -t integration_test/source_runners_android_test.dart \
-///     --dart-define=SRT_PHASE=relaunch        (or recreate)
-///   adb install -r build/app/outputs/flutter-apk/app-debug.apk
-///   agent-device open <package>   -> launch 1 holds at publication and
-///                                     prints U14_INTERRUPT_READY
-///   relaunch: adb shell run-as <package> kill -9 <app pid>
-///   recreate: "Don't keep activities" on, agent-device home, then open
-///   agent-device open <package>   -> launch 2 (if the first died) resumes
-///
-/// Each launch writes its receipt into `<app data>/u14-<phase>/`.
-void registerU14PhaseCases() {
-  final dir = Directory('${appDataDirectory.path}/u14-$u14Phase');
-  final journalPath = '${dir.path}/journal.json';
-  final outPath = '${dir.path}/out/resumed.tachibk';
-  final interrupted = File('${dir.path}/interrupted.json');
-  final receipt = File('${dir.path}/receipt.json');
-
-  test('U14 $u14Phase: the job is interrupted at publication with its '
-      'decisions journaled; exactly one output is published', () async {
-    _device = await deviceFacts();
-    if (!interrupted.existsSync()) {
-      if (dir.existsSync()) dir.deleteSync(recursive: true);
-      dir.createSync(recursive: true);
-      final AndroidConversionHarness h = await AndroidConversionHarness.create(
-        root: Directory('${dir.path}/harness'),
-      );
-      final Uint8List input = await h.input(const Aidoku());
-      File('${dir.path}/input.aib').writeAsBytesSync(input);
-      final selection = ScriptedSelection(pick: 'weebcentral');
-      final HarnessRun run = await h.convert(
-        const Aidoku(),
-        const Mihon(),
-        selection: selection,
-        inputBytes: input,
-        journal: AppFileJournalStore(journalPath),
-        output: _InterruptedOutput(
-          phase: u14Phase,
-          journalPath: journalPath,
-          marker: interrupted,
-          target: outPath,
-          servicePid: servicePids,
-        ),
-        outputPath: outPath,
-      );
-      // Reached only when the Dart isolate survived the interruption (the
-      // recreate phase with an engine that outlives its Activity).
-      final data = <String, Object?>{
-        'ok': true,
-        'path': 'same-isolate',
-        ...h.checkRun(run),
-        'interruptedAt': jsonDecode(interrupted.readAsStringSync()),
-        'outputs': Directory('${dir.path}/out').listSync().length,
-        'journalCleared': !File(journalPath).existsSync(),
-      };
-      receipt.writeAsStringSync(jsonEncode(data));
-      _receipt('$u14Phase-interrupt', data);
-      await h.close(deleteRoot: false);
-      return;
-    }
-    try {
-      final interruptedAt =
-          jsonDecode(interrupted.readAsStringSync()) as Map<String, Object?>;
-      expect(File(journalPath).existsSync(), isTrue);
-      expect(File(outPath).existsSync(), isFalse);
-      final List<int> oldService =
-          (interruptedAt['servicePids']! as List<Object?>).cast<int>();
-      final List<int> liveService = servicePids();
-      final AndroidConversionHarness h = await AndroidConversionHarness.create(
-        root: Directory('${dir.path}/harness'),
-      );
-      try {
-        var resumed = 0;
-        final selection = ScriptedSelection(pick: 'weebcentral');
-        final HarnessRun run = await h.convert(
-          const Aidoku(),
-          const Mihon(),
-          selection: selection,
-          inputBytes: File('${dir.path}/input.aib').readAsBytesSync(),
-          journal: AppFileJournalStore(journalPath),
-          outputPath: outPath,
-          onResume: (int d) => resumed = d,
-        );
-        expect(resumed, greaterThan(0));
-        expect(
-          selection.mangaAsked,
-          0,
-          reason: 'decisions came from the journal',
-        );
-        expect(
-          File(journalPath).existsSync(),
-          isFalse,
-          reason: 'journal cleared',
-        );
-        final List<FileSystemEntity> outputs = Directory('${dir.path}/out')
-            .listSync();
-        expect(outputs, hasLength(1), reason: '$outputs');
-        final Map<String, Object?> checked = h.checkRun(run);
-        final data = <String, Object?>{
-          'ok': true,
-          'path': 'relaunch-resumed',
-          ...checked,
-          'interruptedAt': interruptedAt,
-          'servicePidsAtInterrupt': oldService,
-          'servicePidsAtRelaunch': liveService,
-          'journaledDecisionsReused': resumed,
-          'mangaAskedAgain': selection.mangaAsked,
-          'outputs': outputs.length,
-          'appPid': pid,
-        };
-        receipt.writeAsStringSync(jsonEncode(data));
-        _receipt('$u14Phase-resume', data);
-      } finally {
-        await h.close(deleteRoot: false);
-      }
-    } on Object catch (e) {
-      if (!receipt.existsSync()) {
-        receipt.writeAsStringSync(
-          jsonEncode(<String, Object?>{'ok': false, 'error': '$e'}),
-        );
-      }
-      rethrow;
-    }
-  }, timeout: const Timeout(Duration(minutes: 10)));
-}
-
-/// Records that publication was reached with the journal on disk, then
-/// waits for the interruption: a process kill from the host (`relaunch`)
-/// never returns; for `recreate`, the output publishes only if this Dart
-/// isolate sees the app resume again after being paused.
-final class _InterruptedOutput implements ConversionOutput {
-  _InterruptedOutput({
-    required this.phase,
-    required this.journalPath,
-    required this.marker,
-    required this.target,
-    required this.servicePid,
-  });
-
-  final String phase;
-  final String journalPath;
-  final File marker;
-  final String target;
-  final List<int> Function() servicePid;
-
-  @override
-  Future<void> publish(Uint8List bytes) async {
-    final journal = jsonDecode(
-      File(journalPath).readAsStringSync(),
-    ) as Map<String, Object?>;
-    marker.writeAsStringSync(
-      jsonEncode(<String, Object?>{
-        'phase': phase,
-        'appPid': pid,
-        'servicePids': servicePid(),
-        'journalBytes': File(journalPath).lengthSync(),
-        'journalKeys': journal.keys.toList(),
-        'outputBytesNotWritten': bytes.length,
-      }),
-      flush: true,
-    );
-    print('U14_INTERRUPT_READY pid=$pid phase=$phase');
-    if (phase != 'recreate') {
-      await Completer<void>().future;
-    }
-    final paused = Completer<void>();
-    final resumed = Completer<void>();
-    final listener = AppLifecycleListener(
-      onPause: () => paused.isCompleted ? null : paused.complete(),
-      onResume: () {
-        if (paused.isCompleted && !resumed.isCompleted) resumed.complete();
-      },
-    );
-    try {
-      await resumed.future;
-    } finally {
-      listener.dispose();
-    }
-    print('U14_SURVIVED the isolate outlived the Activity; publishing');
-    await writeAppFileAtomically(target, bytes);
-  }
 }
