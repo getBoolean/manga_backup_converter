@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 import 'package:source_runtime_android/src/tachi_backend.dart';
 import 'package:source_runtime_testing/capture.dart';
 import 'package:test/scaffolding.dart';
@@ -23,12 +24,12 @@ final class _FakeServiceWorker implements TachiServiceWorker {
 
   @override
   final int pid;
-  final List<Map<String, Object?>> log;
-  final StreamController<String> _frames = StreamController<String>();
+  final List<({int pid, ProtocolFrame frame})> log;
+  final StreamController<Uint8List> _frames = StreamController<Uint8List>();
   final Completer<int> _exit = Completer<int>();
 
   @override
-  Stream<String> get frames => _frames.stream;
+  Stream<Uint8List> get frames => _frames.stream;
 
   @override
   Stream<String> get logs => const Stream<String>.empty();
@@ -36,57 +37,61 @@ final class _FakeServiceWorker implements TachiServiceWorker {
   @override
   Future<int> get exitCode => _exit.future;
 
-  void _reply(Map<String, Object?> request, Map<String, Object?> ok) => _frames.add(
-    jsonEncode(<String, Object?>{'v': 1, 't': 'res', 'id': request['id'], 'gen': request['gen'], 'ok': ok}),
+  void _reply(ProtocolFrame request, Uint8List ok) => _frames.add(
+    ProtocolFrame(type: FrameType.response, id: request.id, generation: request.generation, ok: ok).writeToBuffer(),
   );
 
   @override
-  bool send(String frame) {
+  bool send(Uint8List frameBytes) {
     if (_exit.isCompleted) return false;
-    final request = jsonDecode(frame) as Map<String, Object?>;
-    log.add(<String, Object?>{...request, 'pid': pid});
-    if (request['t'] != 'req') return true;
-    final Map<String, Object?> payload = (request['payload'] as Map<String, Object?>?) ?? const <String, Object?>{};
-    switch (request['op']) {
+    final request = ProtocolFrame.fromBuffer(frameBytes);
+    log.add((pid: pid, frame: request));
+    if (request.type != FrameType.request) return true;
+    final Uint8List payload = request.payload ?? emptyProtoBytes;
+    switch (request.op) {
       case 'handshake':
-        _reply(request, <String, Object?>{
-          'protocolVersion': 1,
-          'worker': 'tachi-android',
-          'pid': pid,
-          'capabilities': <String, Object?>{
-            'apiFamilies': <String>['tachi-1.6'],
-            'browser': false,
-          },
-          'limits': <String, Object?>{
-            'poolSize': 1,
-            'operationDeadlineMs': 300,
-            'cancelGraceMs': 100,
-            'interactionTimeoutMs': 1000,
-            'shutdownGraceMs': 200,
-          },
-        });
+        _reply(
+          request,
+          HandshakeResponse(
+            protocolVersion: 1,
+            worker: 'tachi-android',
+            pid: pid,
+            capabilities: WorkerCapabilities(apiFamilies: const <String>{'tachi-1.6'}),
+            limits: const WorkerReportedLimits(
+              poolSize: 1,
+              operationDeadline: Duration(milliseconds: 300),
+              cancelGrace: Duration(milliseconds: 100),
+              interactionTimeout: Duration(milliseconds: 1000),
+              shutdownGrace: Duration(milliseconds: 200),
+            ),
+          ).toProtoBytes(),
+        );
       case 'package.load':
-        _reply(request, <String, Object?>{
-          'sources': <Object?>[
-            <String, Object?>{
-              'sourceId': '42',
-              'name': 'Fake',
-              'capabilities': <String, Object?>{
-                'operations': <String>['search'],
-                'apiFamilies': <String>['tachi-1.6'],
-                'requiresBrowser': false,
-              },
-            },
-          ],
-        });
+        _reply(
+          request,
+          PackageLoadResponse(
+            sources: <LoadedSource>[
+              LoadedSource(
+                sourceId: '42',
+                name: 'Fake',
+                capabilities: SourceCapabilities(
+                  operations: const <SourceOperation>{SourceOperation.search},
+                  apiFamilies: const <String>{'tachi-1.6'},
+                ),
+              ),
+            ],
+          ).toProtoBytes(),
+        );
       case 'search':
-        if (payload['query'] == 'loop') return true; // a wedged source: never answers, ignores cancel
-        _reply(request, <String, Object?>{'hits': <Object?>[], 'warnings': <Object?>[]});
+        if (pb.SearchRequest.fromBuffer(payload).query == 'loop') {
+          return true; // a wedged source: never answers, ignores cancel
+        }
+        _reply(request, WorkerSearchResponse(hits: const <WorkerSearchHit>[]).toProtoBytes());
       case 'shutdown':
-        _reply(request, const <String, Object?>{});
+        _reply(request, emptyProtoBytes);
         unawaited(Future<void>(() => _end(0)));
       default:
-        _reply(request, const <String, Object?>{});
+        _reply(request, emptyProtoBytes);
     }
     return true;
   }
@@ -107,7 +112,7 @@ final class _FakeServiceWorker implements TachiServiceWorker {
 final class _FakeChannel implements TachiServiceChannel {
   final List<List<String>> starts = <List<String>>[];
   final List<_FakeServiceWorker> workers = <_FakeServiceWorker>[];
-  final List<Map<String, Object?>> log = <Map<String, Object?>>[];
+  final List<({int pid, ProtocolFrame frame})> log = <({int pid, ProtocolFrame frame})>[];
   String? failWith;
 
   @override
@@ -190,12 +195,13 @@ void main() {
 
       check(channel.workers).length.equals(2);
       check(await channel.workers.first.exitCode).equals(137);
-      final List<Map<String, Object?>> loads = channel.log
-          .where((Map<String, Object?> f) => f['op'] == 'package.load')
+      final List<({int pid, ProtocolFrame frame})> loads = channel.log
+          .where((({int pid, ProtocolFrame frame}) f) => f.frame.op == 'package.load')
           .toList();
-      check(loads.map((Map<String, Object?> f) => f['pid'])).deepEquals(<Object?>[1000, 1001]);
-      final Iterable<Map<String, Object?>> loops = channel.log.where(
-        (Map<String, Object?> f) => (f['payload'] as Map<String, Object?>?)?['query'] == 'loop' && f['op'] == 'search',
+      check(loads.map((({int pid, ProtocolFrame frame}) f) => f.pid)).deepEquals(<Object?>[1000, 1001]);
+      final Iterable<({int pid, ProtocolFrame frame})> loops = channel.log.where(
+        (({int pid, ProtocolFrame frame}) f) =>
+            f.frame.op == 'search' && pb.SearchRequest.fromBuffer(f.frame.payload!).query == 'loop',
       );
       check(loops).length.equals(1);
       check(supervisor.events.whereType<WorkerRestartedEvent>()).length.equals(1);
@@ -219,18 +225,18 @@ void main() {
     }
   });
 
-  test('stdin bytes are split into one frame per newline, across chunk boundaries', () async {
+  test('stdin bytes are split into length-prefixed frames across chunk boundaries', () async {
     final channel = _FakeChannel();
     final process = ServiceWorkerProcess(await channel.start(const <String>[]));
-    final String a = jsonEncode(<String, Object?>{'v': 1, 't': 'cancel', 'id': 'a', 'gen': 1});
-    final String b = jsonEncode(<String, Object?>{'v': 1, 't': 'cancel', 'id': 'b', 'gen': 1});
-    final List<int> bytes = utf8.encode('$a\n$b\n');
+    final Uint8List a = encodeFrame(const ProtocolFrame(type: FrameType.cancel, id: 'a', generation: 1));
+    final Uint8List b = encodeFrame(const ProtocolFrame(type: FrameType.cancel, id: 'b', generation: 1));
+    final bytes = <int>[...a, ...b];
     process.stdin
-      ..add(bytes.sublist(0, 10))
-      ..add(bytes.sublist(10, a.length + 5))
-      ..add(bytes.sublist(a.length + 5));
+      ..add(bytes.sublist(0, 3))
+      ..add(bytes.sublist(3, a.length + 2))
+      ..add(bytes.sublist(a.length + 2));
     await process.stdin.flush();
-    check(channel.log.map((Map<String, Object?> f) => f['id'])).deepEquals(<Object?>['a', 'b']);
+    check(channel.log.map((({int pid, ProtocolFrame frame}) f) => f.frame.id)).deepEquals(<Object?>['a', 'b']);
     check(process.pid).equals(1000);
   });
 }

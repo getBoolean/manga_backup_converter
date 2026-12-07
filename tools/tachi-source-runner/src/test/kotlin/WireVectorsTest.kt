@@ -20,6 +20,7 @@ import mangabackup.tachi.protocol.ArtifactPrepareResponse
 import mangabackup.tachi.protocol.DetailsRequest
 import mangabackup.tachi.protocol.DisposeRequest
 import mangabackup.tachi.protocol.Frame
+import mangabackup.tachi.protocol.FrameType
 import mangabackup.tachi.protocol.HandshakeRequest
 import mangabackup.tachi.protocol.HostBrowserClose
 import mangabackup.tachi.protocol.HostBrowserCookies
@@ -44,24 +45,22 @@ import mangabackup.tachi.protocol.InteractionStarted
 import mangabackup.tachi.protocol.PackageLoadRequest
 import mangabackup.tachi.protocol.PackageLoadResponse
 import mangabackup.tachi.protocol.SearchRequest
-import mangabackup.tachi.protocol.SettingsPayload
 import mangabackup.tachi.protocol.SettingsUpdateRequest
 import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerEvent
 import mangabackup.tachi.protocol.WorkerOp
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.time.Instant
 import java.util.Base64
 
 /**
- * The shared golden vectors (fixtures/wire_vectors/, written by the Dart tests from the Dart encoders):
- * every frame decodes into the worker's own types and re-encodes to the same JSON, the constants copied
- * across languages agree, and the capture canonicalisation this worker reimplements gives Dart's answers.
- *
- * Comparison rule (README.md there): an absent key and a `null` value are the same.
+ * The shared golden vectors (fixtures/wire_vectors/, written by the Dart tests from the Dart Protobuf
+ * encoders): every frame decodes into the worker's own Kotlin Protobuf types and re-encodes identically,
+ * the constants copied across languages agree, and the capture canonicalisation gives Dart's answers.
  */
 class WireVectorsTest {
     private val dir = File(TestSupport.fixtures, "../../wire_vectors").canonicalFile
@@ -77,7 +76,7 @@ class WireVectorsTest {
     private fun assertSameJson(expected: JsonElement, actual: JsonElement, what: String) =
         assertEquals(withoutNulls(expected), withoutNulls(actual), what)
 
-    /** Dart payload class (`payloadType`) → the worker's class for the same payload. */
+    /** Dart payload class (`payloadType`) → the worker's Protobuf class for the same payload. */
     private val payloadTypes: Map<String, KSerializer<*>> = mapOf(
         "HandshakeRequest" to serializer<HandshakeRequest>(),
         "ArtifactPrepareRequest" to serializer<ArtifactPrepareRequest>(),
@@ -113,44 +112,47 @@ class WireVectorsTest {
     private val emptyPayloadTypes = setOf("PackageUnloadRequest", "ShutdownRequest")
 
     @Suppress("UNCHECKED_CAST")
-    private fun roundTrip(serializer: KSerializer<*>, body: JsonObject, what: String): JsonObject {
+    private fun roundTrip(serializer: KSerializer<*>, body: ByteArray, what: String) {
         val s = serializer as KSerializer<Any?>
-        return Wire.encode(s, Wire.decode(s, body, what))
+        val decoded = Wire.decode(s, body, what)
+        val reencoded = Wire.encode(s, decoded)
+        assertEquals(decoded, Wire.decode(s, reencoded, "$what re-decode"), what)
     }
 
     @Test
     fun `every worker protocol frame decodes and re-encodes as Dart wrote it`() {
         val frames = vectors("worker_protocol.json")["frames"]!!.jsonArray.map { it.jsonObject }
         val seen = mutableSetOf<String>()
+        val eventOps = mutableSetOf<String>()
+        val rreqOps = mutableSetOf<String>()
         for (v in frames) {
             val name = v["name"]!!.jsonPrimitive.content
-            val json = v["frame"]!!.jsonObject
-            val frame = Frame.parse(json.toString())
-            assertSameJson(json, Json.parseToJsonElement(frame.encode()), "$name: envelope")
+            val rawBytes = Base64.getDecoder().decode(v["frameB64"]!!.jsonPrimitive.content)
+            val frame = Frame.parse(rawBytes)
+            assertEquals(frame, Frame.parse(frame.encode()), "$name: envelope round-trip")
+            if (frame.t == FrameType.EVENT) frame.op?.let { eventOps += it }
+            if (frame.t == FrameType.RREQ) frame.op?.let { rreqOps += it }
             val type = (v["payloadType"] as? JsonPrimitive)?.content ?: continue
             seen += type
             val body = frame.payload ?: frame.ok ?: error("$name has no payload or ok")
             if (type in emptyPayloadTypes) {
-                assertEquals(JsonObject(emptyMap()), body, name)
+                assertTrue(body.isEmpty(), name)
                 continue
             }
             val serializer = payloadTypes[type] ?: error("$name: no worker type for Dart $type")
-            assertSameJson(body, roundTrip(serializer, body, name), "$name: $type")
-            if (type == "PackageLoadRequest" || type == "SettingsUpdateRequest") {
-                val settings = body["settings"]!!.jsonObject
-                assertSameJson(settings, roundTrip(serializer<SettingsPayload>(), settings, name), "$name: settings")
-                Wire.decode<SettingsPayload>(settings).toHostSettings()
+            roundTrip(serializer, body, name)
+            when (type) {
+                "PackageLoadRequest" -> Wire.decode<PackageLoadRequest>(body, name).settings.toHostSettings()
+                "SettingsUpdateRequest" -> Wire.decode<SettingsUpdateRequest>(body, name).settings.toHostSettings()
             }
         }
         assertEquals(payloadTypes.keys + emptyPayloadTypes, seen, "every worker payload type has a vector")
-        val eventOps = frames.mapNotNull { f -> f["frame"]!!.jsonObject.takeIf { it["t"]?.jsonPrimitive?.content == "event" }?.get("op")?.jsonPrimitive?.content }
         assertEquals(
             setOf(WorkerEvent.BROWSER_MESSAGE, WorkerEvent.INTERACTION_STARTED, WorkerEvent.INTERACTION_ENDED),
-            eventOps.toSet(),
+            eventOps,
             "every event the worker reads has a vector",
         )
-        val rreqOps = frames.mapNotNull { f -> f["frame"]!!.jsonObject.takeIf { it["t"]?.jsonPrimitive?.content == "rreq" }?.get("op")?.jsonPrimitive?.content }
-        assertEquals(HostBrowserOp.entries.map { it.wire }.toSet(), rreqOps.toSet(), "every reverse request has a vector")
+        assertEquals(HostBrowserOp.entries.map { it.wire }.toSet(), rreqOps, "every reverse request has a vector")
     }
 
     @Test

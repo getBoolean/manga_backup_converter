@@ -2,12 +2,6 @@ package mangabackup.tachi.protocol
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
 import mangabackup.tachi.extensions.ArtifactException
 import mangabackup.tachi.extensions.Digests
 import mangabackup.tachi.extensions.ExtensionFactories
@@ -21,14 +15,11 @@ import mangabackup.tachi.host.OperationContext
 import mangabackup.tachi.host.PackageEnvironment
 import mangabackup.tachi.host.PackageScope
 import mangabackup.tachi.host.WorkerLimits
-import mangabackup.tachi.host.withRuleBounds
 import mangabackup.tachi.shim.HostFailures
-import java.io.BufferedReader
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.ArrayDeque
@@ -61,7 +52,7 @@ class Worker(
     private val options: WorkerOptions,
     private val runtime: PackageRuntime,
 ) {
-    private val reader = BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8), 1 shl 16)
+    private val reader = BufferedInputStream(input, 1 shl 16)
     private val writeLock = Any()
 
     @Volatile
@@ -111,14 +102,13 @@ class Worker(
     /** A package loaded in this process. */
     class LoadedState(val pkg: ExtensionPackage, val artifact: ArtifactBinding, val ops: SourceOperations)
 
-    private class PendingReverse(val of: String, val future: CompletableFuture<JsonObject>)
+    private class PendingReverse(val of: String, val future: CompletableFuture<ByteArray>)
 
     inner class OpTask(val frame: Frame, val op: WorkerOp) : OperationContext {
         override val requestId: String get() = frame.id
 
-        /** Peeked leniently for host diagnostics; the operation itself decodes its payload strictly. */
-        override val sourceId: String? =
-            ((frame.payload?.get("source") as? JsonObject)?.get("sourceId") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        @Volatile
+        override var sourceId: String? = null
         val packageId: String = frame.pkg!!
 
         @Volatile
@@ -216,16 +206,13 @@ class Worker(
     fun run(): Int {
         try {
             while (true) {
-                val line = reader.readLine() ?: break
-                if (line.isBlank()) continue
-                if (line.toByteArray(StandardCharsets.UTF_8).size > maxFrameBytes) {
-                    fatal("incoming frame exceeds the ${maxFrameBytes}-byte limit")
-                    return 2
-                }
                 val frame = try {
-                    Frame.parse(line)
+                    Wire.readFrame(reader, maxFrameBytes) ?: break
                 } catch (e: ProtocolViolation) {
                     fatal("malformed frame: ${e.message}")
+                    return 2
+                } catch (e: java.io.EOFException) {
+                    fatal("incomplete frame: ${e.message}")
                     return 2
                 }
                 if (generation >= 0 && frame.gen != generation) {
@@ -255,7 +242,7 @@ class Worker(
                     op == WorkerOp.SHUTDOWN -> {
                         shuttingDown = true
                         closeAll()
-                        reply(frame, ok = JsonObject(emptyMap()))
+                        reply(frame, ok = Wire.EMPTY_BYTES)
                         output.flush()
                         return false
                     }
@@ -269,7 +256,7 @@ class Worker(
             FrameType.RRES -> {
                 val pending = reverse.remove(frame.id) ?: return true
                 when {
-                    frame.err != null -> pending.future.completeExceptionally(WorkerError.fromJson(frame.err))
+                    frame.err != null -> pending.future.completeExceptionally(WorkerError.fromProto(frame.err))
                     frame.ok != null -> pending.future.complete(frame.ok)
                     else -> pending.future.completeExceptionally(WorkerError(ErrorCode.PROTOCOL_VIOLATION, "rres without ok or err"))
                 }
@@ -286,7 +273,7 @@ class Worker(
                     WorkerEvent.INTERACTION_ENDED -> Wire.decodeOrNull<InteractionEnded>(p)?.let { e -> interactionTask(e.of)?.interactionEnded() }
                 }
             }
-            FrameType.RES, FrameType.RREQ -> fatal("unexpected frame type ${frame.t} from supervisor")
+            FrameType.RES, FrameType.RREQ, FrameType.UNSPECIFIED -> fatal("unexpected frame type ${frame.t} from supervisor")
         }
         return true
     }
@@ -300,30 +287,36 @@ class Worker(
         } catch (e: ProtocolViolation) {
             return replyError(frame, WorkerError(ErrorCode.PROTOCOL_VIOLATION, e.message ?: "bad handshake"))
         }
-        if (Wire.VERSION.toLong() !in request.protocolVersions) {
+        if (Wire.VERSION !in request.protocolVersions) {
             return replyError(frame, WorkerError(ErrorCode.PROTOCOL_VIOLATION, "supervisor offers ${request.protocolVersions}; worker speaks ${Wire.VERSION}"))
         }
         generation = frame.gen
-        maxFrameBytes = request.maxFrameBytesOrNull()?.let { minOf(it, Wire.MAX_FRAME_BYTES.toLong()).toInt() } ?: Wire.MAX_FRAME_BYTES
+        maxFrameBytes = if (request.maxFrameBytes > 0) minOf(request.maxFrameBytes, Wire.MAX_FRAME_BYTES.toLong()).toInt() else Wire.MAX_FRAME_BYTES
+        val l = options.sizing.limits
         reply(
             frame,
-            ok = buildJsonObject {
-                put("protocolVersion", Wire.VERSION)
-                put("worker", runtime.workerName)
-                put("workerVersion", WorkerOptions.WORKER_VERSION)
-                options.platform.pid()?.let { put("pid", it) }
-                put("capabilities", buildJsonObject {
-                    put("apiFamilies", buildJsonArray { runtime.apiFamilies.sorted().forEach { add(JsonPrimitive(it)) } })
-                    put("browser", options.browser)
-                })
-                // KTD25 limits and sizing (1.1), then additive runtime identity fields readers ignore.
-                put("limits", options.sizing.limits.toJson().withRuleBounds(options.sizing.rule))
-                put("sizing", options.sizing.toJson())
-                put("networkMode", options.networkMode)
-                for ((key, value) in runtime.runtimeIdentity()) put(key, value)
-                put("hostCompatibility", WorkerOptions.HOST_COMPATIBILITY)
-                put("platform", options.platform.name)
-            },
+            ok = Wire.encode(
+                HandshakeResponse(
+                    protocolVersion = Wire.VERSION,
+                    worker = runtime.workerName,
+                    workerVersion = WorkerOptions.WORKER_VERSION,
+                    pid = options.platform.pid(),
+                    capabilities = WorkerCapabilities(
+                        apiFamilies = runtime.apiFamilies.sorted(),
+                        browser = options.browser,
+                    ),
+                    limits = WorkerReportedLimits(
+                        poolSize = l.poolSize,
+                        operationDeadlineMs = l.operationDeadlineMs,
+                        cancelGraceMs = l.cancelGraceMs,
+                        interactionTimeoutMs = l.interactionTimeoutMs,
+                        shutdownGraceMs = l.shutdownGraceMs,
+                    ),
+                    hostCompatibility = WorkerOptions.HOST_COMPATIBILITY,
+                    platform = options.platform.name,
+                    networkMode = options.networkMode,
+                ),
+            ),
         )
     }
 
@@ -364,7 +357,7 @@ class Worker(
         task.thread = Thread.currentThread()
         val state = packages[task.packageId]
         val env = state?.pkg?.environment
-        var ok: JsonObject? = null
+        var ok: ByteArray? = null
         var error: WorkerError? = null
         var failure: Throwable? = null
         val guard = options.platform.enterOperation(Thread.currentThread(), task::stopWork)
@@ -405,35 +398,49 @@ class Worker(
         }
         browser.operationFinished(task.frame.id)
         tasks.remove(task.frame.id)
-        if (error != null) replyError(task.frame, error) else reply(task.frame, ok = ok ?: JsonObject(emptyMap()))
+        if (error != null) replyError(task.frame, error) else reply(task.frame, ok = ok ?: Wire.EMPTY_BYTES)
         synchronized(queues) {
             runningPackages -= task.packageId
             pump(task.packageId)
         }
     }
 
-    private suspend fun runOp(task: OpTask): JsonObject {
-        val p = task.frame.payload ?: JsonObject(emptyMap())
+    private suspend fun runOp(task: OpTask): ByteArray {
+        val p = task.frame.payload ?: Wire.EMPTY_BYTES
         val state = if (task.op.requiresLoaded) requireLoaded(task.packageId) else null
         return when (task.op) {
             WorkerOp.ARTIFACT_PREPARE -> Wire.encode(prepare(Wire.decode(p, task.op.wire)))
             WorkerOp.PACKAGE_LOAD -> Wire.encode(load(task.packageId, Wire.decode(p, task.op.wire)))
             WorkerOp.PACKAGE_UNLOAD -> {
                 packages.remove(task.packageId)?.let { closePackage(it.pkg) }
-                JsonObject(emptyMap())
+                Wire.EMPTY_BYTES
             }
             WorkerOp.SETTINGS_UPDATE -> {
                 state!!.pkg.environment.replaceSettings(Wire.decode<SettingsUpdateRequest>(p, task.op.wire).settings.toHostSettings())
-                JsonObject(emptyMap())
+                Wire.EMPTY_BYTES
             }
-            WorkerOp.SEARCH -> state!!.ops.search(Wire.decode(p, task.op.wire))
-            WorkerOp.DETAILS -> state!!.ops.details(Wire.decode(p, task.op.wire))
+            WorkerOp.SEARCH -> {
+                val req = Wire.decode<SearchRequest>(p, task.op.wire)
+                if (req.source.packageId.isEmpty() || req.source.sourceId.isEmpty()) {
+                    throw ProtocolViolation("search is missing source packageId or sourceId")
+                }
+                task.sourceId = req.source.sourceId
+                Wire.encode(state!!.ops.search(req))
+            }
+            WorkerOp.DETAILS -> {
+                val req = Wire.decode<DetailsRequest>(p, task.op.wire)
+                if (req.source.packageId.isEmpty() || req.source.sourceId.isEmpty() || req.ref.mangaId.isEmpty()) {
+                    throw ProtocolViolation("details is missing required source or ref fields")
+                }
+                task.sourceId = req.source.sourceId
+                Wire.encode(state!!.ops.details(req))
+            }
             WorkerOp.DISPOSE -> {
                 val request = Wire.decode<DisposeRequest>(p, task.op.wire)
+                task.sourceId = request.source.sourceId.ifEmpty { null }
                 state!!.ops.dispose(request)
-                // A dispose without handles closes the source's session (protocol › dispose).
-                if (request.handles == null) browser.sourceSessionClosed(state.pkg.environment, request.source.sourceId)
-                JsonObject(emptyMap())
+                if (request.handlesOrNull == null) browser.sourceSessionClosed(state.pkg.environment, request.source.sourceId)
+                Wire.EMPTY_BYTES
             }
             WorkerOp.HANDSHAKE, WorkerOp.SHUTDOWN -> error("${task.op.wire} is answered on the frame reader")
         }
@@ -446,6 +453,9 @@ class Worker(
 
     private fun prepare(request: ArtifactPrepareRequest): ArtifactPrepareResponse {
         val artifact = request.artifact
+        if (artifact.sha256.isEmpty() || artifact.kind.isEmpty() || request.inputPath.isEmpty() || request.outputPath.isEmpty()) {
+            throw ProtocolViolation("artifact.prepare is missing required artifact, inputPath, or outputPath")
+        }
         val input = File(request.inputPath)
         val output = File(request.outputPath)
         // KTD5: the request's trust anchor is the only source of trusted signers. An absent or empty list (a 1.0
@@ -488,7 +498,7 @@ class Worker(
             throw ArtifactException("package.load needs a prepared ${runtime.loadableKind}, got kind '${artifact.kind}'")
         }
         val path = File(request.path)
-        val settings = Wire.decode<SettingsPayload>(request.settings, "package.load settings").toHostSettings()
+        val settings = request.settings.toHostSettings()
         Digests.requireSha256(path, artifact.sha256, "Staged artifact")
         packages.remove(packageId)?.let { closePackage(it.pkg) }
         val stateDir = File(options.stateRoot, "pkg-${envIds.incrementAndGet()}")
@@ -533,9 +543,9 @@ class Worker(
      * `capability-unavailable` if the supervisor negotiated a protocol minor
      * older than the operation ([HostBrowserOp.sinceMinor]).
      */
-    fun reverseRequest(of: String, request: HostBrowserRequest): CompletableFuture<JsonObject> {
+    fun reverseRequest(of: String, request: HostBrowserRequest): CompletableFuture<ByteArray> {
         val op = request.op
-        val future = CompletableFuture<JsonObject>()
+        val future = CompletableFuture<ByteArray>()
         val id = "r${reverseIds.incrementAndGet()}"
         synchronized(writeLock) {
             val task = tasks[of]
@@ -544,7 +554,7 @@ class Worker(
                 return future
             }
             reverse[id] = PendingReverse(of, future)
-            writeFrame(Frame(t = FrameType.RREQ, id = id, gen = generation, op = op.wire, of = of, payload = request.toPayload()))
+            writeFrame(Frame(v = Wire.VERSION, t = FrameType.RREQ, id = id, gen = generation, op = op.wire, of = of, payload = request.toPayload()))
         }
         return future
     }
@@ -562,32 +572,35 @@ class Worker(
 
     // --- replies ---------------------------------------------------------------------------------
 
-    private fun reply(request: Frame, ok: JsonObject) {
-        val frame = Frame(t = FrameType.RES, id = request.id, gen = generation, ok = ok)
+    private fun reply(request: Frame, ok: ByteArray) {
+        val frame = Frame(v = Wire.VERSION, t = FrameType.RES, id = request.id, gen = generation, ok = ok)
         synchronized(writeLock) {
             val encoded = frame.encode()
-            val size = encoded.toByteArray(StandardCharsets.UTF_8).size
-            if (size > maxFrameBytes) {
-                writeRaw(Frame(t = FrameType.RES, id = request.id, gen = generation, err = WorkerError(ErrorCode.SOURCE_ERROR, "reply of $size bytes exceeds the $maxFrameBytes-byte frame limit").toJson()).encode())
+            if (encoded.size > maxFrameBytes) {
+                val errFrame = Frame(
+                    v = Wire.VERSION,
+                    t = FrameType.RES,
+                    id = request.id,
+                    gen = generation,
+                    err = WorkerError(ErrorCode.SOURCE_ERROR, "reply of ${encoded.size} bytes exceeds the $maxFrameBytes-byte frame limit").toProto(),
+                )
+                Wire.writeLengthPrefixed(output, errFrame.encode())
             } else {
-                writeRaw(encoded)
+                Wire.writeLengthPrefixed(output, encoded)
             }
         }
     }
 
     private fun replyError(request: Frame, error: WorkerError) {
         synchronized(writeLock) {
-            writeRaw(Frame(t = FrameType.RES, id = request.id, gen = generation, err = error.toJson()).encode())
+            val frame = Frame(v = Wire.VERSION, t = FrameType.RES, id = request.id, gen = generation, err = error.toProto())
+            Wire.writeLengthPrefixed(output, frame.encode())
         }
     }
 
-    private fun writeFrame(frame: Frame) = writeRaw(frame.encode())
-
-    private fun writeRaw(line: String) {
+    private fun writeFrame(frame: Frame) {
         synchronized(writeLock) {
-            output.write(line.toByteArray(StandardCharsets.UTF_8))
-            output.write('\n'.code)
-            output.flush()
+            Wire.writeLengthPrefixed(output, frame.encode())
         }
     }
 

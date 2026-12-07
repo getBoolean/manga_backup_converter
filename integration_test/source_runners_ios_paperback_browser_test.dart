@@ -18,6 +18,7 @@
 // ignore_for_file: do_not_use_environment, avoid_print
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -430,7 +431,7 @@ void main() {
     test("Tachi android.webkit translation: the shim's reverse requests through the bridge on WKWebView", () async {
       final InAppWebViewBrowserPort port = _port();
       final SourceIdentity tachi = _source('mangafire', ecosystem: 'tachi');
-      final events = <(String, Map<String, Object?>)>[];
+      final events = <(String, Uint8List)>[];
       final bridge =
           BrowserReverseBridge(
               port: port,
@@ -443,12 +444,12 @@ void main() {
             )
             ..emitEvent = (
               String op,
-              Map<String, Object?> payload, {
+              Uint8List payload, {
               required int generation,
             }) => events.add((op, payload));
-      Future<SourceOutcome<Map<String, Object?>>> send(
+      Future<SourceOutcome<Uint8List>> send(
         String op,
-        Map<String, Object?> payload,
+        Uint8List payload,
       ) => bridge.handle(
         ReverseRequest(
           op: op,
@@ -458,55 +459,71 @@ void main() {
           cancel: CancellationToken.none,
         ),
       );
-      Map<String, Object?> ok(SourceOutcome<Map<String, Object?>> o) =>
-          (o as SourceSuccess<Map<String, Object?>>).value;
+      Uint8List ok(SourceOutcome<Uint8List> o) =>
+          (o as SourceSuccess<Uint8List>).value;
       try {
-        final session =
-            ok(
-                  await send('host.browser.open', <String, Object?>{
-                    'sourceId': tachi.sourceId,
-                    'userAgent': 'Mozilla/5.0 (Linux; Android 14)',
-                  }),
-                )['session']!
-                as String;
+        final String session = HostBrowserOpenResponse.fromBuffer(
+          ok(
+            await send(
+              'host.browser.open',
+              HostBrowserOpenRequest(
+                sourceId: tachi.sourceId,
+                userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+              ).writeToBuffer(),
+            ),
+          ),
+        ).session;
         // MangaFire's fallback path: addJavascriptInterface(obj, "ipc"),
         // loadDataWithBaseURL, then evaluateJavascript.
         ok(
-          await send('host.browser.setMessageHandler', <String, Object?>{
-            'session': session,
-            'name': 'ipc',
-            'enabled': true,
-          }),
+          await send(
+            'host.browser.setMessageHandler',
+            HostBrowserSetMessageHandlerRequest(
+              session: session,
+              name: 'ipc',
+              enabled: true,
+            ).writeToBuffer(),
+          ),
         );
         ok(
-          await send('host.browser.loadData', <String, Object?>{
-            'session': session,
-            'html': '<html><body><script>window.ipc.postMessage("solved")</script></body></html>',
-            'baseUrl': 'https://mangafire.to/',
-          }),
+          await send(
+            'host.browser.loadData',
+            HostBrowserLoadDataRequest(
+              session: session,
+              html: '<html><body><script>window.ipc.postMessage("solved")</script></body></html>',
+              baseUrl: 'https://mangafire.to/',
+            ).writeToBuffer(),
+          ),
         );
-        final Map<String, Object?> evaluated = ok(
-          await send('host.browser.evaluate', <String, Object?>{
-            'session': session,
-            'script': 'throw new Error("probe")',
-          }),
+        final evaluated = HostBrowserEvaluateResponse.fromBuffer(
+          ok(
+            await send(
+              'host.browser.evaluate',
+              HostBrowserEvaluateRequest(
+                session: session,
+                script: 'throw new Error("probe")',
+              ).writeToBuffer(),
+            ),
+          ),
         );
         // The shim ignores scriptError: Android semantics (result "null").
-        expect(evaluated['result'], 'null');
-        expect(evaluated['scriptError'], contains('probe'));
+        expect(evaluated.result, 'null');
+        expect(evaluated.scriptError, contains('probe'));
         await _waitUntil(
           () => events.any((e) => e.$1 == BrowserReverseBridge.messageOp),
           'ipc messages',
         );
         final messages = <String>[
-          for (final (String op, Map<String, Object?> p) in events)
-            if (op == BrowserReverseBridge.messageOp) p['message']! as String,
+          for (final (String op, Uint8List p) in events)
+            if (op == BrowserReverseBridge.messageOp)
+              HostBrowserMessageEvent.fromBuffer(p).message,
         ];
         expect(messages, <String>['solved']);
         ok(
-          await send('host.browser.close', <String, Object?>{
-            'session': session,
-          }),
+          await send(
+            'host.browser.close',
+            HostBrowserSessionRequest(session: session).writeToBuffer(),
+          ),
         );
       } finally {
         await bridge.close();

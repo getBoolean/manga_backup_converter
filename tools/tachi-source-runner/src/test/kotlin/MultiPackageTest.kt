@@ -1,8 +1,6 @@
 package mangabackup.tachi
 
 import eu.kanade.tachiyomi.source.online.HttpSource
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import mangabackup.tachi.extensions.ExtensionLoader
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
@@ -20,12 +18,12 @@ class MultiPackageTest {
     fun `a factory exports several sources with distinct IDs, including an overridden int64 ID`() {
         WorkerHarness().use { h ->
             val pkg = h.loadFixture("multi")
-            val ids = pkg.sources.map { it["sourceId"]!!.jsonPrimitive.content }
+            val ids = pkg.sources.map { it.sourceId }
             assertEquals(3, ids.toSet().size)
             assertTrue("9223372036854775807" in ids, "Source.id override preserved exactly: $ids")
             val overridden = h.hits(h.search(pkg, "q", sourceId = "9223372036854775807"))[0]
-            assertEquals("Overridden:q", overridden["title"]!!.jsonPrimitive.content)
-            assertEquals("9223372036854775807", overridden["ref"]!!.jsonObject["source"]!!.jsonObject["sourceId"]!!.jsonPrimitive.content)
+            assertEquals("Overridden:q", overridden.title)
+            assertEquals("9223372036854775807", overridden.ref.source.sourceId)
         }
     }
 
@@ -77,9 +75,9 @@ class MultiPackageTest {
             val fb = h.client.send("search", b.packageId, h.searchPayload(b, "plain")).second
             fa.get(10, TimeUnit.SECONDS)
             fb.get(10, TimeUnit.SECONDS)
-            val second = h.hits(h.search(b, "again"))[0]["title"]!!.jsonPrimitive.content
+            val second = h.hits(h.search(b, "again"))[0].title
             assertTrue(second.contains("[b/none]"), "B saw A's preference: $second")
-            val third = h.hits(h.search(a, "again"))[0]["title"]!!.jsonPrimitive.content
+            val third = h.hits(h.search(a, "again"))[0].title
             assertTrue(third.contains("[a/alpha]"), third)
             val bRequests = site.requests.filter { it.startsWith("fixture-b.test") }
             assertTrue(bRequests.none { it.contains("visited-fixture-a.test") }, "A's cookie reached B: $bRequests")

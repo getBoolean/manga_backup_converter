@@ -7,6 +7,7 @@ import android.util.Log
 import mangabackup.tachi.android.AndroidPackageRuntime
 import mangabackup.tachi.android.AndroidWorkerRuntime
 import mangabackup.tachi.protocol.QueuePipe
+import mangabackup.tachi.protocol.Wire
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -78,11 +79,10 @@ internal class WorkerHost(private val context: Context) {
         deliver("onStarted") { replyTo.onStarted(error) }
     }
 
-    /** One frame from the app, already validated and opened. */
+    /** One Protobuf frame from the app, already validated and opened. */
     fun onFrame(bytes: ByteArray) {
         val s = synchronized(lock) { session } ?: return
-        s.pipe.output.write(bytes)
-        if (bytes.isEmpty() || bytes.last() != '\n'.code.toByte()) s.pipe.output.write('\n'.code)
+        synchronized(s.pipe.output) { Wire.writeLengthPrefixed(s.pipe.output, bytes) }
     }
 
     /** Redirects this process's stderr (worker diagnostics, replay misses) to the log and to the app. */
@@ -103,26 +103,51 @@ internal class WorkerHost(private val context: Context) {
         }
     }
 
-    /** Splits the worker's output into frames and sends each one. */
+    /** Splits the worker's 4-byte length-prefixed Protobuf output into frames and sends each one. */
     private inner class FrameOutput(private val replyTo: ISourceRuntimeReply) : OutputStream() {
-        private val buffer = ByteArrayOutputStream()
+        private val header = ByteArray(4)
+        private var headerPos = 0
+        private var body: ByteArray? = null
+        private var bodyPos = 0
 
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
 
         @Synchronized
         override fun write(b: ByteArray, off: Int, len: Int) {
-            var start = off
+            var pos = off
             val end = off + len
-            for (i in off until end) {
-                if (b[i] == '\n'.code.toByte()) {
-                    buffer.write(b, start, i - start)
-                    val frame = buffer.toByteArray()
-                    buffer.reset()
-                    deliver("onFrame") { FramePayload.fromBytes(frame).use { replyTo.onFrame(it) } }
-                    start = i + 1
+            while (pos < end) {
+                val currentBody = body
+                if (currentBody == null) {
+                    val take = minOf(4 - headerPos, end - pos)
+                    System.arraycopy(b, pos, header, headerPos, take)
+                    headerPos += take
+                    pos += take
+                    if (headerPos == 4) {
+                        val frameLen = ((header[0].toInt() and 0xFF) shl 24) or
+                            ((header[1].toInt() and 0xFF) shl 16) or
+                            ((header[2].toInt() and 0xFF) shl 8) or
+                            (header[3].toInt() and 0xFF)
+                        headerPos = 0
+                        if (frameLen == 0) {
+                            deliver("onFrame") { FramePayload.fromBytes(ByteArray(0)).use { replyTo.onFrame(it) } }
+                        } else {
+                            body = ByteArray(frameLen)
+                            bodyPos = 0
+                        }
+                    }
+                } else {
+                    val take = minOf(currentBody.size - bodyPos, end - pos)
+                    System.arraycopy(b, pos, currentBody, bodyPos, take)
+                    bodyPos += take
+                    pos += take
+                    if (bodyPos == currentBody.size) {
+                        body = null
+                        bodyPos = 0
+                        deliver("onFrame") { FramePayload.fromBytes(currentBody).use { replyTo.onFrame(it) } }
+                    }
                 }
             }
-            if (start < end) buffer.write(b, start, end - start)
         }
     }
 

@@ -1,15 +1,11 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import mangabackup.tachi.host.SizingRule
 import mangabackup.tachi.protocol.ErrorCode
-import mangabackup.tachi.protocol.Frame
+import mangabackup.tachi.protocol.HandshakeRequest
+import mangabackup.tachi.protocol.HandshakeResponse
+import mangabackup.tachi.protocol.Wire
+import mangabackup.tachi.protocol.WorkerClient
 import mangabackup.tachi.protocol.WorkerError
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -19,20 +15,17 @@ import org.junit.jupiter.api.assertThrows
 
 class ProtocolTest {
     @Test
-    fun `handshake reports protocol v1, API families and the sizing inputs and derived limits`() {
+    fun `handshake reports protocol v1, API families and derived limits`() {
         WorkerHarness().use { h ->
-            val ok = h.client.call("handshake", payload = buildJsonObject {
-                put("protocolVersions", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(1))))
-                put("maxFrameBytes", 16777216)
-            })
-            assertEquals(1, ok["protocolVersion"]!!.jsonPrimitive.content.toInt())
-            assertEquals("tachi-jvm", ok["worker"]!!.jsonPrimitive.content)
-            val caps = ok["capabilities"]!!.jsonObject
-            assertEquals(listOf("tachi-1.4", "tachi-1.5", "tachi-1.6"), caps["apiFamilies"]!!.jsonArray.map { it.jsonPrimitive.content })
-            assertEquals("true", caps["browser"]!!.jsonPrimitive.content)
-            val sizing = ok["sizing"]!!.jsonObject
-            assertTrue(sizing["inputs"]!!.jsonObject.containsKey("cores"))
-            assertEquals("2", ok["limits"]!!.jsonObject["poolSize"]!!.jsonPrimitive.content)
+            val ok = h.client.callDecoded<HandshakeResponse>(
+                "handshake",
+                payload = Wire.encode(HandshakeRequest(protocolVersions = listOf(1), maxFrameBytes = 16777216)),
+            )
+            assertEquals(1, ok.protocolVersion)
+            assertEquals("tachi-jvm", ok.worker)
+            assertEquals(listOf("tachi-1.4", "tachi-1.5", "tachi-1.6"), ok.capabilities.apiFamilies)
+            assertTrue(ok.capabilities.browser)
+            assertEquals(2, ok.limits!!.poolSize)
         }
     }
 
@@ -55,14 +48,15 @@ class ProtocolTest {
     @Test
     fun `without overrides the worker derives every limit from the committed sizing rule and reports it`() {
         val javaHome = java.io.File(System.getProperty("tachi.javaHome"))
-        val (client, process) = mangabackup.tachi.protocol.WorkerClient.subprocess(javaHome, System.getProperty("tachi.workerClasspath"), emptyList())
+        val (client, process) = WorkerClient.subprocess(javaHome, System.getProperty("tachi.workerClasspath"), emptyList())
         try {
             val ok = client.handshake()
-            val sizing = ok["sizing"]!!.jsonObject
-            assertTrue(sizing["rule"]!!.jsonObject["source"]!!.jsonPrimitive.content.contains("docs/validation/source-runners/desktop/"))
-            assertEquals(0, sizing["overridden"]!!.jsonArray.size)
-            val limits = ok["limits"]!!.jsonObject
-            for (key in mangabackup.tachi.host.WorkerLimits.KEYS) assertTrue(limits[key]!!.jsonPrimitive.content.toLong() > 0, key)
+            val limits = ok.limits!!
+            assertTrue(limits.poolSize!! > 0)
+            assertTrue(limits.operationDeadlineMs!! > 0)
+            assertTrue(limits.cancelGraceMs!! > 0)
+            assertTrue(limits.interactionTimeoutMs!! > 0)
+            assertTrue(limits.shutdownGraceMs!! > 0)
             client.call("shutdown")
         } finally {
             client.close()
@@ -72,13 +66,13 @@ class ProtocolTest {
 
     @Test
     fun `operations before the handshake and unknown operations are protocol violations`() {
-        val (client, _) = mangabackup.tachi.protocol.WorkerClient.inProcess(WorkerHarness().options)
-        val e = assertThrows<WorkerError> { client.call("search", "x.y", JsonObject(emptyMap())) }
+        val (client, _) = WorkerClient.inProcess(WorkerHarness().options)
+        val e = assertThrows<WorkerError> { client.call("search", "x.y") }
         assertEquals(ErrorCode.PROTOCOL_VIOLATION, e.code)
         client.handshake()
         val e2 = assertThrows<WorkerError> { client.call("frobnicate", "x.y") }
         assertEquals(ErrorCode.PROTOCOL_VIOLATION, e2.code)
-        val e3 = assertThrows<WorkerError> { client.call("search", "x.y", JsonObject(emptyMap())) }
+        val e3 = assertThrows<WorkerError> { client.call("search", "x.y") }
         assertEquals(ErrorCode.RUNTIME_UNAVAILABLE, e3.code)
         client.close()
     }
@@ -88,23 +82,22 @@ class ProtocolTest {
         val site = FakeSite()
         WorkerHarness(site.transport()).use { h ->
             val pkg = h.loadFixture("a")
-            val sourceId = pkg.sources.first()["sourceId"]!!.jsonPrimitive
-            assertTrue(sourceId.isString)
+            assertTrue(pkg.sources.first().sourceId.isNotEmpty())
             val result = h.search(pkg, "onimai")
             val hits = h.hits(result)
             assertEquals(2, hits.size)
-            assertEquals("2", result["nextCursor"]!!.jsonPrimitive.content)
-            assertEquals(listOf("Author One", "Author Two"), hits[0]["authors"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals("2", result.nextCursor)
+            assertEquals(listOf("Author One", "Author Two"), hits[0].authors)
             val details = h.details(pkg, hits[0])
-            val chapters = details["chapters"]!!.jsonArray.map { it.jsonObject }
-            assertEquals("1.1", chapters[0]["chapterNumber"].toString())
-            assertEquals("null", chapters[1]["chapterNumber"].toString(), "negative sentinel numbers are not sent as numbers")
-            assertEquals(listOf("Group A", "Group B"), chapters[0]["scanlators"]!!.jsonArray.map { it.jsonPrimitive.content })
-            assertEquals("2023-11-14T22:13:20Z", chapters[0]["dateUploaded"]!!.jsonPrimitive.content)
-            assertEquals("completed", details["metadata"]!!.jsonObject["status"]!!.jsonPrimitive.content)
+            val chapters = details.chapters
+            assertEquals(1.1, chapters[0].chapterNumber!!, 1e-6)
+            assertNull(chapters[1].chapterNumber, "negative sentinel numbers are not sent as numbers")
+            assertEquals(listOf("Group A", "Group B"), chapters[0].scanlators)
+            assertEquals("2023-11-14T22:13:20Z", chapters[0].dateUploaded)
+            assertEquals("completed", details.metadata.status)
             // Every frame the worker wrote is a well-formed v1 frame of the current generation.
-            for (line in h.client.transcript.filter { it.startsWith("<< ") }) {
-                val frame = Frame.parse(line.removePrefix("<< "))
+            for (frame in h.client.receivedFrames) {
+                assertEquals(Wire.VERSION, frame.v)
                 assertEquals(1L, frame.gen)
             }
         }
@@ -117,13 +110,8 @@ class ProtocolTest {
             val hit = h.hits(h.search(pkg, "x"))[0]
             val stale = pkg.copy(revision = "other")
             assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.search(stale, "x") }.code)
-            val forged = buildJsonObject {
-                hit.forEach { (k, v) -> put(k, v) }
-                put("handle", "h999")
-            }
+            val forged = hit.copy(handle = "h999")
             assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.details(pkg, forged) }.code)
-            assertNull(null)
         }
     }
 }
-

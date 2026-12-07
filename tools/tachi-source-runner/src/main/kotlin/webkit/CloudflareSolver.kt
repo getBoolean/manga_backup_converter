@@ -4,7 +4,6 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareChallenge
 import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeSolver
 import eu.kanade.tachiyomi.network.interceptor.CloudflareSolution
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import mangabackup.tachi.host.HostCancelledException
 import mangabackup.tachi.host.HostOperationException
@@ -55,7 +54,7 @@ class CloudflareSolver(private val bridge: BrowserBridge, private val boundMs: L
             ?: throw InteractionRequiredException("Cloudflare challenge outside a source operation", SHOW)
         val sourceId = operation.sourceId
             ?: throw InteractionRequiredException("Cloudflare challenge outside a source operation", SHOW)
-        fun call(r: HostBrowserRequest): JsonObject = await(bridge.request(environment, r))
+        fun call(r: HostBrowserRequest): ByteArray = await(bridge.request(environment, r))
         val cookies = BrowserCookies(environment.cookieJar, ::call)
         val url = request.url.toString()
         val userAgent = request.header(USER_AGENT) ?: environment.defaultUserAgent
@@ -134,7 +133,7 @@ class CloudflareSolver(private val bridge: BrowserBridge, private val boundMs: L
         cookies.read(session, url).firstOrNull { it.name == CLEARANCE_COOKIE }?.value
 
     /** Waits for a reverse request, mapping its protocol error to the host failure the worker reports. */
-    private fun await(future: CompletableFuture<JsonObject>, timeoutMs: Long? = null): JsonObject {
+    private fun await(future: CompletableFuture<ByteArray>, timeoutMs: Long? = null): ByteArray {
         try {
             return if (timeoutMs == null) future.get() else future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: ExecutionException) {

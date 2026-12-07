@@ -264,7 +264,7 @@ extension TachiWorkerConnection$$Methods on TachiWorkerConnection {
 
   static final _id_send = TachiWorkerConnection._class.instanceMethodId(
     r'send',
-    r'(Ljava/lang/String;)Z',
+    r'([B)Z',
   );
 
   static final _send =
@@ -281,13 +281,13 @@ extension TachiWorkerConnection$$Methods on TachiWorkerConnection {
             jni$_.JniResult Function(jni$_.Pointer<jni$_.Void>, jni$_.JMethodIDPtr, jni$_.Pointer<jni$_.Void>)
           >();
 
-  /// from: `public fun send(frame: kotlin.String): kotlin.Boolean`
+  /// from: `public fun send(frame: kotlin.ByteArray): kotlin.Boolean`
   core$_.bool send(
-    jni$_.JString string,
+    jni$_.JByteArray bs,
   ) {
     final _$$selfRef = reference;
-    final _$string = string.reference;
-    return _send(_$$selfRef.nonNullPointer, _id_send.pointer, _$string.pointer).boolean;
+    final _$bs = bs.reference;
+    return _send(_$$selfRef.nonNullPointer, _id_send.pointer, _$bs.pointer).boolean;
   }
 
   static final _id_kill = TachiWorkerConnection._class.instanceMethodId(
@@ -407,9 +407,9 @@ extension type TachiWorkerListener._(jni$_.JObject _$this) implements jni$_.JObj
         );
         return jni$_.nullptr;
       }
-      if ($d == r'onFrame(Ljava/lang/String;)V') {
+      if ($d == r'onFrame([B)V') {
         _$impls[$p]!.onFrame(
-          ($a![0] as jni$_.JString),
+          ($a![0] as jni$_.JByteArray),
         );
         return jni$_.nullptr;
       }
@@ -454,7 +454,7 @@ extension type TachiWorkerListener._(jni$_.JObject _$this) implements jni$_.JObj
       [
         if ($impl.onStarted$async) r'onStarted(II)V',
         if ($impl.onStartFailed$async) r'onStartFailed(Ljava/lang/String;)V',
-        if ($impl.onFrame$async) r'onFrame(Ljava/lang/String;)V',
+        if ($impl.onFrame$async) r'onFrame([B)V',
         if ($impl.onLog$async) r'onLog(Ljava/lang/String;)V',
         if ($impl.onExit$async) r'onExit(I)V',
       ],
@@ -531,7 +531,7 @@ extension TachiWorkerListener$$Methods on TachiWorkerListener {
 
   static final _id_onFrame = TachiWorkerListener._class.instanceMethodId(
     r'onFrame',
-    r'(Ljava/lang/String;)V',
+    r'([B)V',
   );
 
   static final _onFrame =
@@ -548,13 +548,13 @@ extension TachiWorkerListener$$Methods on TachiWorkerListener {
             jni$_.JThrowablePtr Function(jni$_.Pointer<jni$_.Void>, jni$_.JMethodIDPtr, jni$_.Pointer<jni$_.Void>)
           >();
 
-  /// from: `public fun onFrame(frame: kotlin.String): kotlin.Unit`
+  /// from: `public fun onFrame(frame: kotlin.ByteArray): kotlin.Unit`
   void onFrame(
-    jni$_.JString string,
+    jni$_.JByteArray bs,
   ) {
     final _$$selfRef = reference;
-    final _$string = string.reference;
-    _onFrame(_$$selfRef.nonNullPointer, _id_onFrame.pointer, _$string.pointer).check();
+    final _$bs = bs.reference;
+    _onFrame(_$$selfRef.nonNullPointer, _id_onFrame.pointer, _$bs.pointer).check();
   }
 
   static final _id_onLog = TachiWorkerListener._class.instanceMethodId(
@@ -613,7 +613,7 @@ abstract base mixin class $TachiWorkerListener {
     core$_.bool onStarted$async,
     required void Function(jni$_.JString string) onStartFailed,
     core$_.bool onStartFailed$async,
-    required void Function(jni$_.JString string) onFrame,
+    required void Function(jni$_.JByteArray bs) onFrame,
     core$_.bool onFrame$async,
     required void Function(jni$_.JString string) onLog,
     core$_.bool onLog$async,
@@ -625,7 +625,7 @@ abstract base mixin class $TachiWorkerListener {
   core$_.bool get onStarted$async => false;
   void onStartFailed(jni$_.JString string);
   core$_.bool get onStartFailed$async => false;
-  void onFrame(jni$_.JString string);
+  void onFrame(jni$_.JByteArray bs);
   core$_.bool get onFrame$async => false;
   void onLog(jni$_.JString string);
   core$_.bool get onLog$async => false;
@@ -639,7 +639,7 @@ final class _$TachiWorkerListener with $TachiWorkerListener {
     this.onStarted$async = false,
     required void Function(jni$_.JString string) onStartFailed,
     this.onStartFailed$async = false,
-    required void Function(jni$_.JString string) onFrame,
+    required void Function(jni$_.JByteArray bs) onFrame,
     this.onFrame$async = false,
     required void Function(jni$_.JString string) onLog,
     this.onLog$async = false,
@@ -655,7 +655,7 @@ final class _$TachiWorkerListener with $TachiWorkerListener {
   final core$_.bool onStarted$async;
   final void Function(jni$_.JString string) _onStartFailed;
   final core$_.bool onStartFailed$async;
-  final void Function(jni$_.JString string) _onFrame;
+  final void Function(jni$_.JByteArray bs) _onFrame;
   final core$_.bool onFrame$async;
   final void Function(jni$_.JString string) _onLog;
   final core$_.bool onLog$async;
@@ -670,8 +670,8 @@ final class _$TachiWorkerListener with $TachiWorkerListener {
     return _onStartFailed(string);
   }
 
-  void onFrame(jni$_.JString string) {
-    return _onFrame(string);
+  void onFrame(jni$_.JByteArray bs) {
+    return _onFrame(bs);
   }
 
   void onLog(jni$_.JString string) {

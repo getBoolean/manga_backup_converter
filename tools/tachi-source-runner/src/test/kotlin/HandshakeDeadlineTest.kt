@@ -1,6 +1,5 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mangabackup.tachi.host.HostTransport
 import mangabackup.tachi.host.RuntimeManifest
@@ -39,7 +38,7 @@ class HandshakeDeadlineTest {
     }
 
     @Test
-    fun `the handshake reports the deadline in limits and sizing, without making it an adoptable limit`() {
+    fun `the handshake reports the derived adoptable limits`() {
         val options = WorkerOptions(
             sizing = SizingReport.resolve(emptyMap(), rule = rule)!!,
             transport = HostTransport.LIVE,
@@ -51,10 +50,11 @@ class HandshakeDeadlineTest {
         val (client, thread) = WorkerClient.inProcess(options)
         try {
             val ok = client.handshake()
-            assertEquals("6123", ok["limits"]!!.jsonObject["handshakeDeadlineMs"]!!.jsonPrimitive.content)
-            val sizing = ok["sizing"]!!.jsonObject
-            assertEquals("6123", sizing["derived"]!!.jsonObject["handshakeDeadlineMs"]!!.jsonPrimitive.content)
-            assertEquals("612.3", sizing["rule"]!!.jsonObject["maxStartupToHandshakeMs"]!!.jsonPrimitive.content)
+            val limits = ok.limits!!
+            assertEquals(5000L, limits.operationDeadlineMs)
+            assertEquals(150L, limits.cancelGraceMs)
+            assertEquals(300_000L, limits.interactionTimeoutMs)
+            assertEquals(150L, limits.shutdownGraceMs)
             client.call("shutdown")
         } finally {
             client.close()

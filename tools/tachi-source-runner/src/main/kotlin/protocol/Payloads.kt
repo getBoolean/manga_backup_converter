@@ -1,21 +1,22 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package mangabackup.tachi.protocol
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.serializer
 import mangabackup.tachi.host.HostSettings
 
-// Typed payloads of worker protocol 1.3, mirroring packages/source_runtime/lib/src/backends/protocol_payloads.dart
-// (the source of truth; the golden vectors in fixtures/wire_vectors/ check both). Decode with [Wire.decode]: a missing
-// required field or a field of the wrong JSON type is a ProtocolViolation; unknown fields are ignored.
+// Typed Protobuf payloads matching `proto/worker_rpc.proto` 1:1.
+// All properties use proto3 zero defaults so `ProtoBuf` (`encodeDefaults = false`)
+// is byte-for-byte wire-compatible with `protoc --dart_out`.
 
-/** Operations the supervisor sends in `req` frames (Dart `WorkerOperation`). */
+/** Operations the supervisor sends in `req` frames. */
 enum class WorkerOp(
     val wire: String,
-    /** Whether the frame carries `pkg` and runs in that package's queue. */
     val perPackage: Boolean = true,
-    /** Whether the package must already be loaded (everything but prepare, which makes the bytes, and load). */
     val requiresLoaded: Boolean = true,
 ) {
     HANDSHAKE("handshake", perPackage = false, requiresLoaded = false),
@@ -34,7 +35,7 @@ enum class WorkerOp(
     }
 }
 
-/** Reverse operations the worker sends in `rreq` frames (Dart `HostBrowserOperation`). */
+/** Reverse operations the worker sends in `rreq` frames. */
 enum class HostBrowserOp(val wire: String) {
     OPEN("host.browser.open"),
     LOAD("host.browser.load"),
@@ -49,232 +50,428 @@ enum class HostBrowserOp(val wire: String) {
     END_INTERACTION("host.browser.endInteraction"),
 }
 
-/** Events the supervisor sends (`event` frames). Decoded leniently: a malformed one is dropped. */
+/** Events the supervisor sends (`event` frames). */
 object WorkerEvent {
     const val BROWSER_MESSAGE = "host.browser.message"
     const val INTERACTION_STARTED = "interaction.started"
     const val INTERACTION_ENDED = "interaction.ended"
 }
 
-// --- shared values -------------------------------------------------------------------------------
+// --- Shared contract types ---------------------------------------------------
 
-/** `ArtifactBinding`. */
 @Serializable
-data class ArtifactBinding(val sha256: String, val kind: String, val version: String)
+data class ArtifactBinding(
+    @ProtoNumber(1) val sha256: String = "",
+    @ProtoNumber(2) val kind: String = "",
+    @ProtoNumber(3) val version: String = "",
+)
 
-/** `SourceIdentity`. */
 @Serializable
-data class SourceIdentity(val ecosystem: String, val packageId: String, val sourceId: String, val artifact: ArtifactBinding)
+data class SourceIdentity(
+    @ProtoNumber(1) val ecosystem: String = "",
+    @ProtoNumber(2) val packageId: String = "",
+    @ProtoNumber(3) val sourceId: String = "",
+    @ProtoNumber(4) val artifact: ArtifactBinding = ArtifactBinding(),
+)
 
-/** `NativeMangaRef`. */
 @Serializable
 data class NativeMangaRef(
-    val source: SourceIdentity,
-    val mangaId: String,
-    val settingsRevision: String,
-    val context: JsonObject = JsonObject(emptyMap()),
+    @ProtoNumber(1) val source: SourceIdentity = SourceIdentity(),
+    @ProtoNumber(2) val mangaId: String = "",
+    @ProtoNumber(3) val settingsRevision: String = "",
+    @ProtoNumber(4) val contextJson: String = "",
+) {
+    fun contextObject(): JsonObject = if (contextJson.isEmpty()) {
+        JsonObject(emptyMap())
+    } else {
+        Json.parseToJsonElement(contextJson) as? JsonObject ?: JsonObject(emptyMap())
+    }
+}
+
+@Serializable
+data class StringList(
+    @ProtoNumber(1) val values: List<String> = emptyList(),
 )
 
-/**
- * `SettingsPayload`, including 1.1 string sets (string arrays) and per-source scopes (`sources`). Values keep
- * their JSON form here; [toHostSettings] applies the protocol's value rule ([settingsValue]).
- */
+@Serializable
+data class SettingValue(
+    @ProtoNumber(1) val stringVal: String? = null,
+    @ProtoNumber(2) val boolVal: Boolean? = null,
+    @ProtoNumber(3) val intVal: Long? = null,
+    @ProtoNumber(4) val stringList: StringList? = null,
+) {
+    fun toHostValue(key: String): Any = when {
+        stringVal != null -> stringVal
+        boolVal != null -> boolVal
+        intVal != null -> intVal
+        stringList != null -> stringList.values.toSortedSet()
+        else -> throw ProtocolViolation("settings value '$key' has no value set")
+    }
+}
+
+@Serializable
+data class SourceSettingsScope(
+    @ProtoNumber(1) val values: Map<String, SettingValue> = emptyMap(),
+    @ProtoNumber(2) val secrets: Map<String, String> = emptyMap(),
+)
+
 @Serializable
 data class SettingsPayload(
-    val values: Map<String, JsonElement>,
-    val secrets: Map<String, String>,
-    val revision: String,
-    val sources: Map<String, SourceScope>? = null,
+    @ProtoNumber(1) val values: Map<String, SettingValue> = emptyMap(),
+    @ProtoNumber(2) val secrets: Map<String, String> = emptyMap(),
+    @ProtoNumber(3) val revision: String = "",
+    @ProtoNumber(4) val sources: Map<String, SourceSettingsScope> = emptyMap(),
 ) {
-    @Serializable
-    data class SourceScope(val values: Map<String, JsonElement>? = null, val secrets: Map<String, String>? = null)
-
     fun toHostSettings(): HostSettings = HostSettings(
-        values(values, ""),
+        values.mapValues { (k, v) -> v.toHostValue(k) },
         secrets,
         revision,
-        sources.orEmpty().mapValues { (id, scope) ->
-            HostSettings.SourceScope(values(scope.values.orEmpty(), "sources.$id."), scope.secrets.orEmpty())
+        sources.mapValues { (id, scope) ->
+            HostSettings.SourceScope(
+                scope.values.mapValues { (k, v) -> v.toHostValue("sources.$id.$k") },
+                scope.secrets,
+            )
         },
     )
-
-    private fun values(values: Map<String, JsonElement>, prefix: String): Map<String, Any> =
-        values.mapValues { (k, v) -> v.settingsValue("$prefix$k") }
 }
 
-/** `SourceCapabilities`. */
 @Serializable
-data class SourceCapabilities(val operations: List<String>, val apiFamilies: List<String>, val requiresBrowser: Boolean)
+data class SourceCapabilities(
+    @ProtoNumber(1) val operations: List<String> = emptyList(),
+    @ProtoNumber(2) val apiFamilies: List<String> = emptyList(),
+    @ProtoNumber(3) val requiresBrowser: Boolean = false,
+)
 
-// --- supervisor → worker requests and their replies ------------------------------------------------
+// --- Supervisor -> worker requests and replies -------------------------------
 
-/** `handshake`: an unusable `maxFrameBytes` falls back to the worker's own limit. */
 @Serializable
 data class HandshakeRequest(
-    val protocolVersions: List<Long>,
-    val maxFrameBytes: JsonElement? = null,
-) {
-    fun maxFrameBytesOrNull(): Long? = maxFrameBytes?.safeIntegerOrNull()
-}
+    @ProtoNumber(1) val protocolVersions: List<Int> = emptyList(),
+    @ProtoNumber(2) val maxFrameBytes: Long = 0L,
+)
 
-/** `artifact.prepare`. An absent `trustedSigners` (a 1.0 supervisor) trusts nothing. */
+@Serializable
+data class WorkerCapabilities(
+    @ProtoNumber(1) val apiFamilies: List<String> = emptyList(),
+    @ProtoNumber(2) val browser: Boolean = false,
+)
+
+@Serializable
+data class WorkerReportedLimits(
+    @ProtoNumber(1) val poolSize: Int? = null,
+    @ProtoNumber(2) val operationDeadlineMs: Long? = null,
+    @ProtoNumber(3) val cancelGraceMs: Long? = null,
+    @ProtoNumber(4) val interactionTimeoutMs: Long? = null,
+    @ProtoNumber(5) val shutdownGraceMs: Long? = null,
+)
+
+@Serializable
+data class HandshakeResponse(
+    @ProtoNumber(1) val protocolVersion: Int = 0,
+    @ProtoNumber(2) val worker: String = "",
+    @ProtoNumber(3) val workerVersion: String? = null,
+    @ProtoNumber(4) val pid: Long? = null,
+    @ProtoNumber(5) val capabilities: WorkerCapabilities = WorkerCapabilities(),
+    @ProtoNumber(6) val limits: WorkerReportedLimits? = null,
+    @ProtoNumber(7) val hostCompatibility: String? = null,
+    @ProtoNumber(8) val platform: String? = null,
+    @ProtoNumber(9) val networkMode: String? = null,
+)
+
 @Serializable
 data class ArtifactPrepareRequest(
-    val artifact: ArtifactBinding,
-    val inputPath: String,
-    val outputPath: String,
-    val trustedSigners: List<String>? = null,
+    @ProtoNumber(1) val artifact: ArtifactBinding = ArtifactBinding(),
+    @ProtoNumber(2) val inputPath: String = "",
+    @ProtoNumber(3) val outputPath: String = "",
+    @ProtoNumber(4) val trustedSigners: List<String> = emptyList(),
 )
 
 @Serializable
-data class ArtifactPrepareResponse(val artifact: ArtifactBinding, val producer: String, val converterVersion: String)
+data class ArtifactPrepareResponse(
+    @ProtoNumber(1) val artifact: ArtifactBinding = ArtifactBinding(),
+    @ProtoNumber(2) val producer: String = "",
+    @ProtoNumber(3) val converterVersion: String = "",
+)
 
-/**
- * `package.load`. [settings] stays raw so the artifact kind is checked before the settings are
- * decoded ([SettingsPayload]), as the worker always has.
- */
 @Serializable
 data class PackageLoadRequest(
-    val artifact: ArtifactBinding,
-    val path: String,
-    val settings: JsonObject,
+    @ProtoNumber(1) val artifact: ArtifactBinding = ArtifactBinding(),
+    @ProtoNumber(2) val path: String = "",
+    @ProtoNumber(3) val settings: SettingsPayload = SettingsPayload(),
 )
 
 @Serializable
-data class PackageLoadResponse(val sources: List<LoadedSource>)
+data class LoadedSource(
+    @ProtoNumber(1) val sourceId: String = "",
+    @ProtoNumber(2) val name: String = "",
+    @ProtoNumber(3) val language: String? = null,
+    @ProtoNumber(4) val capabilities: SourceCapabilities = SourceCapabilities(),
+)
 
 @Serializable
-data class LoadedSource(val sourceId: String, val name: String, val language: String? = null, val capabilities: SourceCapabilities)
+data class PackageLoadResponse(
+    @ProtoNumber(1) val sources: List<LoadedSource> = emptyList(),
+)
 
 @Serializable
-data class SettingsUpdateRequest(val settings: SettingsPayload)
+data class SettingsUpdateRequest(
+    @ProtoNumber(1) val settings: SettingsPayload = SettingsPayload(),
+)
 
 @Serializable
-data class SearchRequest(val source: SourceIdentity, val settingsRevision: String, val query: String, val cursor: String? = null)
+data class SearchRequest(
+    @ProtoNumber(1) val source: SourceIdentity = SourceIdentity(),
+    @ProtoNumber(2) val settingsRevision: String = "",
+    @ProtoNumber(3) val query: String = "",
+    @ProtoNumber(4) val cursor: String? = null,
+)
 
 @Serializable
-data class DetailsRequest(val source: SourceIdentity, val settingsRevision: String, val ref: NativeMangaRef, val handle: String? = null)
+data class SearchHit(
+    @ProtoNumber(1) val ref: NativeMangaRef = NativeMangaRef(),
+    @ProtoNumber(2) val title: String = "",
+    @ProtoNumber(3) val coverUrl: String? = null,
+    @ProtoNumber(4) val authors: List<String> = emptyList(),
+    @ProtoNumber(5) val handle: String? = null,
+)
 
-/** `dispose`. Without `handles` it closes the source's session (protocol › dispose). */
 @Serializable
-data class DisposeRequest(val source: SourceIdentity, val handles: List<String>? = null)
-
-// --- events ----------------------------------------------------------------------------------------
+data class SearchResponse(
+    @ProtoNumber(1) val hits: List<SearchHit> = emptyList(),
+    @ProtoNumber(2) val nextCursor: String? = null,
+    @ProtoNumber(3) val warnings: List<String> = emptyList(),
+)
 
 @Serializable
-data class HostBrowserMessage(val session: String, val name: String, val message: String)
+data class DetailsRequest(
+    @ProtoNumber(1) val source: SourceIdentity = SourceIdentity(),
+    @ProtoNumber(2) val settingsRevision: String = "",
+    @ProtoNumber(3) val ref: NativeMangaRef = NativeMangaRef(),
+    @ProtoNumber(4) val handle: String? = null,
+)
 
-/** `interaction.started` (1.3). */
 @Serializable
-data class InteractionStarted(val of: String, val timeoutMs: Long? = null)
+data class MangaTag(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val title: String = "",
+)
 
-/** `interaction.ended` (1.3). */
 @Serializable
-data class InteractionEnded(val of: String, val pausedMs: Long? = null)
+data class MangaTagGroup(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val title: String = "",
+    @ProtoNumber(3) val tags: List<MangaTag> = emptyList(),
+)
 
-// --- worker → supervisor reverse requests (`host.browser.*`, KTD20) --------------------------------
+@Serializable
+data class MangaMetadata(
+    @ProtoNumber(1) val title: String = "",
+    @ProtoNumber(2) val altTitles: List<String> = emptyList(),
+    @ProtoNumber(3) val authors: List<String> = emptyList(),
+    @ProtoNumber(4) val artists: List<String> = emptyList(),
+    @ProtoNumber(5) val description: String? = null,
+    @ProtoNumber(6) val tags: List<String> = emptyList(),
+    @ProtoNumber(7) val tagGroups: List<MangaTagGroup> = emptyList(),
+    @ProtoNumber(8) val status: String = "",
+    @ProtoNumber(9) val contentRating: String = "",
+    @ProtoNumber(10) val url: String? = null,
+    @ProtoNumber(11) val coverUrl: String? = null,
+)
 
-/** A `host.browser.*` reverse request payload; [op] is the frame's `op`, so the two cannot disagree. */
+@Serializable
+data class NativeChapter(
+    @ProtoNumber(1) val chapterId: String = "",
+    @ProtoNumber(2) val sourceOrder: Int = 0,
+    @ProtoNumber(3) val contextJson: String = "",
+    @ProtoNumber(4) val title: String? = null,
+    @ProtoNumber(5) val chapterNumber: Double? = null,
+    @ProtoNumber(6) val volumeNumber: Double? = null,
+    @ProtoNumber(7) val scanlators: List<String> = emptyList(),
+    @ProtoNumber(8) val language: String? = null,
+    @ProtoNumber(9) val dateUploaded: String? = null,
+    @ProtoNumber(10) val url: String? = null,
+)
+
+@Serializable
+data class DetailsResponse(
+    @ProtoNumber(1) val metadata: MangaMetadata = MangaMetadata(),
+    @ProtoNumber(2) val chapters: List<NativeChapter> = emptyList(),
+)
+
+@Serializable
+data class DisposeRequest(
+    @ProtoNumber(1) val source: SourceIdentity = SourceIdentity(),
+    @ProtoNumber(2) val handles: List<String> = emptyList(),
+    @ProtoNumber(3) val hasHandles: Boolean = false,
+) {
+    val handlesOrNull: List<String>? get() = if (hasHandles) handles else null
+}
+
+// --- Events ------------------------------------------------------------------
+
+@Serializable
+data class HostBrowserMessage(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val name: String = "",
+    @ProtoNumber(3) val message: String = "",
+)
+
+@Serializable
+data class InteractionStarted(
+    @ProtoNumber(1) val of: String = "",
+    @ProtoNumber(2) val timeoutMs: Long? = null,
+)
+
+@Serializable
+data class InteractionEnded(
+    @ProtoNumber(1) val of: String = "",
+    @ProtoNumber(2) val pausedMs: Long? = null,
+)
+
+// --- Worker -> supervisor reverse requests (host.browser.*) ------------------
+
 sealed interface HostBrowserRequest {
     val op: HostBrowserOp
 }
 
-/** This request as its frame `payload`, encoded by its own generated serializer. */
-fun HostBrowserRequest.toPayload(): JsonObject = Wire.encode(serializer(this::class.java), this)
+fun HostBrowserRequest.toPayload(): ByteArray = Wire.encode(serializer(this::class.java), this)
 
 @Serializable
-data class HostBrowserOpen(val sourceId: String, val userAgent: String? = null) : HostBrowserRequest {
+data class HostBrowserOpen(
+    @ProtoNumber(1) val sourceId: String = "",
+    @ProtoNumber(2) val userAgent: String? = null,
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.OPEN
 }
 
 @Serializable
-data class HostBrowserLoad(val session: String, val url: String, val headers: Map<String, String> = emptyMap()) : HostBrowserRequest {
+data class HostBrowserLoad(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val url: String = "",
+    @ProtoNumber(3) val headers: Map<String, String> = emptyMap(),
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.LOAD
 }
 
 @Serializable
-data class HostBrowserLoadData(val session: String, val html: String, val baseUrl: String) : HostBrowserRequest {
+data class HostBrowserLoadData(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val html: String = "",
+    @ProtoNumber(3) val baseUrl: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.LOAD_DATA
 }
 
 @Serializable
-data class HostBrowserEvaluate(val session: String, val script: String) : HostBrowserRequest {
+data class HostBrowserEvaluate(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val script: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.EVALUATE
 }
 
 @Serializable
-data class HostBrowserSetMessageHandler(val session: String, val name: String, val enabled: Boolean) : HostBrowserRequest {
+data class HostBrowserSetMessageHandler(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val name: String = "",
+    @ProtoNumber(3) val enabled: Boolean = false,
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.SET_MESSAGE_HANDLER
 }
 
 @Serializable
-data class HostBrowserGetCookies(val session: String, val url: String) : HostBrowserRequest {
+data class HostBrowserGetCookies(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val url: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.GET_COOKIES
 }
 
-/** Dart `BrowserCookie`; `expires` is an ISO-8601 instant. */
 @Serializable
 data class BrowserCookieJson(
-    val name: String,
-    val value: String,
-    val domain: String? = null,
-    val path: String? = null,
-    val expires: String? = null,
-    val secure: Boolean = false,
-    val httpOnly: Boolean = false,
+    @ProtoNumber(1) val name: String = "",
+    @ProtoNumber(2) val value: String = "",
+    @ProtoNumber(3) val domain: String? = null,
+    @ProtoNumber(4) val path: String? = null,
+    @ProtoNumber(5) val expires: String? = null,
+    @ProtoNumber(6) val secure: Boolean = false,
+    @ProtoNumber(7) val httpOnly: Boolean = false,
 )
 
 @Serializable
-data class HostBrowserSetCookie(val session: String, val url: String, val cookie: BrowserCookieJson) : HostBrowserRequest {
+data class HostBrowserSetCookie(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val url: String = "",
+    @ProtoNumber(3) val cookie: BrowserCookieJson = BrowserCookieJson(),
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.SET_COOKIE
 }
 
 @Serializable
-data class HostBrowserSetUserAgent(val session: String, val userAgent: String) : HostBrowserRequest {
+data class HostBrowserSetUserAgent(
+    @ProtoNumber(1) val session: String = "",
+    @ProtoNumber(2) val userAgent: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.SET_USER_AGENT
 }
 
 @Serializable
-data class HostBrowserShow(val session: String) : HostBrowserRequest {
+data class HostBrowserShow(
+    @ProtoNumber(1) val session: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.SHOW
 }
 
 @Serializable
-data class HostBrowserClose(val session: String) : HostBrowserRequest {
+data class HostBrowserClose(
+    @ProtoNumber(1) val session: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.CLOSE
 }
 
 @Serializable
-data class HostBrowserEndInteraction(val session: String) : HostBrowserRequest {
+data class HostBrowserEndInteraction(
+    @ProtoNumber(1) val session: String = "",
+) : HostBrowserRequest {
     override val op get() = HostBrowserOp.END_INTERACTION
 }
 
-// --- their replies (only the fields the worker reads; absent optional fields decode as null) -------
+// --- Reverse replies ---------------------------------------------------------
 
 @Serializable
-data class HostBrowserOpened(val session: String? = null)
-
-@Serializable
-data class HostBrowserPage(val finalUrl: String? = null, val status: Long? = null)
-
-@Serializable
-data class HostBrowserEvaluated(val result: String? = null, val scriptError: String? = null)
-
-@Serializable
-data class HostBrowserCookies(val cookies: List<BrowserCookieReply> = emptyList())
-
-/** A cookie in a `host.browser.getCookies` reply; one without a name is skipped. */
-@Serializable
-data class BrowserCookieReply(
-    val name: String? = null,
-    val value: String? = null,
-    val domain: String? = null,
-    val path: String? = null,
-    val expires: String? = null,
-    val secure: Boolean = false,
-    val httpOnly: Boolean = false,
+data class HostBrowserOpened(
+    @ProtoNumber(1) val session: String? = null,
 )
 
-/** `outcome` (1.3): `completed` or `closed`; absent from an older supervisor. */
 @Serializable
-data class HostBrowserShown(val outcome: String? = null)
+data class HostBrowserPage(
+    @ProtoNumber(1) val finalUrl: String? = null,
+    @ProtoNumber(2) val status: Int? = null,
+)
+
+@Serializable
+data class HostBrowserEvaluated(
+    @ProtoNumber(1) val result: String? = null,
+    @ProtoNumber(2) val scriptError: String? = null,
+)
+
+@Serializable
+data class HostBrowserCookies(
+    @ProtoNumber(1) val cookies: List<BrowserCookieReply> = emptyList(),
+)
+
+@Serializable
+data class BrowserCookieReply(
+    @ProtoNumber(1) val name: String? = null,
+    @ProtoNumber(2) val value: String? = null,
+    @ProtoNumber(3) val domain: String? = null,
+    @ProtoNumber(4) val path: String? = null,
+    @ProtoNumber(5) val expires: String? = null,
+    @ProtoNumber(6) val secure: Boolean = false,
+    @ProtoNumber(7) val httpOnly: Boolean = false,
+)
+
+@Serializable
+data class HostBrowserShown(
+    @ProtoNumber(1) val outcome: String? = null,
+)

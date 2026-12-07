@@ -1,6 +1,5 @@
 package mangabackup.tachi.webkit
 
-import kotlinx.serialization.json.JsonObject
 import mangabackup.tachi.host.PackageCookieJar
 import mangabackup.tachi.protocol.BrowserCookieJson
 import mangabackup.tachi.protocol.HostBrowserCookies
@@ -16,7 +15,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * `host.browser.getCookies`), so the package's OkHttp clients and its browser sessions see one store,
  * as on Android. [call] sends one reverse request and returns its reply.
  */
-internal class BrowserCookies(private val jar: PackageCookieJar, private val call: (HostBrowserRequest) -> JsonObject) {
+internal class BrowserCookies(private val jar: PackageCookieJar, private val call: (HostBrowserRequest) -> ByteArray) {
     /** Pushes the jar's cookies for [url] into [session]. */
     fun push(session: String, url: String) {
         val httpUrl = url.toHttpUrlOrNull() ?: return

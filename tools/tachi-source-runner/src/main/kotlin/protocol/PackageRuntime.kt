@@ -1,6 +1,5 @@
 package mangabackup.tachi.protocol
 
-import kotlinx.serialization.json.JsonObject
 import mangabackup.tachi.extensions.ExtensionPackage
 import mangabackup.tachi.host.HostSettings
 import mangabackup.tachi.host.PackageEnvironment
@@ -53,7 +52,7 @@ interface PackageRuntime {
 
 /** The worker's browser hooks: the desktop KTD20 reverse-request bridge, or the Android service's WebView lifecycle. */
 interface WorkerBrowser {
-    fun onMessage(payload: JsonObject) {}
+    fun onMessage(payload: ByteArray) {}
 
     fun cancelOperation(operationId: String) {}
 

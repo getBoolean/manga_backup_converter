@@ -1,6 +1,5 @@
 package mangabackup.tachi.webkit
 
-import kotlinx.serialization.json.JsonObject
 import mangabackup.tachi.host.CapabilityUnavailableException
 import mangabackup.tachi.host.PackageEnvironment
 import mangabackup.tachi.protocol.ErrorCode
@@ -39,7 +38,7 @@ class BrowserBridge(private val worker: Worker) : mangabackup.tachi.protocol.Wor
     }
 
     /** Sends [request] for the package's in-flight operation and returns its `ok` reply. */
-    fun request(environment: PackageEnvironment, request: HostBrowserRequest): CompletableFuture<JsonObject> {
+    fun request(environment: PackageEnvironment, request: HostBrowserRequest): CompletableFuture<ByteArray> {
         val operation = environment.currentOperation
             ?: return CompletableFuture.failedFuture(
                 CapabilityUnavailableException("${request.op.wire} outside an operation: no request can carry it", request.op.wire),
@@ -60,7 +59,7 @@ class BrowserBridge(private val worker: Worker) : mangabackup.tachi.protocol.Wor
     }
 
     /** A `host.browser.message` event. A malformed one (for example a non-string message) is dropped, never fatal. */
-    override fun onMessage(payload: JsonObject) {
+    override fun onMessage(payload: ByteArray) {
         val event = Wire.decodeOrNull<HostBrowserMessage>(payload) ?: return
         bySession[event.session]?.deliverMessage(event.name, event.message)
     }

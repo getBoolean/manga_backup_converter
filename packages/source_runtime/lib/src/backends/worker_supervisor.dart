@@ -9,8 +9,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/src/backends/artifact_cache.dart';
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 import 'package:source_runtime/src/backends/protocol.dart';
 import 'package:source_runtime/src/backends/redaction.dart';
 import 'package:source_runtime/src/backends/worker_call.dart';
@@ -207,7 +209,7 @@ class WorkerSupervisor {
     settings.allSecretValues.forEach(redactor.addSecret);
     final SourceOutcome<EmptyPayload> outcome = await send(
       packageId,
-      SettingsUpdateRequest(settings: SettingsPayload.fromSnapshot(settings)),
+      SettingsUpdateRequest(settings: settings),
       cancel: cancel,
     );
     final WorkerPackage? current = _packages[packageId];
@@ -338,7 +340,7 @@ class WorkerSupervisor {
     return PackageLoadRequest(
       artifact: package.artifact.binding,
       path: path,
-      settings: SettingsPayload.fromSnapshot(package.settings),
+      settings: package.settings,
     );
   }
 
@@ -358,7 +360,7 @@ class WorkerSupervisor {
     await call(
       packageId,
       request.operation.wire,
-      request.toJson(),
+      request.toProtoBytes(),
       cancel: cancel,
       coalesceKey: coalesceKey,
       deadline: deadline,
@@ -368,13 +370,13 @@ class WorkerSupervisor {
 
   SourceOutcome<R> _decode<R>(
     String op,
-    SourceOutcome<Map<String, Object?>> outcome,
-    R Function(Map<String, Object?> ok) decode,
+    SourceOutcome<Uint8List> outcome,
+    R Function(Uint8List ok) decode,
   ) {
     switch (outcome) {
-      case SourceFailed<Map<String, Object?>>(:final SourceFailure failure):
+      case SourceFailed<Uint8List>(:final SourceFailure failure):
         return SourceFailed<R>(failure);
-      case SourceSuccess<Map<String, Object?>>(:final Map<String, Object?> value):
+      case SourceSuccess<Uint8List>(:final Uint8List value):
         try {
           return SourceSuccess<R>(decode(value));
         } on Object catch (e) {
@@ -392,10 +394,10 @@ class WorkerSupervisor {
   /// supersedes queued and in-flight calls of the same package with the same
   /// key (newest query wins) without disturbing the worker. [deadline]
   /// overrides [SupervisorLimits.operationDeadline] (qualification only).
-  Future<SourceOutcome<Map<String, Object?>>> call(
+  Future<SourceOutcome<Uint8List>> call(
     String packageId,
     String op,
-    Map<String, Object?> payload, {
+    Uint8List payload, {
     CancellationToken? cancel,
     String? coalesceKey,
     Duration? deadline,
@@ -412,16 +414,16 @@ class WorkerSupervisor {
     );
   }
 
-  Future<SourceOutcome<Map<String, Object?>>> _call(
+  Future<SourceOutcome<Uint8List>> _call(
     String packageId,
     String op,
-    Map<String, Object?> payload, {
+    Uint8List payload, {
     required CancellationToken? cancel,
     required String? coalesceKey,
     required Duration? deadline,
   }) {
     final SourceFailure? failure = _unavailable();
-    if (failure != null) return Future<SourceOutcome<Map<String, Object?>>>.value(SourceFailed(failure));
+    if (failure != null) return Future<SourceOutcome<Uint8List>>.value(SourceFailed(failure));
     final c = WorkerCall(
       packageId: packageId,
       op: op,
@@ -444,7 +446,7 @@ class WorkerSupervisor {
 
   /// Sends a supervisor-to-worker event (for example `host.browser.message`)
   /// in [generation]. Dropped if that generation has been fenced.
-  void sendEvent(String op, Map<String, Object?> payload, {required int generation}) {
+  void sendEvent(String op, Uint8List payload, {required int generation}) {
     if (generation != _generation || _state != WorkerState.ready) return;
     _send(
       ProtocolFrame(
@@ -464,7 +466,7 @@ class WorkerSupervisor {
   }
 
   void _supersede(String packageId, String key) {
-    const superseded = SourceFailed<Map<String, Object?>>(CancelledFailure('Superseded by a newer request'));
+    const superseded = SourceFailed<Uint8List>(CancelledFailure('Superseded by a newer request'));
     _queue.supersedeQueued(packageId, key, superseded);
     for (final WorkerCall c in _inFlight.values) {
       if (c.packageId == packageId && c.coalesceKey == key && !c.abandoned) {
@@ -480,12 +482,12 @@ class WorkerSupervisor {
     final String reason = c.cancel.reason ?? 'cancelled';
     if (c.requestId == null) {
       _queue.remove(c);
-      c.answer(SourceFailed<Map<String, Object?>>(CancelledFailure(reason)));
+      c.answer(SourceFailed<Uint8List>(CancelledFailure(reason)));
       return;
     }
     c
       ..abandoned = true
-      ..answer(SourceFailed<Map<String, Object?>>(CancelledFailure(reason)));
+      ..answer(SourceFailed<Uint8List>(CancelledFailure(reason)));
     _sendCancel(c);
   }
 
@@ -516,7 +518,7 @@ class WorkerSupervisor {
     } on ProtocolException catch (e) {
       _inFlight.remove(id);
       _queue.markIdle(c.packageId);
-      c.answer(SourceFailed<Map<String, Object?>>(ProtocolViolationFailure('Request not sent: ${e.message}')));
+      c.answer(SourceFailed<Uint8List>(ProtocolViolationFailure('Request not sent: ${e.message}')));
       scheduleMicrotask(_pump);
       return;
     }
@@ -531,7 +533,7 @@ class WorkerSupervisor {
     final c = WorkerCall(
       packageId: packageId,
       op: request.operation.wire,
-      payload: request.toJson(),
+      payload: request.toProtoBytes(),
       deadline: deadline,
       cancel: CancellationToken.none,
       control: true,
@@ -566,7 +568,7 @@ class WorkerSupervisor {
     if (c.requestId == null || !_inFlight.containsKey(c.requestId)) return;
     if (c.control) {
       _inFlight.remove(c.requestId);
-      c.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${c.op} exceeded its deadline')));
+      c.answer(SourceFailed<Uint8List>(TimeoutFailure('${c.op} exceeded its deadline')));
       return;
     }
     c.timedOut = true;
@@ -702,12 +704,12 @@ class WorkerSupervisor {
   void _settle(WorkerCall c, ProtocolFrame frame) {
     c.stopTimers();
     if (!c.control) _queue.markIdle(c.packageId);
-    final Map<String, Object?>? error = frame.error;
-    final SourceOutcome<Map<String, Object?>> outcome = error == null
-        ? SourceSuccess<Map<String, Object?>>(frame.ok ?? const <String, Object?>{})
-        : SourceFailed<Map<String, Object?>>(_redacted(SourceFailure.fromJson(error)));
+    final pb.RpcError? error = frame.error;
+    final SourceOutcome<Uint8List> outcome = error == null
+        ? SourceSuccess<Uint8List>(frame.ok ?? emptyProtoBytes)
+        : SourceFailed<Uint8List>(_redacted(failureFromRpcError(error)));
     if (c.timedOut) {
-      c.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${c.op} exceeded its deadline')));
+      c.answer(SourceFailed<Uint8List>(TimeoutFailure('${c.op} exceeded its deadline')));
     } else {
       c.answer(outcome);
     }
@@ -722,30 +724,25 @@ class WorkerSupervisor {
     origin.reverseCancels.add(cancel);
     final request = ReverseRequest(
       op: frame.op!,
-      payload: frame.payload ?? const <String, Object?>{},
+      payload: frame.payload ?? emptyProtoBytes,
       packageId: origin.packageId,
       generation: generation,
       cancel: cancel.token,
       interactionTimeout: _limits?.interactionTimeout,
     );
     if (request.isInteraction) _beginInteraction(origin, frame.originId!, generation);
-    SourceOutcome<Map<String, Object?>> outcome;
+    SourceOutcome<Uint8List> outcome;
     try {
       outcome = handler == null
-          ? SourceFailed<Map<String, Object?>>(CapabilityUnavailableFailure(request.op, 'No browser port configured'))
+          ? SourceFailed<Uint8List>(CapabilityUnavailableFailure(request.op, 'No browser port configured'))
           : await handler(request);
     } on Object catch (e) {
-      outcome = SourceFailed<Map<String, Object?>>(SourceErrorFailure('Reverse request failed: $e'));
+      outcome = SourceFailed<Uint8List>(SourceErrorFailure('Reverse request failed: $e'));
     }
     origin.reverseCancels.remove(cancel);
-    // A handler of a fenced generation settles after a restart reset the
-    // call for its re-send: its bookkeeping belongs to the old generation
-    // and must not touch the re-sent call's interaction count or timers.
     if (request.isInteraction && generation == _generation) {
       _endInteraction(origin, frame.originId!, generation);
     }
-    // A late reply after a generation change is discarded, never delivered
-    // to a newer request.
     if (generation != _generation || !identical(process, _process) || _state != WorkerState.ready) return;
     try {
       _send(
@@ -754,7 +751,7 @@ class WorkerSupervisor {
           id: frame.id,
           generation: generation,
           ok: outcome.valueOrNull,
-          error: outcome.failureOrNull?.toWire(),
+          error: outcome.failureOrNull == null ? null : rpcErrorFromFailure(outcome.failureOrNull!),
         ),
       );
     } on ProtocolException catch (e) {
@@ -763,7 +760,7 @@ class WorkerSupervisor {
           type: FrameType.reverseResponse,
           id: frame.id,
           generation: generation,
-          error: ProtocolViolationFailure(e.message).toWire(),
+          error: rpcErrorFromFailure(ProtocolViolationFailure(e.message)),
         ),
       );
     }
@@ -774,17 +771,17 @@ class WorkerSupervisor {
     origin
       ..interactions += 1
       ..pauseDeadline();
-    // The show's own bound ends the interaction as interaction-required
-    // (showBrowserInteraction). This backstop only escalates a show that
-    // overruns that bound by a whole cancel grace, like a deadline.
     origin.interactionTimer ??= Timer(limits.interactionTimeout + limits.cancelGrace, () => _onDeadline(origin));
     if (origin.interactions == 1) {
       origin.interactionClock
         ..reset()
         ..start();
       sendEvent(
-        WorkerInteractionStarted.op,
-        WorkerInteractionStarted(of: originId, timeout: limits.interactionTimeout).toJson(),
+        WorkerInteractionEvents.startedOp,
+        pb.InteractionStartedEvent(
+          of: originId,
+          timeoutMs: Int64(limits.interactionTimeout.inMilliseconds),
+        ).writeToBuffer(),
         generation: generation,
       );
     }
@@ -797,11 +794,12 @@ class WorkerSupervisor {
     origin.interactionTimer = null;
     origin.interactionClock.stop();
     origin.resumeDeadline();
-    // Written before this show's rres, so the worker resumes its engine
-    // deadline before it sees the reply. Dropped for a fenced generation.
     sendEvent(
-      WorkerInteractionEnded.op,
-      WorkerInteractionEnded(of: originId, paused: origin.interactionClock.elapsed).toJson(),
+      WorkerInteractionEvents.endedOp,
+      pb.InteractionEndedEvent(
+        of: originId,
+        pausedMs: Int64(origin.interactionClock.elapsed.inMilliseconds),
+      ).writeToBuffer(),
       generation: generation,
     );
   }
@@ -833,7 +831,7 @@ class WorkerSupervisor {
     for (final c in calls) {
       c
         ..stopTimers()
-        ..answer(SourceFailed<Map<String, Object?>>(failure));
+        ..answer(SourceFailed<Uint8List>(failure));
     }
   }
 
@@ -853,7 +851,7 @@ class WorkerSupervisor {
   Future<void> _restart(String reason, {WorkerCall? timedOut}) async {
     if (_closing || _state != WorkerState.ready) {
       if (timedOut != null && _state == WorkerState.restarting) {
-        timedOut.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${timedOut.op} exceeded its deadline')));
+        timedOut.answer(SourceFailed<Uint8List>(TimeoutFailure('${timedOut.op} exceeded its deadline')));
       }
       return;
     }
@@ -874,8 +872,8 @@ class WorkerSupervisor {
           ..stopTimers()
           ..answer(
             identical(c, timedOut)
-                ? SourceFailed<Map<String, Object?>>(TimeoutFailure('${c.op} exceeded its deadline'))
-                : const SourceFailed<Map<String, Object?>>(CancelledFailure('Runtime closed')),
+                ? SourceFailed<Uint8List>(TimeoutFailure('${c.op} exceeded its deadline'))
+                : const SourceFailed<Uint8List>(CancelledFailure('Runtime closed')),
           );
       }
       return;
@@ -886,11 +884,11 @@ class WorkerSupervisor {
     for (final WorkerCall c in interrupted.reversed) {
       c.stopTimers();
       if (identical(c, timedOut)) {
-        c.answer(SourceFailed<Map<String, Object?>>(TimeoutFailure('${c.op} exceeded its deadline; worker restarted')));
+        c.answer(SourceFailed<Uint8List>(TimeoutFailure('${c.op} exceeded its deadline; worker restarted')));
       } else if (c.abandoned || c.isAnswered) {
         continue;
       } else if (c.control) {
-        c.answer(const SourceFailed<Map<String, Object?>>(WorkerRestartedFailure('Worker restarted')));
+        c.answer(const SourceFailed<Uint8List>(WorkerRestartedFailure('Worker restarted')));
       } else if (c.requeues == 0) {
         c
           ..requeues = 1
@@ -900,7 +898,7 @@ class WorkerSupervisor {
         _events.add(OperationRequeuedEvent(_generation, c.packageId!, c.op));
       } else {
         c.answer(
-          SourceFailed<Map<String, Object?>>(
+          SourceFailed<Uint8List>(
             WorkerRestartedFailure('${c.op} for ${c.packageId} was interrupted by a second worker restart'),
           ),
         );
@@ -920,7 +918,7 @@ class WorkerSupervisor {
       if (loaded is SourceFailed<PackageLoadResponse>) {
         reloadFailures.add(package.packageId);
         _packages.remove(package.packageId);
-        _queue.drainPackage(package.packageId, SourceFailed<Map<String, Object?>>(loaded.failure));
+        _queue.drainPackage(package.packageId, SourceFailed<Uint8List>(loaded.failure));
       }
       if (_closing || _state != WorkerState.restarting) return;
     }
@@ -972,7 +970,7 @@ class WorkerSupervisor {
     final WorkerProcess? process = _process;
     _detach();
     _failInFlight(failure);
-    _queue.drainAll(SourceFailed<Map<String, Object?>>(failure));
+    _queue.drainAll(SourceFailed<Uint8List>(failure));
     _packages.clear();
     if (process != null) await _kill(process);
     await _fence(_generation + 1);
@@ -987,14 +985,14 @@ class WorkerSupervisor {
   Future<void> _closeInternal() async {
     _closing = true;
     const closedFailure = CancelledFailure('Runtime closed');
-    _queue.drainAll(const SourceFailed<Map<String, Object?>>(closedFailure));
+    _queue.drainAll(const SourceFailed<Uint8List>(closedFailure));
     final WorkerProcess? process = _process;
     if (process != null && _state == WorkerState.ready) {
       const request = ShutdownRequest();
       final c = WorkerCall(
         packageId: null,
         op: request.operation.wire,
-        payload: request.toJson(),
+        payload: request.toProtoBytes(),
         deadline: _limits!.shutdownGrace,
         cancel: CancellationToken.none,
         control: true,

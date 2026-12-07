@@ -6,24 +6,25 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.source.online.HttpSource
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import mangabackup.tachi.protocol.ArtifactBinding
 import mangabackup.tachi.protocol.DetailsRequest
+import mangabackup.tachi.protocol.DetailsResponse
 import mangabackup.tachi.protocol.DisposeRequest
 import mangabackup.tachi.protocol.ErrorCode
+import mangabackup.tachi.protocol.MangaMetadata
+import mangabackup.tachi.protocol.NativeChapter
 import mangabackup.tachi.protocol.NativeMangaRef
+import mangabackup.tachi.protocol.SearchHit
 import mangabackup.tachi.protocol.SearchRequest
+import mangabackup.tachi.protocol.SearchResponse
 import mangabackup.tachi.protocol.SourceIdentity
-import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerError
 import java.io.File
 import java.math.BigDecimal
@@ -34,9 +35,7 @@ import java.util.zip.ZipFile
 
 /**
  * Search, details and dispose for one loaded package, mapping Tachi models to
- * protocol shapes. References are durable (KTD3): a hit's `ref.context` holds
- * every SManga field, so details can rehydrate the manga after a restart
- * without the live handle.
+ * typed Protobuf protocol messages.
  */
 class SourceOperations(private val pkg: ExtensionPackage, private val artifact: ArtifactBinding) {
     private class Handle(val sourceId: String, val manga: SManga)
@@ -55,34 +54,32 @@ class SourceOperations(private val pkg: ExtensionPackage, private val artifact: 
         return pkg.source(identity.sourceId) ?: throw WorkerError(ErrorCode.STALE_REFERENCE, "package does not host source ${identity.sourceId}")
     }
 
-    suspend fun search(request: SearchRequest): JsonObject {
+    suspend fun search(request: SearchRequest): SearchResponse {
         val identity = request.source
         val revision = request.settingsRevision
         val source = resolveSource(identity, revision) as? CatalogueSource
             ?: throw WorkerError(ErrorCode.UNSUPPORTED_API, "source ${identity.sourceId} is not a catalogue source")
-        val query = request.query
         val page = request.cursor?.let { it.toIntOrNull() ?: throw WorkerError(ErrorCode.STALE_REFERENCE, "unknown cursor $it") } ?: 1
-        val result = source.getSearchManga(page, query, source.getFilterList())
-        return buildJsonObject {
-            put("hits", buildJsonArray {
-                for (manga in result.mangas) {
-                    val handle = "h${handleIds.incrementAndGet()}"
-                    handles[handle] = Handle(identity.sourceId, manga)
-                    add(buildJsonObject {
-                        put("ref", Wire.encode(NativeMangaRef(identity, manga.url, revision, mangaContext(manga))))
-                        put("title", manga.safeTitle() ?: manga.url)
-                        put("coverUrl", manga.thumbnail_url)
-                        put("authors", strings(splitNames(manga.author)))
-                        put("handle", handle)
-                    })
-                }
-            })
-            put("nextCursor", if (result.hasNextPage) (page + 1).toString() else null)
-            put("warnings", strings(pkg.environment.currentOperation?.warnings.orEmpty()))
+        val result = source.getSearchManga(page, request.query, source.getFilterList())
+        val hits = result.mangas.map { manga ->
+            val handle = "h${handleIds.incrementAndGet()}"
+            handles[handle] = Handle(identity.sourceId, manga)
+            SearchHit(
+                ref = NativeMangaRef(identity, manga.url, revision, mangaContext(manga).toString()),
+                title = manga.safeTitle() ?: manga.url,
+                coverUrl = manga.thumbnail_url,
+                authors = splitNames(manga.author),
+                handle = handle,
+            )
         }
+        return SearchResponse(
+            hits = hits,
+            nextCursor = if (result.hasNextPage) (page + 1).toString() else null,
+            warnings = pkg.environment.currentOperation?.warnings.orEmpty(),
+        )
     }
 
-    suspend fun details(request: DetailsRequest): JsonObject {
+    suspend fun details(request: DetailsRequest): DetailsResponse {
         val identity = request.source
         val revision = request.settingsRevision
         val source = resolveSource(identity, revision)
@@ -102,29 +99,26 @@ class SourceOperations(private val pkg: ExtensionPackage, private val artifact: 
         val http = source as? HttpSource
         val title = manga.safeTitle()?.takeIf { it.isNotBlank() } ?: original.safeTitle()
             ?: throw WorkerError(ErrorCode.SOURCE_ERROR, "source returned no title for ${ref.mangaId}")
-        val chapters = update.chapters
-        return buildJsonObject {
-            put("metadata", buildJsonObject {
-                put("title", title)
-                put("altTitles", JsonArray(emptyList()))
-                put("authors", strings(splitNames(manga.author ?: original.author)))
-                put("artists", strings(splitNames(manga.artist ?: original.artist)))
-                put("description", manga.description ?: original.description)
-                put("tags", strings(manga.getGenres() ?: original.getGenres() ?: emptyList()))
-                put("status", status(manga.status))
-                put("contentRating", "unknown")
-                put("url", http?.let { runCatching { it.getMangaUrl(manga.withUrl(original.url)) }.getOrNull() })
-                put("coverUrl", manga.thumbnail_url ?: original.thumbnail_url)
-            })
-            put("chapters", buildJsonArray {
-                chapters.forEachIndexed { index, chapter -> add(chapterJson(chapter, index, http)) }
-            })
-        }
+        return DetailsResponse(
+            metadata = MangaMetadata(
+                title = title,
+                altTitles = emptyList(),
+                authors = splitNames(manga.author ?: original.author),
+                artists = splitNames(manga.artist ?: original.artist),
+                description = manga.description ?: original.description,
+                tags = manga.getGenres() ?: original.getGenres() ?: emptyList(),
+                status = status(manga.status),
+                contentRating = "unknown",
+                url = http?.let { runCatching { it.getMangaUrl(manga.withUrl(original.url)) }.getOrNull() },
+                coverUrl = manga.thumbnail_url ?: original.thumbnail_url,
+            ),
+            chapters = update.chapters.mapIndexed { index, chapter -> toNativeChapter(chapter, index, http) },
+        )
     }
 
     fun dispose(request: DisposeRequest) {
         val sourceId = request.source.sourceId
-        val listed = request.handles
+        val listed = request.handlesOrNull
         if (listed == null) {
             handles.entries.removeIf { it.value.sourceId == sourceId }
         } else {
@@ -134,30 +128,30 @@ class SourceOperations(private val pkg: ExtensionPackage, private val artifact: 
 
     private fun SManga.withUrl(url: String): SManga = also { runCatching { this.url }.getOrNull() ?: run { this.url = url } }
 
-    private fun chapterJson(chapter: SChapter, index: Int, http: HttpSource?) = buildJsonObject {
-        put("chapterId", chapter.url)
-        put("sourceOrder", index)
-        put("context", buildJsonObject {
+    private fun toNativeChapter(chapter: SChapter, index: Int, http: HttpSource?): NativeChapter {
+        val ctx = buildJsonObject {
             put("url", chapter.url)
             put("name", chapter.name)
             put("date_upload", chapter.date_upload)
             put("chapter_number", decimal(chapter.chapter_number))
             put("scanlator", chapter.scanlator)
             put("memo", chapter.memo)
-        })
-        put("title", chapter.name)
-        put("chapterNumber", chapter.chapter_number.takeIf { it >= 0f }?.let { decimal(it) } ?: JsonNull)
-        put("volumeNumber", JsonNull)
-        put("scanlators", strings(splitNames(chapter.scanlator)))
-        put("language", JsonNull)
-        put("dateUploaded", chapter.date_upload.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).toString() })
-        put("url", http?.let { runCatching { it.getChapterUrl(chapter) }.getOrNull() })
+        }
+        return NativeChapter(
+            chapterId = chapter.url,
+            sourceOrder = index,
+            contextJson = ctx.toString(),
+            title = chapter.name,
+            chapterNumber = chapter.chapter_number.takeIf { it >= 0f }?.let { BigDecimal(it.toString()).toDouble() },
+            volumeNumber = null,
+            scanlators = splitNames(chapter.scanlator),
+            language = null,
+            dateUploaded = chapter.date_upload.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).toString() },
+            url = http?.let { runCatching { it.getChapterUrl(chapter) }.getOrNull() },
+        )
     }
 
     companion object {
-        /** Float → shortest decimal, so 1.1f crosses JSON as 1.1, not 1.100000023841858. */
-        fun strings(values: Iterable<String>): JsonArray = JsonArray(values.map(::JsonPrimitive))
-
         fun decimal(f: Float): JsonPrimitive = JsonPrimitive(BigDecimal(f.toString()))
 
         fun splitNames(value: String?): List<String> =
@@ -193,7 +187,7 @@ class SourceOperations(private val pkg: ExtensionPackage, private val artifact: 
 
         /** Rebuilds the source-returned SManga from a durable reference (KTD3). */
         fun rehydrate(ref: NativeMangaRef): SManga {
-            val c = ref.context
+            val c = ref.contextObject()
             fun s(k: String) = (c[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
             return SManga.create().apply {
                 url = s("url") ?: ref.mangaId
@@ -212,10 +206,6 @@ class SourceOperations(private val pkg: ExtensionPackage, private val artifact: 
 
         private val DEX_ENTRY = Regex("""^classes\d*\.dex$""")
 
-        /**
-         * Whether any class of the artifact (JVM classes, or the DEX files of an
-         * original APK) references android.webkit.WebView: the source may need a browser.
-         */
         fun referencesWebView(jar: File): Boolean {
             val needle = "android/webkit/WebView".toByteArray()
             ZipFile(jar).use { zip ->

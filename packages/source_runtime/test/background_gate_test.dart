@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
@@ -11,6 +12,10 @@ import 'package:source_runtime/source_runtime.dart';
 import 'package:test/scaffolding.dart';
 
 import 'support/fake_worker_launch.dart';
+
+Uint8List _directive(Map<String, Object?> map) => Uint8List.fromList(utf8.encode(jsonEncode(map)));
+
+Map<String, Object?> _decodeJson(Uint8List bytes) => jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
 
 const _identity = SourceIdentity(
   ecosystem: 'fake',
@@ -223,9 +228,13 @@ void main() {
     test('an in-flight search answers app-backgrounded at once and the worker stays', () async {
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
       final int? pid = s.pid;
-      final Future<SourceOutcome<Map<String, Object?>>> pending = s.call('pkg', 'search', <String, Object?>{
-        'fake': <String, Object?>{'hangUntilCancel': true},
-      });
+      final Future<SourceOutcome<Uint8List>> pending = s.call(
+        'pkg',
+        'search',
+        _directive(<String, Object?>{
+          'fake': <String, Object?>{'hangUntilCancel': true},
+        }),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 100));
       final watch = Stopwatch()..start();
       gate.setBackgrounded(true);
@@ -234,29 +243,37 @@ void main() {
           .has((f) => f.message, 'message')
           .equals(appBackgroundedReason);
       check(watch.elapsed).isLessThan(const Duration(seconds: 1));
-      check((await s.call('pkg', 'details', const <String, Object?>{})).failureOrNull)
+      check((await s.call('pkg', 'details', emptyProtoBytes)).failureOrNull)
           .isA<CancelledFailure>()
           .has((f) => f.message, 'message')
           .equals(appBackgroundedReason);
       gate.setBackgrounded(false);
-      check((await s.call('pkg', 'echo', <String, Object?>{'value': 'next'})).valueOrNull!['echo']).equals('next');
+      check(
+        _decodeJson((await s.call('pkg', 'echo', _directive(<String, Object?>{'value': 'next'}))).valueOrNull!)['echo'],
+      ).equals('next');
       check(s.pid).equals(pid);
       check(s.generation).equals(1);
     });
 
     test('loads finish once sent; new loads are refused; cleanup and other ops are never gated', () async {
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
-      final Future<SourceOutcome<Map<String, Object?>>> loading = s.call('pkg', 'package.load', <String, Object?>{
-        'fake': <String, Object?>{'delayMs': 200},
-      });
+      final Future<SourceOutcome<Uint8List>> loading = s.call(
+        'pkg',
+        'package.load',
+        _directive(<String, Object?>{
+          'fake': <String, Object?>{'delayMs': 200},
+        }),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 50));
       gate.setBackgrounded(true);
       // The load reached the worker and was not cancelled.
       check((await loading).failureOrNull is CancelledFailure).isFalse();
-      check((await s.call('pkg', 'package.load', const <String, Object?>{})).failureOrNull).isA<CancelledFailure>();
-      check((await s.call('pkg', 'artifact.prepare', const <String, Object?>{})).failureOrNull).isA<CancelledFailure>();
-      check((await s.call('pkg', 'dispose', const <String, Object?>{})).failureOrNull is CancelledFailure).isFalse();
-      check((await s.call('pkg', 'echo', <String, Object?>{'value': 'x'})).valueOrNull!['echo']).equals('x');
+      check((await s.call('pkg', 'package.load', emptyProtoBytes)).failureOrNull).isA<CancelledFailure>();
+      check((await s.call('pkg', 'artifact.prepare', emptyProtoBytes)).failureOrNull).isA<CancelledFailure>();
+      check((await s.call('pkg', 'dispose', emptyProtoBytes)).failureOrNull is CancelledFailure).isFalse();
+      check(
+        _decodeJson((await s.call('pkg', 'echo', _directive(<String, Object?>{'value': 'x'}))).valueOrNull!)['echo'],
+      ).equals('x');
     });
 
     test('a scope refuses to start a new worker while backgrounded', () async {

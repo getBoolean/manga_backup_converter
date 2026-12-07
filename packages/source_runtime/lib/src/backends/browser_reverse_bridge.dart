@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
+import 'package:source_runtime/src/backends/protocol.dart';
 import 'package:source_runtime/src/backends/worker_types.dart';
 import 'package:source_runtime/src/contracts/browser_port.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
@@ -10,14 +14,10 @@ import 'package:source_runtime/src/contracts/outcome.dart';
 typedef BrowserSourceResolver = SourceIdentity? Function(String? packageId, String sourceId);
 
 /// Sends a worker-bound event, normally `WorkerSupervisor.sendEvent`.
-typedef WorkerEventSink = void Function(String op, Map<String, Object?> payload, {required int generation});
+typedef WorkerEventSink = void Function(String op, Uint8List payload, {required int generation});
 
 /// Serves KTD4 `host.browser.*` reverse requests of one worker from a
-/// [BrowserPort].
-///
-/// Sessions are scoped to the package and worker generation that opened them.
-/// Wire [fence] to `WorkerSupervisor.onGenerationFenced` and call [close] when
-/// the owning conversion scope ends.
+/// [BrowserPort], decoding/encoding typed Protobuf messages.
 class BrowserReverseBridge {
   BrowserReverseBridge({
     required this.port,
@@ -30,7 +30,7 @@ class BrowserReverseBridge {
   /// The worker-bound event `op` for page script messages.
   static const String messageOp = 'host.browser.message';
 
-  /// Every `host.browser.*` reverse operation name (wire order).
+  /// Every `host.browser.*` reverse operation name.
   static const List<String> operations = <String>[
     'host.browser.open',
     'host.browser.load',
@@ -47,88 +47,52 @@ class BrowserReverseBridge {
 
   final BrowserPort port;
   final BrowserSourceResolver resolveSource;
-
-  /// Bound on `host.browser.show` when [ReverseRequest.interactionTimeout] is
-  /// absent.
   final Duration? interactionTimeout;
   WorkerEventSink? emitEvent;
-
-  /// Receives a line when an owned session fails to close cleanly (KTD20).
   final void Function(String line)? onLog;
 
   final Map<String, _Entry> _sessions = <String, _Entry>{};
   int _validFrom = 0;
   bool _closed = false;
 
-  /// IDs of the sessions currently open through this bridge.
   Iterable<String> get openSessionIds => _sessions.keys;
 
   bool _isFenced(int generation) => _closed || generation < _validFrom;
 
   /// Handles one reverse request; suitable as a [ReverseRequestHandler].
-  Future<SourceOutcome<Map<String, Object?>>> handle(ReverseRequest request) async {
+  Future<SourceOutcome<Uint8List>> handle(ReverseRequest request) async {
     if (!operations.contains(request.op)) {
-      return SourceFailed<Map<String, Object?>>(
-        CapabilityUnavailableFailure(request.op, 'Unknown browser operation'),
-      );
-    }
-    try {
-      _validate(request.op, request.payload);
-    } on FormatException catch (e) {
-      return SourceFailed<Map<String, Object?>>(ProtocolViolationFailure('Malformed ${request.op}: ${e.message}'));
+      return SourceFailed<Uint8List>(CapabilityUnavailableFailure(request.op, 'Unknown browser operation'));
     }
     if (_isFenced(request.generation)) {
-      return SourceFailed<Map<String, Object?>>(CancelledFailure('Generation ${request.generation} is fenced'));
+      return SourceFailed<Uint8List>(CancelledFailure('Generation ${request.generation} is fenced'));
     }
-    if (request.op == 'host.browser.open') {
-      return _open(
-        sourceId: _string(request.payload, 'sourceId'),
-        userAgent: _optString(request.payload, 'userAgent'),
-        request: request,
-      );
-    }
-    return _onSession(_string(request.payload, 'session'), request);
-  }
-
-  static void _validate(String op, Map<String, Object?> p) {
-    if (op == 'host.browser.open') {
-      _string(p, 'sourceId');
-      _optString(p, 'userAgent');
-      return;
-    }
-    _string(p, 'session');
-    switch (op) {
-      case 'host.browser.load':
-        _uri(p, 'url');
-        if (p['headers'] != null) _stringMap(p, 'headers');
-      case 'host.browser.loadData':
-        _string(p, 'html');
-        _uri(p, 'baseUrl');
-      case 'host.browser.evaluate':
-        _string(p, 'script');
-      case 'host.browser.setMessageHandler':
-        _string(p, 'name');
-        _bool(p, 'enabled');
-      case 'host.browser.getCookies':
-        _uri(p, 'url');
-      case 'host.browser.setCookie':
-        _uri(p, 'url');
-        _cookie(_object(p, 'cookie'));
-      case 'host.browser.setUserAgent':
-        _string(p, 'userAgent');
-      case 'host.browser.show' || 'host.browser.endInteraction' || 'host.browser.close':
-        break;
+    try {
+      if (request.op == 'host.browser.open') {
+        final req = pb.HostBrowserOpenRequest.fromBuffer(request.payload);
+        if (req.sourceId.isEmpty) throw const FormatException('Missing sourceId');
+        return await _open(
+          sourceId: req.sourceId,
+          userAgent: req.hasUserAgent() ? req.userAgent : null,
+          request: request,
+        );
+      }
+      return await _dispatchSession(request);
+    } on InvalidProtocolBufferException catch (e) {
+      return SourceFailed<Uint8List>(ProtocolViolationFailure('Malformed ${request.op}: ${e.message}'));
+    } on FormatException catch (e) {
+      return SourceFailed<Uint8List>(ProtocolViolationFailure('Malformed ${request.op}: ${e.message}'));
     }
   }
 
-  Future<SourceOutcome<Map<String, Object?>>> _open({
+  Future<SourceOutcome<Uint8List>> _open({
     required String sourceId,
     required String? userAgent,
     required ReverseRequest request,
   }) async {
     final SourceIdentity? source = resolveSource(request.packageId, sourceId);
     if (source == null) {
-      return SourceFailed<Map<String, Object?>>(
+      return SourceFailed<Uint8List>(
         CapabilityUnavailableFailure(request.op, 'Package may not open a browser session for that source'),
       );
     }
@@ -139,68 +103,131 @@ class BrowserReverseBridge {
     if (opened case BrowserCompleted<BrowserSession>(value: final BrowserSession session)) {
       if (_isFenced(request.generation)) {
         await _closeOwned(session, 'late open');
-        return SourceFailed<Map<String, Object?>>(CancelledFailure('Generation ${request.generation} is fenced'));
+        return SourceFailed<Uint8List>(CancelledFailure('Generation ${request.generation} is fenced'));
       }
       _sessions[session.id] = _Entry(session, request.packageId);
     }
-    return _map(opened, (BrowserSession s) => <String, Object?>{'session': s.id});
+    return _map(opened, (BrowserSession s) => pb.HostBrowserOpenResponse(session: s.id).writeToBuffer());
   }
 
-  Future<SourceOutcome<Map<String, Object?>>> _onSession(String sessionId, ReverseRequest request) async {
+  _Entry? _entry(String sessionId, ReverseRequest request) {
     final _Entry? entry = _sessions[sessionId];
     if (entry == null || entry.packageId != request.packageId || entry.session.generation != request.generation) {
-      return SourceFailed<Map<String, Object?>>(CancelledFailure('Unknown or foreign browser session $sessionId'));
+      return null;
     }
-    final BrowserSession s = entry.session;
-    final Map<String, Object?> p = request.payload;
-    return switch (request.op) {
-      'host.browser.load' => _map(
-        await s.loadUrl(
-          _uri(p, 'url'),
-          headers: p['headers'] == null ? const <String, String>{} : _stringMap(p, 'headers'),
-          cancel: request.cancel,
-        ),
-        _page,
-      ),
-      'host.browser.loadData' => _map(
-        await s.loadData(_string(p, 'html'), baseUrl: _uri(p, 'baseUrl'), cancel: request.cancel),
-        _page,
-      ),
-      'host.browser.evaluate' => _evaluated(await s.evaluate(_string(p, 'script'), cancel: request.cancel)),
-      'host.browser.setMessageHandler' => _map(
-        await s.setMessageHandler(
-          _string(p, 'name'),
-          _bool(p, 'enabled') ? _messageSink(s.id, _string(p, 'name'), request.generation) : null,
-        ),
-        _empty,
-      ),
-      'host.browser.getCookies' => _map(
-        await s.getCookies(_uri(p, 'url'), cancel: request.cancel),
-        (List<BrowserCookie> cookies) => <String, Object?>{
-          'cookies': <Object?>[for (final BrowserCookie c in cookies) c.toJson()],
-        },
-      ),
-      'host.browser.setCookie' => _map(
-        await s.setCookie(_uri(p, 'url'), _cookie(_object(p, 'cookie')), cancel: request.cancel),
-        _empty,
-      ),
-      'host.browser.setUserAgent' => _map(
-        await s.setUserAgent(_string(p, 'userAgent'), cancel: request.cancel),
-        _empty,
-      ),
-      'host.browser.show' => switch (request.interactionTimeout ?? interactionTimeout) {
-        null => SourceFailed<Map<String, Object?>>(
-          CapabilityUnavailableFailure(request.op, 'No interaction timeout is configured'),
-        ),
-        final Duration timeout => await _show(entry, timeout, request),
-      },
-      'host.browser.endInteraction' => _endInteraction(entry),
-      'host.browser.close' => _map(await _closeSession(s.id, s), _empty),
-      _ => SourceFailed<Map<String, Object?>>(CapabilityUnavailableFailure(request.op, 'Unknown browser operation')),
-    };
+    return entry;
   }
 
-  Future<SourceOutcome<Map<String, Object?>>> _show(_Entry entry, Duration timeout, ReverseRequest request) async {
+  Future<SourceOutcome<Uint8List>> _dispatchSession(ReverseRequest request) async {
+    Future<SourceOutcome<Uint8List>> withSession(
+      String sessionId,
+      FutureOr<SourceOutcome<Uint8List>> Function(_Entry entry) body,
+    ) async {
+      if (sessionId.isEmpty) throw const FormatException('Missing session');
+      final _Entry? entry = _entry(sessionId, request);
+      if (entry == null) {
+        return SourceFailed<Uint8List>(CancelledFailure('Unknown or foreign browser session $sessionId'));
+      }
+      return body(entry);
+    }
+
+    switch (request.op) {
+      case 'host.browser.load':
+        final req = pb.HostBrowserLoadRequest.fromBuffer(request.payload);
+        if (req.url.isEmpty) throw const FormatException('Missing url');
+        final Uri uri = Uri.parse(req.url);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.loadUrl(uri, headers: req.headers, cancel: request.cancel),
+            _page,
+          ),
+        );
+      case 'host.browser.loadData':
+        final req = pb.HostBrowserLoadDataRequest.fromBuffer(request.payload);
+        if (req.baseUrl.isEmpty) throw const FormatException('Missing baseUrl');
+        final Uri base = Uri.parse(req.baseUrl);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.loadData(req.html, baseUrl: base, cancel: request.cancel),
+            _page,
+          ),
+        );
+      case 'host.browser.evaluate':
+        final req = pb.HostBrowserEvaluateRequest.fromBuffer(request.payload);
+        return withSession(
+          req.session,
+          (_Entry e) async => _evaluated(await e.session.evaluate(req.script, cancel: request.cancel)),
+        );
+      case 'host.browser.setMessageHandler':
+        final req = pb.HostBrowserSetMessageHandlerRequest.fromBuffer(request.payload);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.setMessageHandler(
+              req.name,
+              req.enabled ? _messageSink(e.session.id, req.name, request.generation) : null,
+            ),
+            _empty,
+          ),
+        );
+      case 'host.browser.getCookies':
+        final req = pb.HostBrowserGetCookiesRequest.fromBuffer(request.payload);
+        final Uri uri = Uri.parse(req.url);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.getCookies(uri, cancel: request.cancel),
+            (List<BrowserCookie> cookies) => pb.HostBrowserCookiesResponse(
+              cookies: <pb.BrowserCookie>[for (final BrowserCookie c in cookies) browserCookieToProto(c)],
+            ).writeToBuffer(),
+          ),
+        );
+      case 'host.browser.setCookie':
+        final req = pb.HostBrowserSetCookieRequest.fromBuffer(request.payload);
+        if (!req.hasCookie() || req.cookie.name.isEmpty) throw const FormatException('Missing cookie');
+        final Uri uri = Uri.parse(req.url);
+        final BrowserCookie cookie = browserCookieFromProto(req.cookie);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.setCookie(uri, cookie, cancel: request.cancel),
+            _empty,
+          ),
+        );
+      case 'host.browser.setUserAgent':
+        final req = pb.HostBrowserSetUserAgentRequest.fromBuffer(request.payload);
+        return withSession(
+          req.session,
+          (_Entry e) async => _map(
+            await e.session.setUserAgent(req.userAgent, cancel: request.cancel),
+            _empty,
+          ),
+        );
+      case 'host.browser.show':
+        final req = pb.HostBrowserSessionRequest.fromBuffer(request.payload);
+        return withSession(req.session, (_Entry e) async {
+          final Duration? timeout = request.interactionTimeout ?? interactionTimeout;
+          if (timeout == null) {
+            return SourceFailed<Uint8List>(
+              CapabilityUnavailableFailure(request.op, 'No interaction timeout is configured'),
+            );
+          }
+          return _show(e, timeout, request);
+        });
+      case 'host.browser.endInteraction':
+        final req = pb.HostBrowserSessionRequest.fromBuffer(request.payload);
+        return withSession(req.session, _endInteraction);
+      case 'host.browser.close':
+        final req = pb.HostBrowserSessionRequest.fromBuffer(request.payload);
+        return withSession(req.session, (_Entry e) async => _map(await _closeSession(e.session.id, e.session), _empty));
+      default:
+        return SourceFailed<Uint8List>(CapabilityUnavailableFailure(request.op, 'Unknown browser operation'));
+    }
+  }
+
+  Future<SourceOutcome<Uint8List>> _show(_Entry entry, Duration timeout, ReverseRequest request) async {
     final completion = Completer<void>();
     entry.completions.add(completion);
     try {
@@ -211,31 +238,28 @@ class BrowserReverseBridge {
           completion: completion.future,
           cancel: request.cancel,
         ),
-        (BrowserInteractionEnd end) => <String, Object?>{'outcome': end.wire},
+        (BrowserInteractionEnd end) => pb.HostBrowserShowResponse(outcome: end.wire).writeToBuffer(),
       );
     } finally {
       entry.completions.remove(completion);
     }
   }
 
-  SourceOutcome<Map<String, Object?>> _endInteraction(_Entry entry) {
+  SourceOutcome<Uint8List> _endInteraction(_Entry entry) {
     if (entry.completions.isEmpty) {
-      return SourceFailed<Map<String, Object?>>(
-        CancelledFailure('No interaction is shown in session ${entry.session.id}'),
-      );
+      return SourceFailed<Uint8List>(CancelledFailure('No interaction is shown in session ${entry.session.id}'));
     }
     for (final Completer<void> c in entry.completions.toList()) {
       if (!c.isCompleted) c.complete();
     }
-    return const SourceSuccess<Map<String, Object?>>(<String, Object?>{});
+    return SourceSuccess<Uint8List>(emptyProtoBytes);
   }
 
-  SourceOutcome<Map<String, Object?>> _evaluated(BrowserOutcome<String> outcome) => switch (outcome) {
-    BrowserScriptError<String>(:final String message) => SourceSuccess<Map<String, Object?>>(<String, Object?>{
-      'result': 'null',
-      'scriptError': message,
-    }),
-    _ => _map(outcome, (String r) => <String, Object?>{'result': r}),
+  SourceOutcome<Uint8List> _evaluated(BrowserOutcome<String> outcome) => switch (outcome) {
+    BrowserScriptError<String>(:final String message) => SourceSuccess<Uint8List>(
+      pb.HostBrowserEvaluateResponse(result: 'null', scriptError: message).writeToBuffer(),
+    ),
+    _ => _map(outcome, (String r) => pb.HostBrowserEvaluateResponse(result: r).writeToBuffer()),
   };
 
   void Function(String message)? _messageSink(String session, String name, int generation) {
@@ -245,7 +269,7 @@ class BrowserReverseBridge {
       if (_isFenced(generation)) return;
       sink(
         messageOp,
-        <String, Object?>{'session': session, 'name': name, 'message': message},
+        pb.HostBrowserMessageEvent(session: session, name: name, message: message).writeToBuffer(),
         generation: generation,
       );
     };
@@ -263,8 +287,6 @@ class BrowserReverseBridge {
     return session.close();
   }
 
-  /// Closes every session opened in a generation below [validFrom] and
-  /// refuses later requests from those generations.
   Future<void> fence(int validFrom) async {
     if (validFrom > _validFrom) _validFrom = validFrom;
     final stale = <BrowserSession>[
@@ -276,43 +298,36 @@ class BrowserReverseBridge {
     ]);
   }
 
-  /// Closes every session and refuses every later request. Idempotent.
   Future<void> close() async {
     _closed = true;
     await closeAll();
   }
 
-  /// Closes every session opened through this bridge.
   Future<void> closeAll() async {
     final sessions = <BrowserSession>[for (final _Entry e in _sessions.values) e.session];
     _sessions.clear();
     await Future.wait(<Future<void>>[for (final BrowserSession s in sessions) _closeOwned(s, 'bridge closed')]);
   }
 
-  static Map<String, Object?> _page(BrowserPage page) => <String, Object?>{
-    'finalUrl': page.finalUrl.toString(),
-    'status': page.statusCode,
-  };
+  static Uint8List _page(BrowserPage page) =>
+      pb.HostBrowserPageResponse(finalUrl: page.finalUrl.toString(), status: page.statusCode).writeToBuffer();
 
-  static Map<String, Object?> _empty(void _) => const <String, Object?>{};
+  static Uint8List _empty(void _) => emptyProtoBytes;
 
-  static SourceOutcome<Map<String, Object?>> _map<T>(
+  static SourceOutcome<Uint8List> _map<T>(
     BrowserOutcome<T> outcome,
-    Map<String, Object?> Function(T value) onValue,
+    Uint8List Function(T value) onValue,
   ) => switch (outcome) {
-    BrowserCompleted<T>(:final T value) => SourceSuccess<Map<String, Object?>>(onValue(value)),
-    BrowserCancelled<T>(:final String reason) => SourceFailed<Map<String, Object?>>(CancelledFailure(reason)),
-    BrowserInteractionRequired<T>(:final String reason) => SourceFailed<Map<String, Object?>>(
-      InteractionRequiredFailure(reason),
+    BrowserCompleted<T>(:final T value) => SourceSuccess<Uint8List>(onValue(value)),
+    BrowserCancelled<T>(:final String reason) => SourceFailed<Uint8List>(CancelledFailure(reason)),
+    BrowserInteractionRequired<T>(:final String reason) => SourceFailed<Uint8List>(InteractionRequiredFailure(reason)),
+    BrowserCapabilityUnavailable<T>(:final String operation, :final String reason) => SourceFailed<Uint8List>(
+      CapabilityUnavailableFailure(operation, reason),
     ),
-    BrowserCapabilityUnavailable<T>(:final String operation, :final String reason) =>
-      SourceFailed<Map<String, Object?>>(
-        CapabilityUnavailableFailure(operation, reason),
-      ),
-    BrowserNavigationFailed<T>(:final Uri url, :final String reason) => SourceFailed<Map<String, Object?>>(
+    BrowserNavigationFailed<T>(:final Uri url, :final String reason) => SourceFailed<Uint8List>(
       SourceErrorFailure('Navigation to $url failed: $reason'),
     ),
-    BrowserScriptError<T>(:final String message) => SourceFailed<Map<String, Object?>>(
+    BrowserScriptError<T>(:final String message) => SourceFailed<Uint8List>(
       SourceErrorFailure('Script error: $message'),
     ),
   };
@@ -324,44 +339,4 @@ final class _Entry {
   final BrowserSession session;
   final String? packageId;
   final Set<Completer<void>> completions = <Completer<void>>{};
-}
-
-Never _bad(String key, String expected, Object? value) =>
-    throw FormatException('Field "$key" must be $expected, got ${value == null ? 'null' : value.runtimeType}');
-
-String _string(Map<String, Object?> json, String key) => switch (json[key]) {
-  final String s => s,
-  final Object? v => _bad(key, 'a string', v),
-};
-
-String? _optString(Map<String, Object?> json, String key) => switch (json[key]) {
-  null => null,
-  final String s => s,
-  final Object v => _bad(key, 'a string or null', v),
-};
-
-bool _bool(Map<String, Object?> json, String key) => switch (json[key]) {
-  final bool b => b,
-  final Object? v => _bad(key, 'a boolean', v),
-};
-
-Map<String, Object?> _object(Map<String, Object?> json, String key) => switch (json[key]) {
-  final Map<Object?, Object?> m => m.cast<String, Object?>(),
-  final Object? v => _bad(key, 'an object', v),
-};
-
-Map<String, String> _stringMap(Map<String, Object?> json, String key) => <String, String>{
-  for (final MapEntry<String, Object?> e in _object(json, key).entries)
-    e.key: switch (e.value) {
-      final String s => s,
-      final Object? v => _bad('$key.${e.key}', 'a string', v),
-    },
-};
-
-Uri _uri(Map<String, Object?> json, String key) => Uri.parse(_string(json, key));
-
-BrowserCookie _cookie(Map<String, Object?> json) {
-  _string(json, 'name');
-  _string(json, 'value');
-  return BrowserCookie.fromJson(json);
 }

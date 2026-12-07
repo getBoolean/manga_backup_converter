@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:source_runtime/src/contracts/cancellation.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';
@@ -23,7 +24,7 @@ class WorkerCall {
 
   final String? packageId;
   final String op;
-  final Map<String, Object?> payload;
+  final Uint8List payload;
 
   /// `null` means the supervisor's operation deadline, resolved at dispatch.
   final Duration? deadline;
@@ -32,7 +33,7 @@ class WorkerCall {
 
   /// Handshake, shutdown and restart reloads bypass the package queue.
   final bool control;
-  final Completer<SourceOutcome<Map<String, Object?>>> completer = Completer<SourceOutcome<Map<String, Object?>>>();
+  final Completer<SourceOutcome<Uint8List>> completer = Completer<SourceOutcome<Uint8List>>();
   final List<CancellationSource> reverseCancels = <CancellationSource>[];
 
   String? requestId;
@@ -56,7 +57,7 @@ class WorkerCall {
 
   bool get isAnswered => completer.isCompleted;
 
-  void answer(SourceOutcome<Map<String, Object?>> outcome) {
+  void answer(SourceOutcome<Uint8List> outcome) {
     if (!completer.isCompleted) completer.complete(outcome);
   }
 
@@ -149,7 +150,7 @@ class PackageCallQueue {
     _queues[call.packageId]?.remove(call);
   }
 
-  void supersedeQueued(String packageId, String coalesceKey, SourceOutcome<Map<String, Object?>> outcome) {
+  void supersedeQueued(String packageId, String coalesceKey, SourceOutcome<Uint8List> outcome) {
     final Queue<WorkerCall>? queue = _queues[packageId];
     if (queue == null) return;
     queue.removeWhere((WorkerCall c) {
@@ -170,7 +171,7 @@ class PackageCallQueue {
     return null;
   }
 
-  void drainPackage(String packageId, SourceOutcome<Map<String, Object?>> outcome) {
+  void drainPackage(String packageId, SourceOutcome<Uint8List> outcome) {
     final Queue<WorkerCall>? queue = _queues[packageId];
     if (queue == null) return;
     while (queue.isNotEmpty) {
@@ -178,7 +179,7 @@ class PackageCallQueue {
     }
   }
 
-  void drainAll(SourceOutcome<Map<String, Object?>> outcome) {
+  void drainAll(SourceOutcome<Uint8List> outcome) {
     for (final Queue<WorkerCall> queue in _queues.values) {
       while (queue.isNotEmpty) {
         queue.removeFirst().answer(outcome);

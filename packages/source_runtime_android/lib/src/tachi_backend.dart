@@ -33,8 +33,8 @@ abstract interface class TachiServiceWorker {
   /// PID of the service process (the target of [kill]).
   int get pid;
 
-  /// Frames from the worker, without their newline, in order.
-  Stream<String> get frames;
+  /// Serialized Protobuf frames from the worker, in order.
+  Stream<Uint8List> get frames;
 
   /// Diagnostics lines from the worker process.
   Stream<String> get logs;
@@ -42,8 +42,8 @@ abstract interface class TachiServiceWorker {
   /// Completes once when the process is gone (binder death).
   Future<int> get exitCode;
 
-  /// Sends one frame; false when the worker is no longer running.
-  bool send(String frame);
+  /// Sends one serialized Protobuf frame; false when the worker is no longer running.
+  bool send(Uint8List frame);
 
   /// Kills the service process by its PID.
   bool kill();
@@ -119,7 +119,8 @@ final class AndroidTachiBackend {
 const Duration androidTachiHandshakeDeadline = Duration(milliseconds: 13860);
 
 /// A [TachiServiceWorker] as the [WorkerProcess] the supervisor expects:
-/// stdin frames go out one by one, stdout is the frames with newlines.
+/// stdin length-prefixed Protobuf frames go out one by one, stdout adds the
+/// 4-byte big-endian length prefix to each incoming frame.
 final class ServiceWorkerProcess implements WorkerProcess {
   ServiceWorkerProcess(this._worker) : stdin = IOSink(_FrameConsumer(_worker));
 
@@ -132,7 +133,12 @@ final class ServiceWorkerProcess implements WorkerProcess {
   int get pid => _worker.pid;
 
   @override
-  Stream<List<int>> get stdout => _worker.frames.map((String frame) => utf8.encode('$frame\n'));
+  Stream<List<int>> get stdout => _worker.frames.map((Uint8List frame) {
+    final out = Uint8List(4 + frame.length);
+    ByteData.sublistView(out, 0, 4).setUint32(0, frame.length);
+    out.setRange(4, out.length, frame);
+    return out;
+  });
 
   @override
   Stream<List<int>> get stderr => _worker.logs.map((String line) => utf8.encode('$line\n'));
@@ -144,7 +150,8 @@ final class ServiceWorkerProcess implements WorkerProcess {
   bool kill() => _worker.kill();
 }
 
-/// Splits stdin bytes into newline-terminated frames and sends each.
+/// Splits stdin bytes into 4-byte big-endian length-prefixed Protobuf frames
+/// and sends each body.
 final class _FrameConsumer implements StreamConsumer<List<int>> {
   _FrameConsumer(this._worker);
 
@@ -154,17 +161,23 @@ final class _FrameConsumer implements StreamConsumer<List<int>> {
   @override
   Future<void> addStream(Stream<List<int>> stream) async {
     await for (final List<int> chunk in stream) {
-      var start = 0;
-      for (var i = 0; i < chunk.length; i++) {
-        if (chunk[i] != 0x0A) continue;
-        _pending.add(chunk.sublist(start, i));
-        final String frame = utf8.decode(_pending.takeBytes());
-        if (frame.isNotEmpty && !_worker.send(frame)) {
+      if (chunk.isEmpty) continue;
+      _pending.add(chunk);
+      while (_pending.length >= 4) {
+        final Uint8List data = _pending.takeBytes();
+        final int len = ByteData.sublistView(data, 0, 4).getUint32(0);
+        if (data.length < 4 + len) {
+          _pending.add(data);
+          break;
+        }
+        final body = Uint8List.fromList(Uint8List.sublistView(data, 4, 4 + len));
+        if (data.length > 4 + len) {
+          _pending.add(Uint8List.sublistView(data, 4 + len));
+        }
+        if (body.isNotEmpty && !_worker.send(body)) {
           throw const SocketException('Tachi worker is not running');
         }
-        start = i + 1;
       }
-      if (start < chunk.length) _pending.add(chunk.sublist(start));
     }
   }
 
@@ -185,7 +198,7 @@ final class JniTachiServiceChannel implements TachiServiceChannel {
 }
 
 final class _JniServiceWorker implements TachiServiceWorker {
-  final StreamController<String> _frames = StreamController<String>();
+  final StreamController<Uint8List> _frames = StreamController<Uint8List>();
   final StreamController<String> _logs = StreamController<String>();
   final Completer<int> _exit = Completer<int>();
   final Completer<TachiServiceWorker> _started = Completer<TachiServiceWorker>();
@@ -207,9 +220,15 @@ final class _JniServiceWorker implements TachiServiceWorker {
           target.target?._onStartFailed(text);
         },
         onStartFailed$async: true,
-        onFrame: (JString frame) {
-          final String text = frame.toDartString(releaseOriginal: true);
-          target.target?._frames.add(text);
+        onFrame: (JByteArray frame) {
+          final Uint8List bytes;
+          try {
+            final Int8List raw = frame.getRange(0, frame.length);
+            bytes = Uint8List.fromList(raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes));
+          } finally {
+            frame.release();
+          }
+          target.target?._frames.add(bytes);
         },
         onFrame$async: true,
         onLog: (JString line) {
@@ -274,7 +293,7 @@ final class _JniServiceWorker implements TachiServiceWorker {
   int get pid => _pid;
 
   @override
-  Stream<String> get frames => _frames.stream;
+  Stream<Uint8List> get frames => _frames.stream;
 
   @override
   Stream<String> get logs => _logs.stream;
@@ -283,13 +302,13 @@ final class _JniServiceWorker implements TachiServiceWorker {
   Future<int> get exitCode => _exit.future;
 
   @override
-  bool send(String frame) {
+  bool send(Uint8List frame) {
     if (_released) return false;
-    final JString text = frame.toJString();
+    final JByteArray bytes = JByteArray.of(frame);
     try {
-      return _connection.send(text);
+      return _connection.send(bytes);
     } finally {
-      text.release();
+      bytes.release();
     }
   }
 

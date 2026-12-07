@@ -28,8 +28,8 @@ interface TachiWorkerListener {
     /** Binding or starting the worker failed; [onExit] follows. */
     fun onStartFailed(message: String)
 
-    /** One protocol frame from the worker (without its newline). */
-    fun onFrame(frame: String)
+    /** One serialized Protobuf protocol frame from the worker. */
+    fun onFrame(frame: ByteArray)
 
     /** One diagnostics line from the worker process (stderr). */
     fun onLog(line: String)
@@ -109,7 +109,7 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
                     t.kill()
                     return@post
                 }
-                t.listener.onFrame(String(bytes, Charsets.UTF_8))
+                t.listener.onFrame(bytes)
             }
         }
 
@@ -159,12 +159,12 @@ class TachiWorkerConnection(context: Context, private val listener: TachiWorkerL
         return true
     }
 
-    /** Sends one frame one-way. Returns false when the worker is not running. */
-    fun send(frame: String): Boolean {
+    /** Sends one serialized Protobuf frame one-way. Returns false when the worker is not running. */
+    fun send(frame: ByteArray): Boolean {
         val target = remote ?: return false
         if (exited.get()) return false
         return try {
-            FramePayload.fromBytes(frame.toByteArray(Charsets.UTF_8)).use { target.sendFrame(it) }
+            FramePayload.fromBytes(frame).use { target.sendFrame(it) }
             true
         } catch (_: RemoteException) {
             false

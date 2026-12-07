@@ -146,7 +146,7 @@ class InteractionDeadlineTest {
         val options = WorkerHarness.options(stateRoot = TestSupport.tempDir("bound"))
         val worker = mangabackup.tachi.protocol.Worker(mangabackup.tachi.protocol.QueuePipe().input, java.io.ByteArrayOutputStream(), options)
         fun task() = worker.OpTask(
-            mangabackup.tachi.protocol.Frame(t = mangabackup.tachi.protocol.FrameType.REQ, id = "1-1", gen = 1, op = "search", pkg = "p"),
+            mangabackup.tachi.protocol.Frame(v = mangabackup.tachi.protocol.Wire.VERSION, t = mangabackup.tachi.protocol.FrameType.REQ, id = "1-1", gen = 1, op = "search", pkg = "p"),
             mangabackup.tachi.protocol.WorkerOp.SEARCH,
         )
         val own = TEST_LIMITS.getValue("interactionTimeoutMs")

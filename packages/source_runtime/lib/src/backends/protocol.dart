@@ -1,60 +1,68 @@
-/// Worker protocol version 1.1 (KTD4): UTF-8 JSON lines on stdin/stdout.
+/// Worker protocol version 1 (KTD4): length-prefixed binary Protobuf frames
+/// (`proto/worker_rpc.proto`) on stdin/stdout, Binder, or in-VM channels.
 ///
-/// Every frame is one JSON object followed by `\n`:
+/// Each frame on a byte stream is:
+///   `[4-byte big-endian uint32 length][length bytes of serialized pb.RpcFrame]`
 ///
-/// ```json
-/// {"v":1,"t":"req","id":"3-7","gen":3,"op":"search","pkg":"eu.kanade.x","payload":{...}}
-/// ```
-///
-/// | `t` | Direction | Fields |
-/// |---|---|---|
-/// | `req` | supervisor → worker | `id`, `gen`, `op`, `pkg` (optional), `payload` |
-/// | `res` | worker → supervisor | `id` of the request, `gen`, `ok` *or* `err` (`code`, `message`, `operation`) |
-/// | `cancel` | supervisor → worker | `id` of the request to cancel cooperatively |
-/// | `rreq` | worker → supervisor | `id` (worker-chosen), `gen`, `op` (`host.browser.*`), `of` (originating request id), `payload` |
-/// | `rres` | supervisor → worker | `id` of the reverse request, `gen`, `ok` *or* `err` |
-/// | `event` | supervisor → worker | `op` (for example `host.browser.message`), `gen`, `payload` |
-///
-/// Operations: `handshake`, `artifact.prepare`, `package.load`,
-/// `package.unload`, `settings.update`, `search`, `details`, `dispose`,
-/// `shutdown`. Their `payload` and `ok` shapes are the typed classes in
-/// `protocol_payloads.dart` ([WorkerRequest] subclasses), re-exported here; `doc/protocol-v1.md` documents them for
-/// worker authors. Logs go to stderr only; any other stdout text is a
-/// violation. Frames larger than the limit fail visibly; they are never
-/// truncated.
+/// Logs go to stderr only; any unexpected stdout text fails visibly.
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:source_runtime/src/backends/protocol_payloads.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
+import 'package:source_runtime/src/contracts/outcome.dart';
 
+export 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart'
+    show
+        HostBrowserCookiesResponse,
+        HostBrowserEvaluateRequest,
+        HostBrowserEvaluateResponse,
+        HostBrowserGetCookiesRequest,
+        HostBrowserLoadDataRequest,
+        HostBrowserLoadRequest,
+        HostBrowserMessageEvent,
+        HostBrowserOpenRequest,
+        HostBrowserOpenResponse,
+        HostBrowserPageResponse,
+        HostBrowserSessionRequest,
+        HostBrowserSetCookieRequest,
+        HostBrowserSetMessageHandlerRequest,
+        HostBrowserSetUserAgentRequest,
+        HostBrowserShowResponse,
+        InteractionEndedEvent,
+        InteractionStartedEvent,
+        RpcError;
 export 'package:source_runtime/src/backends/protocol_payloads.dart';
 
-/// Protocol version spoken by this supervisor: the envelope's `v`.
+/// Protocol version spoken by this supervisor: the envelope's `version`.
 const int protocolVersion = 1;
 
-/// Maximum encoded frame size, newline excluded (KTD4: 16 MiB). This is a
-/// protocol rule, not a benchmarked limit; tests may pass a smaller value.
+/// Maximum encoded frame size, 4-byte length prefix excluded (KTD4: 16 MiB).
 const int protocolMaxFrameBytes = 16 * 1024 * 1024;
+
+/// Empty protobuf payload bytes.
+final Uint8List emptyProtoBytes = Uint8List(0);
 
 /// Frame kinds.
 enum FrameType {
-  request('req'),
-  response('res'),
-  cancel('cancel'),
-  reverseRequest('rreq'),
-  reverseResponse('rres'),
-  event('event');
+  request('req', pb.FrameType.FRAME_TYPE_REQ),
+  response('res', pb.FrameType.FRAME_TYPE_RES),
+  cancel('cancel', pb.FrameType.FRAME_TYPE_CANCEL),
+  reverseRequest('rreq', pb.FrameType.FRAME_TYPE_RREQ),
+  reverseResponse('rres', pb.FrameType.FRAME_TYPE_RRES),
+  event('event', pb.FrameType.FRAME_TYPE_EVENT);
 
-  const FrameType(this.wire);
+  const FrameType(this.wire, this.proto);
 
   final String wire;
+  final pb.FrameType proto;
 
-  static FrameType? fromWire(Object? wire) {
+  static FrameType? fromProto(pb.FrameType proto) {
     for (final FrameType t in values) {
-      if (t.wire == wire) return t;
+      if (t.proto == proto) return t;
     }
     return null;
   }
@@ -83,7 +91,23 @@ final class ProtocolException implements Exception {
   String toString() => 'ProtocolException(${kind.name}): $message';
 }
 
-/// One decoded frame.
+/// Converts between domain [SourceFailure] and Protobuf [pb.RpcError].
+pb.RpcError rpcErrorFromFailure(SourceFailure failure) => pb.RpcError(
+  code: failure.code,
+  message: failure.message,
+  operation: failure is CapabilityUnavailableFailure ? failure.operation : null,
+  trust: failure is TrustFailure ? failure.reason.wire : null,
+);
+
+/// Decodes a Protobuf [pb.RpcError] into a domain [SourceFailure].
+SourceFailure failureFromRpcError(pb.RpcError error) => SourceFailure.fromWire(
+  error.code.isEmpty ? 'source-error' : error.code,
+  error.message.isEmpty ? (error.code.isEmpty ? 'source-error' : error.code) : error.message,
+  operation: error.hasOperation() ? error.operation : null,
+  trust: error.hasTrust() ? error.trust : null,
+);
+
+/// One decoded RPC frame.
 final class ProtocolFrame {
   const ProtocolFrame({
     required this.type,
@@ -97,34 +121,34 @@ final class ProtocolFrame {
     this.error,
   });
 
-  /// Validates and decodes a frame object.
-  factory ProtocolFrame.fromJson(Map<String, Object?> json) {
-    final Object? version = json['v'];
-    if (version != protocolVersion) {
-      throw ProtocolException(ProtocolViolationKind.unknownVersion, 'Unsupported protocol version $version');
+  /// Validates and decodes a serialized [pb.RpcFrame].
+  factory ProtocolFrame.fromBuffer(Uint8List bytes) {
+    final pb.RpcFrame raw;
+    try {
+      raw = pb.RpcFrame.fromBuffer(bytes);
+    } on InvalidProtocolBufferException catch (e) {
+      throw ProtocolException(ProtocolViolationKind.malformed, 'Invalid protobuf frame: ${e.message}');
     }
-    final FrameType? type = FrameType.fromWire(json['t']);
-    final Object? id = json['id'];
-    final Object? gen = json['gen'];
-    if (type == null || id is! String || gen is! int) {
-      throw const ProtocolException(ProtocolViolationKind.malformed, 'Frame is missing t, id or gen');
+    if (raw.version != protocolVersion) {
+      throw ProtocolException(ProtocolViolationKind.unknownVersion, 'Unsupported protocol version ${raw.version}');
     }
-    final Object? payload = json['payload'];
-    final Object? ok = json['ok'];
-    final Object? error = json['err'];
-    if ((payload != null && payload is! Map) || (ok != null && ok is! Map) || (error != null && error is! Map)) {
-      throw const ProtocolException(ProtocolViolationKind.malformed, 'payload, ok and err must be objects');
+    final FrameType? type = FrameType.fromProto(raw.type);
+    if (type == null || raw.id.isEmpty) {
+      throw const ProtocolException(ProtocolViolationKind.malformed, 'Frame is missing type or id');
     }
+    final bool isPayloadCarrier =
+        type == FrameType.request || type == FrameType.reverseRequest || type == FrameType.event;
+    final bool isReply = type == FrameType.response || type == FrameType.reverseResponse;
     return ProtocolFrame(
       type: type,
-      id: id,
-      generation: gen,
-      op: json['op'] as String?,
-      packageId: json['pkg'] as String?,
-      originId: json['of'] as String?,
-      payload: (payload as Map<Object?, Object?>?)?.cast<String, Object?>(),
-      ok: (ok as Map<Object?, Object?>?)?.cast<String, Object?>(),
-      error: (error as Map<Object?, Object?>?)?.cast<String, Object?>(),
+      id: raw.id,
+      generation: raw.gen.toInt(),
+      op: raw.hasOp() ? raw.op : null,
+      packageId: raw.hasPkg() ? raw.pkg : null,
+      originId: raw.hasOf() ? raw.of : null,
+      payload: raw.hasPayload() ? Uint8List.fromList(raw.payload) : (isPayloadCarrier ? emptyProtoBytes : null),
+      ok: raw.hasOk() ? Uint8List.fromList(raw.ok) : (isReply && !raw.hasErr() ? emptyProtoBytes : null),
+      error: raw.hasErr() ? raw.err : null,
     );
   }
 
@@ -134,44 +158,43 @@ final class ProtocolFrame {
   final String? op;
   final String? packageId;
   final String? originId;
-  final Map<String, Object?>? payload;
-  final Map<String, Object?>? ok;
-  final Map<String, Object?>? error;
+  final Uint8List? payload;
+  final Uint8List? ok;
+  final pb.RpcError? error;
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'v': protocolVersion,
-    't': type.wire,
-    'id': id,
-    'gen': generation,
-    'op': ?op,
-    'pkg': ?packageId,
-    'of': ?originId,
-    'payload': ?payload,
-    'ok': ?ok,
-    'err': ?error,
-  };
+  pb.RpcFrame toProto() => pb.RpcFrame(
+    version: protocolVersion,
+    type: type.proto,
+    id: id,
+    gen: Int64(generation),
+    op: op,
+    pkg: packageId,
+    of: originId,
+    payload: payload,
+    ok: ok,
+    err: error,
+  );
+
+  Uint8List writeToBuffer() => toProto().writeToBuffer();
 }
 
-/// Encodes [frame] as one line, failing visibly if it exceeds [maxFrameBytes].
+/// Encodes [frame] with its 4-byte big-endian uint32 length prefix, failing
+/// visibly if the serialized body exceeds [maxFrameBytes].
 Uint8List encodeFrame(ProtocolFrame frame, {int maxFrameBytes = protocolMaxFrameBytes}) {
-  final Uint8List body = utf8.encode(jsonEncode(frame.toJson()));
+  final Uint8List body = frame.writeToBuffer();
   if (body.length > maxFrameBytes) {
     throw ProtocolException(
       ProtocolViolationKind.oversized,
       'Frame of ${body.length} bytes exceeds the $maxFrameBytes-byte limit',
     );
   }
-  return Uint8List(body.length + 1)
-    ..setRange(0, body.length, body)
-    ..[body.length] = 0x0A;
+  final out = Uint8List(4 + body.length);
+  ByteData.sublistView(out, 0, 4).setUint32(0, body.length);
+  out.setRange(4, out.length, body);
+  return out;
 }
 
-/// Splits a byte stream into frames.
-///
-/// Splits on the newline byte before decoding UTF-8, so a multi-byte
-/// character split across reads is reassembled; several frames in one read
-/// are all emitted. The limit is enforced while buffering. Violations are
-/// emitted as [ProtocolException] stream errors.
+/// Decodes a byte stream of 4-byte big-endian length-prefixed [pb.RpcFrame]s.
 final class FrameDecoder extends StreamTransformerBase<List<int>, ProtocolFrame> {
   const FrameDecoder({this.maxFrameBytes = protocolMaxFrameBytes});
 
@@ -180,37 +203,56 @@ final class FrameDecoder extends StreamTransformerBase<List<int>, ProtocolFrame>
   @override
   Stream<ProtocolFrame> bind(Stream<List<int>> stream) {
     final buffer = BytesBuilder(copy: false);
-    var discarding = false;
+    var failed = false;
     return stream.transform(
       StreamTransformer<List<int>, ProtocolFrame>.fromHandlers(
         handleData: (List<int> chunk, EventSink<ProtocolFrame> sink) {
-          var start = 0;
-          for (var i = 0; i < chunk.length; i++) {
-            if (chunk[i] != 0x0A) continue;
-            if (!discarding) {
-              buffer.add(chunk.sublist(start, i));
-              _emitLine(buffer.takeBytes(), sink);
-            } else {
-              buffer.clear();
+          if (failed || chunk.isEmpty) return;
+          buffer.add(chunk);
+          while (buffer.length >= 4) {
+            final Uint8List data = buffer.takeBytes();
+            final int length = ByteData.sublistView(data, 0, 4).getUint32(0);
+            if (length == 0) {
+              failed = true;
+              sink.addError(const ProtocolException(ProtocolViolationKind.malformed, 'Empty frame (length 0)'));
+              return;
             }
-            discarding = false;
-            start = i + 1;
-          }
-          if (start < chunk.length && !discarding) {
-            buffer.add(chunk.sublist(start));
-            if (buffer.length > maxFrameBytes) {
-              buffer.clear();
-              discarding = true;
-              sink.addError(
-                ProtocolException(ProtocolViolationKind.oversized, 'Frame exceeds the $maxFrameBytes-byte limit'),
-              );
+            if (length > maxFrameBytes) {
+              failed = true;
+              if (_looksLikeAsciiText(data)) {
+                final String preview = String.fromCharCodes(data.take(80)).replaceAll('\n', ' ').trim();
+                sink.addError(
+                  ProtocolException(ProtocolViolationKind.unexpectedText, 'Unexpected stdout text: "$preview"'),
+                );
+              } else {
+                sink.addError(
+                  ProtocolException(
+                    ProtocolViolationKind.oversized,
+                    'Frame of $length bytes exceeds the $maxFrameBytes-byte limit',
+                  ),
+                );
+              }
+              return;
+            }
+            if (data.length < 4 + length) {
+              buffer.add(data);
+              return;
+            }
+            final frameBytes = Uint8List.sublistView(data, 4, 4 + length);
+            if (data.length > 4 + length) {
+              buffer.add(Uint8List.sublistView(data, 4 + length));
+            }
+            try {
+              sink.add(ProtocolFrame.fromBuffer(frameBytes));
+            } on ProtocolException catch (e) {
+              sink.addError(e);
             }
           }
         },
         handleDone: (EventSink<ProtocolFrame> sink) {
-          if (buffer.isNotEmpty && !discarding) {
+          if (!failed && buffer.isNotEmpty) {
             sink.addError(
-              const ProtocolException(ProtocolViolationKind.malformed, 'Stream ended inside an unterminated frame'),
+              const ProtocolException(ProtocolViolationKind.malformed, 'Stream ended inside an incomplete frame'),
             );
           }
           sink.close();
@@ -219,40 +261,11 @@ final class FrameDecoder extends StreamTransformerBase<List<int>, ProtocolFrame>
     );
   }
 
-  void _emitLine(Uint8List line, EventSink<ProtocolFrame> sink) {
-    int length = line.length;
-    if (length > 0 && line[length - 1] == 0x0D) length--; // tolerate CRLF
-    if (length > maxFrameBytes) {
-      sink.addError(ProtocolException(ProtocolViolationKind.oversized, 'Frame exceeds the $maxFrameBytes-byte limit'));
-      return;
+  static bool _looksLikeAsciiText(Uint8List data) {
+    for (var i = 0; i < 4 && i < data.length; i++) {
+      final int b = data[i];
+      if (b != 0x09 && b != 0x0A && b != 0x0D && (b < 0x20 || b > 0x7E)) return false;
     }
-    final String text;
-    try {
-      text = utf8.decode(Uint8List.sublistView(line, 0, length));
-    } on FormatException {
-      sink.addError(const ProtocolException(ProtocolViolationKind.malformed, 'Frame is not valid UTF-8'));
-      return;
-    }
-    if (!text.startsWith('{')) {
-      final preview = text.length > 80 ? '${text.substring(0, 80)}…' : text;
-      sink.addError(ProtocolException(ProtocolViolationKind.unexpectedText, 'Unexpected stdout text: "$preview"'));
-      return;
-    }
-    final Object? json;
-    try {
-      json = jsonDecode(text);
-    } on FormatException catch (e) {
-      sink.addError(ProtocolException(ProtocolViolationKind.malformed, 'Frame is not valid JSON: ${e.message}'));
-      return;
-    }
-    if (json is! Map<String, Object?>) {
-      sink.addError(const ProtocolException(ProtocolViolationKind.malformed, 'Frame is not a JSON object'));
-      return;
-    }
-    try {
-      sink.add(ProtocolFrame.fromJson(json));
-    } on ProtocolException catch (e) {
-      sink.addError(e);
-    }
+    return true;
   }
 }

@@ -1,16 +1,20 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import mangabackup.tachi.extensions.Digests
 import mangabackup.tachi.host.HostSettings
 import mangabackup.tachi.host.InMemorySharedPreferences
 import mangabackup.tachi.protocol.ArtifactBinding
+import mangabackup.tachi.protocol.ArtifactPrepareRequest
+import mangabackup.tachi.protocol.DisposeRequest
 import mangabackup.tachi.protocol.ErrorCode
+import mangabackup.tachi.protocol.ProtocolViolation
+import mangabackup.tachi.protocol.SettingValue
+import mangabackup.tachi.protocol.SettingsPayload
+import mangabackup.tachi.protocol.SettingsUpdateRequest
+import mangabackup.tachi.protocol.SourceSettingsScope
+import mangabackup.tachi.protocol.StringList
+import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerError
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -28,10 +32,10 @@ class ExtensionHostTest {
                     val input = if (kind == "jar") TestSupport.jar(q) else TestSupport.apk(q)
                     val (binding, staged) = h.prepare(q.packageId, input, kind, q.version)
                     val loaded = h.load(q.packageId, staged, binding)
-                    assertEquals(TestSupport.indexIds(q), loaded.sources.map { it["sourceId"]!!.jsonPrimitive.content }.toSet(), "${q.dir} $kind")
-                    val caps = loaded.sources.first()["capabilities"]!!.jsonObject
-                    assertEquals(listOf("tachi-1.6"), caps["apiFamilies"]!!.jsonArray.map { it.jsonPrimitive.content })
-                    if (q == TestSupport.MANGAFIRE) assertEquals("true", caps["requiresBrowser"]!!.jsonPrimitive.content)
+                    assertEquals(TestSupport.indexIds(q), loaded.sources.map { it.sourceId }.toSet(), "${q.dir} $kind")
+                    val caps = loaded.sources.first().capabilities
+                    assertEquals(listOf("tachi-1.6"), caps.apiFamilies)
+                    if (q == TestSupport.MANGAFIRE) assertTrue(caps.requiresBrowser)
                 }
             }
         }
@@ -43,12 +47,18 @@ class ExtensionHostTest {
             val q = TestSupport.WEEBCENTRAL
             val out = File(TestSupport.tempDir("refuse"), "out.jar")
             val e = assertThrows<WorkerError> {
-                h.client.call("artifact.prepare", q.packageId, buildJsonObject {
-                    put("artifact", mangabackup.tachi.protocol.Wire.encode(ArtifactBinding("00".repeat(32), "jar", q.version)))
-                    put("inputPath", TestSupport.jar(q).absolutePath)
-                    put("outputPath", out.absolutePath)
-                    put("trustedSigners", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(TestSupport.KEIYOUSHI_SIGNER))))
-                })
+                h.client.call(
+                    "artifact.prepare",
+                    q.packageId,
+                    Wire.encode(
+                        ArtifactPrepareRequest(
+                            artifact = ArtifactBinding("00".repeat(32), "jar", q.version),
+                            inputPath = TestSupport.jar(q).absolutePath,
+                            outputPath = out.absolutePath,
+                            trustedSigners = listOf(TestSupport.KEIYOUSHI_SIGNER),
+                        ),
+                    ),
+                )
             }
             assertEquals(ErrorCode.ARTIFACT_INCOMPATIBLE, e.code)
             assertFalse(out.exists())
@@ -67,7 +77,7 @@ class ExtensionHostTest {
                 for (signers in listOf(null, emptyList(), listOf("ab".repeat(32)))) {
                     val out = File(TestSupport.tempDir("trust"), "out.jar")
                     val e = assertThrows<WorkerError>("$kind with $signers") {
-                        h.client.call("artifact.prepare", q.packageId, h.prepareRequest(input, kind, q.version, out, signers))
+                        h.client.call("artifact.prepare", q.packageId, Wire.encode(h.prepareRequest(input, kind, q.version, out, signers)))
                     }
                     assertEquals(ErrorCode.ARTIFACT_INCOMPATIBLE, e.code, "$kind with $signers")
                     assertFalse(out.exists())
@@ -97,11 +107,11 @@ class ExtensionHostTest {
         }
         WorkerHarness(site).use { h ->
             val pkg = h.loadFixture("legacy")
-            assertEquals(listOf("tachi-1.5"), pkg.sources.first()["capabilities"]!!.jsonObject["apiFamilies"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(listOf("tachi-1.5"), pkg.sources.first().capabilities.apiFamilies)
             val hit = h.hits(h.search(pkg, "x")).single()
             val details = h.details(pkg, hit)
-            assertEquals("Legacy Title", details["metadata"]!!.jsonObject["title"]!!.jsonPrimitive.content)
-            assertEquals("Chapter 1", details["chapters"]!!.jsonArray[0].jsonObject["title"]!!.jsonPrimitive.content)
+            assertEquals("Legacy Title", details.metadata.title)
+            assertEquals("Chapter 1", details.chapters[0].title)
         }
     }
 
@@ -125,12 +135,12 @@ class ExtensionHostTest {
         WorkerHarness(FakeSite().transport()).use { h ->
             val pkg = h.loadFixture("multi")
             val hit = h.hits(h.search(pkg, "q"))[0]
-            assertEquals("A, B", hit["ref"]!!.jsonObject["context"]!!.jsonObject["genre"]!!.jsonPrimitive.content)
+            assertEquals("A, B", hit.ref.contextObject()["genre"]!!.jsonPrimitive.content)
             for (useHandle in listOf(true, false)) {
-                val meta = h.details(pkg, hit, useHandle)["metadata"]!!.jsonObject
-                assertEquals("One:q", meta["title"]!!.jsonPrimitive.content)
-                assertEquals(listOf("A", "B"), meta["tags"]!!.jsonArray.map { it.jsonPrimitive.content }, "genre kept from search")
-                assertEquals("details of /m/One", meta["description"]!!.jsonPrimitive.content)
+                val meta = h.details(pkg, hit, useHandle).metadata
+                assertEquals("One:q", meta.title)
+                assertEquals(listOf("A", "B"), meta.tags, "genre kept from search")
+                assertEquals("details of /m/One", meta.description)
             }
         }
     }
@@ -175,12 +185,25 @@ class ExtensionHostTest {
 
     @Test
     fun `settings payloads decode string sets and source scopes, and slash keys are plain keys`() {
-        val decoded = mangabackup.tachi.protocol.Wire.decode<mangabackup.tachi.protocol.SettingsPayload>(
-            kotlinx.serialization.json.Json.parseToJsonElement(
-                """{"values":{"tags":["b","a","b"],"source_1/lang":"literal","lang":"en"},"secrets":{},
-                  |"sources":{"1":{"values":{"tags":["z"]},"secrets":{"password":"p"}},"2":{}},"revision":"r"}""".trimMargin(),
-            ).jsonObject,
-        ).toHostSettings()
+        val raw = Wire.encode(
+            SettingsPayload(
+                values = mapOf(
+                    "tags" to SettingValue(stringList = StringList(listOf("b", "a", "b"))),
+                    "source_1/lang" to SettingValue(stringVal = "literal"),
+                    "lang" to SettingValue(stringVal = "en"),
+                ),
+                secrets = emptyMap(),
+                sources = mapOf(
+                    "1" to SourceSettingsScope(
+                        values = mapOf("tags" to SettingValue(stringList = StringList(listOf("z")))),
+                        secrets = mapOf("password" to "p"),
+                    ),
+                    "2" to SourceSettingsScope(),
+                ),
+                revision = "r",
+            ),
+        )
+        val decoded = Wire.decode<SettingsPayload>(raw).toHostSettings()
         val one = InMemorySharedPreferences(decoded.seedFor("source_1"))
         val two = InMemorySharedPreferences(decoded.seedFor("source_2"))
         assertEquals(setOf("z"), one.getStringSet("tags", null))
@@ -190,27 +213,33 @@ class ExtensionHostTest {
         assertEquals("en", one.getString("lang", null), "the retired storeName/key convention no longer scopes")
         assertEquals("literal", two.getString("source_1/lang", null))
         assertThrows<ClassCastException> { two.getString("tags", null) }
-        for (bad in listOf("""[1]""", """["a",null]""", """[["a"]]""")) {
-            assertThrows<mangabackup.tachi.protocol.ProtocolViolation>(bad) {
-                mangabackup.tachi.protocol.Wire.decode<mangabackup.tachi.protocol.SettingsPayload>(
-                    kotlinx.serialization.json.Json.parseToJsonElement("""{"values":{"k":$bad},"secrets":{},"revision":"r"}""").jsonObject,
-                ).toHostSettings()
-            }
+        assertThrows<ProtocolViolation> {
+            SettingsPayload(values = mapOf("k" to SettingValue()), revision = "r").toHostSettings()
         }
     }
 
     @Test
     fun `package load and settings update seed each source_id store from its effective settings, string sets included`() {
         WorkerHarness().use { h ->
-            fun titles(pkg: WorkerHarness.Loaded) = listOf("101", "102").map { h.hits(h.search(pkg, "q", sourceId = it))[0]["title"]!!.jsonPrimitive.content }
+            fun titles(pkg: WorkerHarness.Loaded) = listOf("101", "102").map { h.hits(h.search(pkg, "q", sourceId = it))[0].title }
             val pkg = h.loadFixture("prefs", settings = h.settings(
                 values = mapOf("lang" to "en", "tags" to listOf("b", "a")),
                 sources = mapOf("102" to (mapOf<String, Any>("lang" to "ja", "tags" to listOf("z")) to mapOf("password" to "pw"))),
             ))
             assertEquals(listOf("lang=en;tags=a,b;password=unset", "lang=ja;tags=z;password=set"), titles(pkg))
-            h.client.call("settings.update", pkg.packageId, buildJsonObject {
-                put("settings", h.settings(values = mapOf("lang" to "fr"), sources = mapOf("101" to (mapOf<String, Any>("tags" to listOf("c")) to emptyMap())), revision = "rev-2"))
-            })
+            h.client.call(
+                "settings.update",
+                pkg.packageId,
+                Wire.encode(
+                    SettingsUpdateRequest(
+                        settings = h.settings(
+                            values = mapOf("lang" to "fr"),
+                            sources = mapOf("101" to (mapOf<String, Any>("tags" to listOf("c")) to emptyMap())),
+                            revision = "rev-2",
+                        ),
+                    ),
+                ),
+            )
             assertEquals(listOf("lang=fr;tags=c;password=unset", "lang=fr;tags=;password=unset"), titles(pkg.copy(revision = "rev-2")))
         }
     }
@@ -220,22 +249,32 @@ class ExtensionHostTest {
         WorkerHarness(FakeSite().transport()).use { h ->
             val pkg = h.loadFixture("a")
             val hit = h.hits(h.search(pkg, "setpref:one"))[0]
-            assertTrue(h.hits(h.search(pkg, "x"))[0]["title"]!!.jsonPrimitive.content.contains("[a/one]"))
-            val sourceId = pkg.sources.first()["sourceId"]!!.jsonPrimitive.content
-            h.client.call("settings.update", pkg.packageId, buildJsonObject {
-                put("settings", h.settings(sources = mapOf(sourceId to (mapOf<String, Any>("mark" to "seeded") to emptyMap())), revision = "rev-2"))
-            })
+            assertTrue(h.hits(h.search(pkg, "x"))[0].title.contains("[a/one]"))
+            val sourceId = pkg.sources.first().sourceId
+            h.client.call(
+                "settings.update",
+                pkg.packageId,
+                Wire.encode(
+                    SettingsUpdateRequest(
+                        settings = h.settings(
+                            sources = mapOf(sourceId to (mapOf<String, Any>("mark" to "seeded") to emptyMap())),
+                            revision = "rev-2",
+                        ),
+                    ),
+                ),
+            )
             val updated = pkg.copy(revision = "rev-2")
-            assertTrue(h.hits(h.search(updated, "x"))[0]["title"]!!.jsonPrimitive.content.contains("[a/seeded]"), "snapshot replaced extension writes")
+            assertTrue(h.hits(h.search(updated, "x"))[0].title.contains("[a/seeded]"), "snapshot replaced extension writes")
             assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.details(updated, hit) }.code, "ref confirmed under rev-1")
 
             val fresh = h.hits(h.search(updated, "y"))[0]
-            h.client.call("dispose", pkg.packageId, buildJsonObject {
-                put("source", h.identity(updated))
-                put("handles", kotlinx.serialization.json.JsonArray(listOf(fresh["handle"]!!)))
-            })
+            h.client.call(
+                "dispose",
+                pkg.packageId,
+                Wire.encode(DisposeRequest(source = h.identity(updated), handles = listOf(fresh.handle!!), hasHandles = true)),
+            )
             assertEquals(ErrorCode.STALE_REFERENCE, assertThrows<WorkerError> { h.details(updated, fresh) }.code, "disposed handle")
-            assertEquals("Details /m/1", h.details(updated, fresh, useHandle = false)["metadata"]!!.jsonObject["title"]!!.jsonPrimitive.content, "durable ref survives dispose")
+            assertEquals("Details /m/1", h.details(updated, fresh, useHandle = false).metadata.title, "durable ref survives dispose")
 
             h.client.call("package.unload", pkg.packageId)
             assertEquals(ErrorCode.RUNTIME_UNAVAILABLE, assertThrows<WorkerError> { h.search(updated, "z") }.code)

@@ -1,8 +1,10 @@
 // A fake source worker for supervisor tests. Compiled to a native executable
 // by the tests and launched as a real subprocess.
 //
-// Deliberately imports only dart: libraries and re-implements the wire format,
-// so the supervisor's codec is checked against an independent implementation.
+// Speaks worker protocol v1 (`proto/worker_rpc.proto`, 4-byte big-endian
+// length-prefixed binary Protobuf frames) for all real protocol operations;
+// test-only `echo`/`stats` directives carry UTF-8 JSON inside the RpcFrame
+// payload/ok bytes.
 //
 // Arguments:
 //   --bad-version          answer the handshake with protocol version 2
@@ -14,33 +16,23 @@
 //   --malformed-load=ID    answer package.load for ID with a malformed reply
 //   --limits=JSON          report this handshake `limits` object
 //   --prepare-lie          artifact.prepare reports a digest that is not the output's
-//
-// Every event the worker receives is recorded (stats `events`); a reply to a
-// `fake.reverse` request carries `eventsAtReply`, the event ops seen before
-// the reverse reply arrived. `fake.errorTrust` answers artifact-incompatible
-// with that `trust` reason.
-//
-// artifact.prepare copies inputPath to outputPath, echoes the input binding
-// (a copy keeps its digest) and records trustedSigners; it never needs the
-// package to be loaded.
-//
-// settings.update fails when the new settings' values contain
-// `"failUpdate": true`.
-//
-// Request payload `fake` object selects a behaviour (see _run).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 
 int _gen = 0;
 final Map<String, Completer<void>> _cancels = <String, Completer<void>>{};
-final Map<String, Completer<Map<String, Object?>>> _reverse = <String, Completer<Map<String, Object?>>>{};
-final Map<String, Map<String, Object?>> _held = <String, Map<String, Object?>>{};
+final Map<String, Completer<pb.RpcFrame>> _reverse = <String, Completer<pb.RpcFrame>>{};
+final Map<String, pb.RpcFrame> _held = <String, pb.RpcFrame>{};
 final Set<String> _issuedHandles = <String>{};
 final Map<String, int> _activePerPackage = <String, int>{};
 final Map<String, int> _maxPerPackage = <String, int>{};
 final Map<String, String> _loaded = <String, String>{};
-final Map<String, Object?> _settings = <String, Object?>{};
+final Map<String, Map<String, Object?>> _settings = <String, Map<String, Object?>>{};
 final List<Object?> _disposed = <Object?>[];
 final List<Object?> _prepared = <Object?>[];
 final List<Map<String, Object?>> _events = <Map<String, Object?>>[];
@@ -49,23 +41,38 @@ int _maxActive = 0;
 int _handleCounter = 0;
 int _reverseCounter = 0;
 
-/// IDs of requests currently waiting on a reverse reply.
 final List<String> _inFlightReverse = <String>[];
 late List<String> _args;
 
-void _write(Map<String, Object?> frame) {
-  stdout.add(utf8.encode('${jsonEncode(frame)}\n'));
+Uint8List _frameBytes(pb.RpcFrame frame) {
+  final Uint8List body = frame.writeToBuffer();
+  final out = Uint8List(4 + body.length);
+  ByteData.sublistView(out, 0, 4).setUint32(0, body.length);
+  out.setRange(4, out.length, body);
+  return out;
 }
 
-Map<String, Object?> _res(String id, {Map<String, Object?>? ok, String? errCode, String? errMessage, int? gen}) =>
-    <String, Object?>{
-      'v': 1,
-      't': 'res',
-      'id': id,
-      'gen': gen ?? _gen,
-      if (errCode == null) 'ok': ok ?? <String, Object?>{},
-      if (errCode != null) 'err': <String, Object?>{'code': errCode, 'message': errMessage ?? errCode},
-    };
+void _write(pb.RpcFrame frame) {
+  stdout.add(_frameBytes(frame));
+}
+
+Uint8List _jsonBytes(Map<String, Object?> map) => Uint8List.fromList(utf8.encode(jsonEncode(map)));
+
+pb.RpcFrame _res(
+  String id, {
+  Uint8List? ok,
+  String? errCode,
+  String? errMessage,
+  String? errTrust,
+  int? gen,
+}) => pb.RpcFrame(
+  version: 1,
+  type: pb.FrameType.FRAME_TYPE_RES,
+  id: id,
+  gen: Int64(gen ?? _gen),
+  ok: errCode == null ? (ok ?? Uint8List(0)) : null,
+  err: errCode == null ? null : pb.RpcError(code: errCode, message: errMessage ?? errCode, trust: errTrust),
+);
 
 String? _arg(String name) {
   for (final String a in _args) {
@@ -74,47 +81,95 @@ String? _arg(String name) {
   return null;
 }
 
+Map<String, Object?> _settingsToMap(pb.SettingsPayload s) {
+  Object? decodeVal(pb.SettingValue v) {
+    if (v.hasStringVal()) return v.stringVal;
+    if (v.hasBoolVal()) return v.boolVal;
+    if (v.hasIntVal()) return v.intVal.toInt();
+    if (v.hasStringList()) return v.stringList.values;
+    return null;
+  }
+
+  return <String, Object?>{
+    'values': <String, Object?>{
+      for (final MapEntry<String, pb.SettingValue> e in s.values.entries) e.key: decodeVal(e.value),
+    },
+    'secrets': Map<String, String>.from(s.secrets),
+    'revision': s.revision,
+    if (s.sources.isNotEmpty)
+      'sources': <String, Object?>{
+        for (final MapEntry<String, pb.SourceSettingsScope> e in s.sources.entries)
+          e.key: <String, Object?>{
+            'values': <String, Object?>{
+              for (final MapEntry<String, pb.SettingValue> v in e.value.values.entries) v.key: decodeVal(v.value),
+            },
+            'secrets': Map<String, String>.from(e.value.secrets),
+          },
+      },
+  };
+}
+
 Future<void> main(List<String> args) async {
   _args = args;
   if (args.contains('--startup-garbage')) stdout.writeln('worker starting up');
-  final pending = <int>[];
+  final buffer = BytesBuilder(copy: false);
   await for (final List<int> chunk in stdin) {
-    for (final b in chunk) {
-      if (b != 0x0A) {
-        pending.add(b);
-        continue;
+    if (chunk.isEmpty) continue;
+    buffer.add(chunk);
+    while (buffer.length >= 4) {
+      final Uint8List data = buffer.takeBytes();
+      final int len = ByteData.sublistView(data, 0, 4).getUint32(0);
+      if (data.length < 4 + len) {
+        buffer.add(data);
+        break;
       }
-      final frame = jsonDecode(utf8.decode(pending)) as Map<String, Object?>;
-      pending.clear();
+      final body = Uint8List.sublistView(data, 4, 4 + len);
+      if (data.length > 4 + len) {
+        buffer.add(Uint8List.sublistView(data, 4 + len));
+      }
+      final frame = pb.RpcFrame.fromBuffer(body);
       unawaited(_dispatch(frame));
     }
   }
   exit(0);
 }
 
-Future<void> _dispatch(Map<String, Object?> frame) async {
-  final type = frame['t']! as String;
-  final id = frame['id']! as String;
-  switch (type) {
-    case 'cancel':
+bool _isJsonDirective(Uint8List payload) => payload.isNotEmpty && payload.first == 0x7B;
+
+Future<void> _dispatch(pb.RpcFrame frame) async {
+  final String id = frame.id;
+  switch (frame.type) {
+    case pb.FrameType.FRAME_TYPE_CANCEL:
       _cancels[id]?.complete();
       return;
-    case 'rres':
+    case pb.FrameType.FRAME_TYPE_RRES:
       _reverse.remove(id)?.complete(frame);
       return;
-    case 'event':
+    case pb.FrameType.FRAME_TYPE_EVENT:
       _onEvent(frame);
       return;
-    case 'req':
+    case pb.FrameType.FRAME_TYPE_REQ:
       break;
     default:
       return;
   }
-  final op = frame['op']! as String;
-  final Map<String, Object?> payload = (frame['payload'] as Map<String, Object?>?) ?? <String, Object?>{};
+  final String op = frame.op;
+  final payload = Uint8List.fromList(frame.payload);
+  final String? pkg = frame.hasPkg() ? frame.pkg : null;
+
+  // Test-only JSON directive shortcut (used by background_gate_test on real ops
+  // and by worker_supervisor_test on `echo`).
+  if (_isJsonDirective(payload)) {
+    final map = jsonDecode(utf8.decode(payload)) as Map<String, Object?>;
+    if (op == 'echo' || map.containsKey('fake')) {
+      await _runDirective(id, pkg, op, map);
+      return;
+    }
+  }
+
   switch (op) {
     case 'handshake':
-      _gen = frame['gen']! as int;
+      _gen = frame.gen.toInt();
       final String? waitFile = _arg('handshake-wait');
       if (waitFile != null) {
         while (!File(waitFile).existsSync()) {
@@ -122,50 +177,59 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
         }
       }
       if (args.contains('--bad-version')) {
-        _write(<String, Object?>{'v': 2, 't': 'res', 'id': id, 'gen': _gen, 'ok': <String, Object?>{}});
+        _write(pb.RpcFrame(version: 2, type: pb.FrameType.FRAME_TYPE_RES, id: id, gen: Int64(_gen), ok: Uint8List(0)));
         return;
       }
       if (args.contains('--bad-handshake')) {
-        _write(_res(id, ok: <String, Object?>{'protocolVersion': 1, 'worker': 'fake'}));
+        _write(_res(id, ok: pb.HandshakeResponse(protocolVersion: 1, worker: 'fake').writeToBuffer()));
         return;
       }
-      final String? limits = _arg('limits');
+      final String? limitsArg = _arg('limits');
+      pb.WorkerReportedLimits? limitsProto;
+      if (limitsArg != null) {
+        final raw = jsonDecode(limitsArg) as Map<String, Object?>;
+        limitsProto = pb.WorkerReportedLimits(
+          poolSize: raw['poolSize'] as int?,
+          operationDeadlineMs: raw['operationDeadlineMs'] == null ? null : Int64(raw['operationDeadlineMs']! as int),
+          cancelGraceMs: raw['cancelGraceMs'] == null ? null : Int64(raw['cancelGraceMs']! as int),
+          interactionTimeoutMs: raw['interactionTimeoutMs'] == null ? null : Int64(raw['interactionTimeoutMs']! as int),
+          shutdownGraceMs: raw['shutdownGraceMs'] == null ? null : Int64(raw['shutdownGraceMs']! as int),
+        );
+      }
       _write(
         _res(
           id,
-          ok: <String, Object?>{
-            'protocolVersion': 1,
-            'worker': 'fake',
-            'pid': pid,
-            'capabilities': <String, Object?>{
-              'apiFamilies': <String>['fake-1'],
-              'browser': true,
-            },
-            if (limits != null) 'limits': jsonDecode(limits),
-          },
+          ok: pb.HandshakeResponse(
+            protocolVersion: 1,
+            worker: 'fake',
+            pid: Int64(pid),
+            capabilities: pb.WorkerCapabilities(apiFamilies: <String>['fake-1'], browser: true),
+            limits: limitsProto,
+          ).writeToBuffer(),
         ),
       );
       return;
     case 'artifact.prepare':
-      final artifact = payload['artifact']! as Map<String, Object?>;
+      final req = pb.ArtifactPrepareRequest.fromBuffer(payload);
       _prepared.add(<String, Object?>{
-        'pkg': frame['pkg'],
-        'loaded': _loaded.containsKey(frame['pkg']),
-        'trustedSigners': payload['trustedSigners'],
+        'pkg': pkg,
+        'loaded': _loaded.containsKey(pkg),
+        'trustedSigners': req.trustedSigners,
       });
-      File(payload['outputPath']! as String).writeAsBytesSync(File(payload['inputPath']! as String).readAsBytesSync());
+      File(req.outputPath).writeAsBytesSync(File(req.inputPath).readAsBytesSync());
+      final artifact = pb.ArtifactBinding(
+        sha256: args.contains('--prepare-lie') ? '0' * 64 : req.artifact.sha256,
+        kind: 'jar',
+        version: req.artifact.version,
+      );
       _write(
         _res(
           id,
-          ok: <String, Object?>{
-            'artifact': <String, Object?>{
-              ...artifact,
-              if (args.contains('--prepare-lie')) 'sha256': '0' * 64,
-              'kind': 'jar',
-            },
-            'producer': 'fake-prepare',
-            'converterVersion': 'fake.1',
-          },
+          ok: pb.ArtifactPrepareResponse(
+            artifact: artifact,
+            producer: 'fake-prepare',
+            converterVersion: 'fake.1',
+          ).writeToBuffer(),
         ),
       );
       return;
@@ -178,7 +242,7 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
       _write(
         _res(
           id,
-          ok: <String, Object?>{
+          ok: _jsonBytes(<String, Object?>{
             'pid': pid,
             'maxActive': _maxActive,
             'maxPerPackage': _maxPerPackage,
@@ -187,70 +251,78 @@ Future<void> _dispatch(Map<String, Object?> frame) async {
             'disposed': _disposed,
             'prepared': _prepared,
             'events': _events,
-          },
+          }),
         ),
       );
       return;
     case 'package.load':
-      final pkg = frame['pkg']! as String;
-      if (_arg('fail-package') == pkg) {
-        _write(_res(id, errCode: 'artifact-incompatible', errMessage: 'fake load failure for $pkg'));
+      final req = pb.PackageLoadRequest.fromBuffer(payload);
+      final String pkgId = pkg!;
+      if (_arg('fail-package') == pkgId) {
+        _write(_res(id, errCode: 'artifact-incompatible', errMessage: 'fake load failure for $pkgId'));
         return;
       }
-      _loaded[pkg] = (payload['artifact'] as Map<String, Object?>?)?['sha256'] as String? ?? '';
-      _settings[pkg] = payload['settings'];
-      if (_arg('malformed-load') == pkg) {
-        _write(_res(id, ok: <String, Object?>{'sources': 'not a list'}));
+      _loaded[pkgId] = req.artifact.sha256;
+      _settings[pkgId] = _settingsToMap(req.settings);
+      if (_arg('malformed-load') == pkgId) {
+        _write(_res(id, ok: Uint8List.fromList(<int>[0xFF, 0xFF, 0xFF])));
         return;
       }
       _write(
         _res(
           id,
-          ok: <String, Object?>{
-            'sources': <Object?>[
-              <String, Object?>{
-                'sourceId': '9223372036854775807',
-                'name': 'Fake $pkg',
-                'capabilities': <String, Object?>{
-                  'operations': <String>['search', 'mangaDetails', 'chapterList'],
-                },
-              },
+          ok: pb.PackageLoadResponse(
+            sources: <pb.LoadedSource>[
+              pb.LoadedSource(
+                sourceId: '9223372036854775807',
+                name: 'Fake $pkgId',
+                capabilities: pb.SourceCapabilities(operations: <String>['search', 'mangaDetails', 'chapterList']),
+              ),
             ],
-          },
+          ).writeToBuffer(),
         ),
       );
       return;
     case 'package.unload':
-      final pkg = frame['pkg']! as String;
-      _loaded.remove(pkg);
-      _settings.remove(pkg);
+      final String pkgId = pkg!;
+      _loaded.remove(pkgId);
+      _settings.remove(pkgId);
       _write(_res(id));
       return;
     case 'settings.update':
-      final pkg = frame['pkg']! as String;
-      if (!_loaded.containsKey(pkg)) {
-        _write(_res(id, errCode: 'stale-reference', errMessage: 'package $pkg is not loaded'));
+      final req = pb.SettingsUpdateRequest.fromBuffer(payload);
+      final String pkgId = pkg!;
+      if (!_loaded.containsKey(pkgId)) {
+        _write(_res(id, errCode: 'stale-reference', errMessage: 'package $pkgId is not loaded'));
         return;
       }
-      final settings = payload['settings']! as Map<String, Object?>;
-      if ((settings['values']! as Map<String, Object?>)['failUpdate'] == true) {
+      if (req.settings.values['failUpdate']?.boolVal == true) {
         _write(_res(id, errCode: 'source-error', errMessage: 'fake settings update failure'));
         return;
       }
-      _settings[pkg] = settings;
+      _settings[pkgId] = _settingsToMap(req.settings);
       _write(_res(id));
       return;
     case 'dispose':
-      _disposed.add(<String, Object?>{'pkg': frame['pkg'], 'handles': payload['handles']});
+      final req = pb.DisposeRequest.fromBuffer(payload);
+      _disposed.add(<String, Object?>{'pkg': pkg, 'handles': req.hasHandles ? req.handles : null});
       _write(_res(id));
       return;
+    case 'search':
+      _write(_searchReply(id, pb.SearchRequest.fromBuffer(payload)));
+      return;
+    case 'details':
+      _write(_detailsReply(id, pb.DetailsRequest.fromBuffer(payload)));
+      return;
+    default:
+      _write(_res(id, errCode: 'unsupported-api', errMessage: 'unknown op $op'));
+      return;
   }
-  await _run(id, frame['pkg'] as String?, op, payload);
 }
 
 List<String> get args => _args;
 
-Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payload) async {
+Future<void> _runDirective(String id, String? pkg, String op, Map<String, Object?> payload) async {
   final Map<String, Object?> fake = (payload['fake'] as Map<String, Object?>?) ?? <String, Object?>{};
   final cancel = Completer<void>();
   _cancels[id] = cancel;
@@ -263,7 +335,6 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
     if (fake['stderr'] case final String text) {
       final List<int> bytes = utf8.encode('$text\n');
       if (fake['stderrSplit'] == true) {
-        // Two chunks split mid-line, so redaction must reassemble the line.
         final int mid = bytes.length ~/ 2;
         stderr.add(bytes.sublist(0, mid));
         await stderr.flush();
@@ -271,13 +342,11 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
         stderr.add(bytes.sublist(mid));
         await stderr.flush();
       } else {
-        // No flush: concurrent flushes on one IOSink throw.
         stderr.add(bytes);
       }
     }
     if (fake['crash'] == true) exit(3);
     if (fake['crashOnce'] case final String marker) {
-      // Crash the first time only, so the re-queued attempt succeeds.
       if (!File(marker).existsSync()) {
         File(marker).writeAsStringSync('crashed');
         exit(3);
@@ -288,15 +357,17 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
       return;
     }
     if (fake['orphanReverse'] == true) {
-      _write(<String, Object?>{
-        'v': 1,
-        't': 'rreq',
-        'id': 'r-orphan',
-        'gen': _gen,
-        'op': 'host.browser.evaluate',
-        'of': 'no-such-request',
-        'payload': <String, Object?>{},
-      });
+      _write(
+        pb.RpcFrame(
+          version: 1,
+          type: pb.FrameType.FRAME_TYPE_RREQ,
+          id: 'r-orphan',
+          gen: Int64(_gen),
+          op: 'host.browser.evaluate',
+          of: 'no-such-request',
+          payload: Uint8List(0),
+        ),
+      );
       return;
     }
     if (fake['stdoutText'] case final String text) {
@@ -304,13 +375,7 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
       return;
     }
     if (fake['errorTrust'] case final String reason) {
-      _write(<String, Object?>{
-        'v': 1,
-        't': 'res',
-        'id': id,
-        'gen': _gen,
-        'err': <String, Object?>{'code': 'artifact-incompatible', 'message': 'untrusted signer', 'trust': reason},
-      });
+      _write(_res(id, errCode: 'artifact-incompatible', errMessage: 'untrusted signer', errTrust: reason));
       return;
     }
     if (fake['errorMessage'] case final String message) {
@@ -318,7 +383,8 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
       return;
     }
     if (fake['malformed'] == true) {
-      stdout.add(utf8.encode('{"v":1,"t":"res",\n'));
+      final bad = Uint8List.fromList(<int>[0, 0, 0, 3, 0xFF, 0xFF, 0xFF]);
+      stdout.add(bad);
       return;
     }
     if (fake['unknownReply'] == true) {
@@ -326,7 +392,7 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
       return;
     }
     if (fake['hang'] == true) {
-      await Completer<void>().future; // never settles, ignores cancel
+      await Completer<void>().future;
     }
     if (fake['hangUntilCancel'] == true) {
       await cancel.future;
@@ -341,57 +407,63 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
       }
     }
     if (fake['batch'] case final String tag) {
-      // Hold this reply until another request with the same tag arrives, then
-      // write both replies in a single write.
-      final Map<String, Object?>? otherReply = _held.remove(tag);
-      final Map<String, Object?> mine = _res(id, ok: <String, Object?>{'echo': payload['value']});
+      final pb.RpcFrame? otherReply = _held.remove(tag);
+      final pb.RpcFrame mine = _res(id, ok: _jsonBytes(<String, Object?>{'echo': payload['value']}));
       if (otherReply == null) {
         _held[tag] = mine;
         return;
       }
-      stdout.add(utf8.encode('${jsonEncode(otherReply)}\n${jsonEncode(mine)}\n'));
+      stdout.add(<int>[..._frameBytes(otherReply), ..._frameBytes(mine)]);
       return;
     }
     if (fake['reverse'] case final Map<String, Object?> reverse) {
       final rid = 'r${++_reverseCounter}';
-      final done = Completer<Map<String, Object?>>();
+      final done = Completer<pb.RpcFrame>();
       _reverse[rid] = done;
       _inFlightReverse.add(id);
-      _write(<String, Object?>{
-        'v': 1,
-        't': 'rreq',
-        'id': rid,
-        'gen': _gen,
-        'op': reverse['op'],
-        'of': id,
-        'payload': reverse['payload'] ?? <String, Object?>{},
-      });
-      final Map<String, Object?> reply = await done.future;
+      final Uint8List reqPayload = reverse['payloadB64'] is String
+          ? base64Decode(reverse['payloadB64']! as String)
+          : Uint8List(0);
+      _write(
+        pb.RpcFrame(
+          version: 1,
+          type: pb.FrameType.FRAME_TYPE_RREQ,
+          id: rid,
+          gen: Int64(_gen),
+          op: reverse['op']! as String,
+          of: id,
+          payload: reqPayload,
+        ),
+      );
+      final pb.RpcFrame reply = await done.future;
       _inFlightReverse.remove(id);
       _write(
         _res(
           id,
-          ok: <String, Object?>{
-            'reverse': reply['ok'],
-            'reverseError': reply['err'],
+          ok: _jsonBytes(<String, Object?>{
+            if (reply.hasOk()) 'reverseB64': base64Encode(reply.ok),
+            if (reply.hasErr())
+              'reverseError': <String, Object?>{
+                'code': reply.err.code,
+                'message': reply.err.message,
+                if (reply.err.hasOperation()) 'operation': reply.err.operation,
+                if (reply.err.hasTrust()) 'trust': reply.err.trust,
+              },
             'eventsAtReply': <Object?>[for (final Map<String, Object?> e in _events) e['op']],
-          },
+          }),
         ),
       );
       return;
     }
-    final Map<String, Object?> reply = switch (op) {
-      'echo' => _res(id, ok: <String, Object?>{'echo': payload['value']}),
-      'search' => _searchReply(id, pkg, payload),
-      'details' => _detailsReply(id, pkg, payload),
-      _ => _res(id, errCode: 'unsupported-api', errMessage: 'unknown op $op'),
-    };
-    if (fake['wrongGen'] == true) reply['gen'] = _gen + 1;
+    pb.RpcFrame reply = _res(id, ok: _jsonBytes(<String, Object?>{'echo': payload['value']}));
+    if (fake['wrongGen'] == true) {
+      reply = _res(id, ok: _jsonBytes(<String, Object?>{'echo': payload['value']}), gen: _gen + 1);
+    }
     if (fake['oversized'] case final int size) {
-      reply['ok'] = <String, Object?>{'blob': 'x' * size};
+      reply = _res(id, ok: Uint8List(size));
     }
     if (fake['split'] == true) {
-      final List<int> bytes = utf8.encode('${jsonEncode(reply)}\n');
+      final Uint8List bytes = _frameBytes(reply);
       for (var i = 0; i < bytes.length; i += 3) {
         stdout.add(bytes.sublist(i, i + 3 > bytes.length ? bytes.length : i + 3));
         await stdout.flush();
@@ -406,48 +478,57 @@ Future<void> _run(String id, String? pkg, String op, Map<String, Object?> payloa
   }
 }
 
-Map<String, Object?> _searchReply(String id, String? pkg, Map<String, Object?> payload) {
+pb.RpcFrame _searchReply(String id, pb.SearchRequest req) {
   final handle = 'h$pid-${++_handleCounter}';
   _issuedHandles.add(handle);
-  final source = payload['source']! as Map<String, Object?>;
   return _res(
     id,
-    ok: <String, Object?>{
-      'hits': <Object?>[
-        <String, Object?>{
-          'ref': <String, Object?>{
-            'source': source,
-            'mangaId': 'manga-for-${payload['query']}',
-            'settingsRevision': payload['settingsRevision'],
-            'context': <String, Object?>{'url': '/manga/${payload['query']}'},
-          },
-          'title': 'Result for ${payload['query']}',
-          'handle': handle,
-        },
+    ok: pb.SearchResponse(
+      hits: <pb.SearchHit>[
+        pb.SearchHit(
+          ref: pb.NativeMangaRef(
+            source: req.source,
+            mangaId: 'manga-for-${req.query}',
+            settingsRevision: req.settingsRevision,
+            contextJson: jsonEncode(<String, Object?>{'url': '/manga/${req.query}'}),
+          ),
+          title: 'Result for ${req.query}',
+          handle: handle,
+        ),
       ],
-      'nextCursor': null,
-    },
+    ).writeToBuffer(),
   );
 }
 
-Map<String, Object?> _detailsReply(String id, String? pkg, Map<String, Object?> payload) {
-  final handle = payload['handle'] as String?;
+pb.RpcFrame _detailsReply(String id, pb.DetailsRequest req) {
+  final String? handle = req.hasHandle() ? req.handle : null;
   if (handle != null && !_issuedHandles.contains(handle)) {
     return _res(id, errCode: 'stale-reference', errMessage: 'handle $handle was not issued by worker $pid');
   }
-  final ref = payload['ref']! as Map<String, Object?>;
   return _res(
     id,
-    ok: <String, Object?>{
-      'metadata': <String, Object?>{'title': 'Details of ${ref['mangaId']}'},
-      'chapters': <Object?>[
-        <String, Object?>{'chapterId': 'c1', 'sourceOrder': 0, 'chapterNumber': 1},
+    ok: pb.DetailsResponse(
+      metadata: pb.MangaMetadata(title: 'Details of ${req.ref.mangaId}'),
+      chapters: <pb.NativeChapter>[
+        pb.NativeChapter(chapterId: 'c1', sourceOrder: 0, chapterNumber: 1),
       ],
-      'servedByPid': pid,
-    },
+    ).writeToBuffer(),
   );
 }
 
-void _onEvent(Map<String, Object?> frame) {
-  _events.add(<String, Object?>{'op': frame['op'], 'payload': frame['payload']});
+void _onEvent(pb.RpcFrame frame) {
+  final body = Uint8List.fromList(frame.payload);
+  var payloadMap = const <String, Object?>{};
+  switch (frame.op) {
+    case 'interaction.started':
+      final e = pb.InteractionStartedEvent.fromBuffer(body);
+      payloadMap = <String, Object?>{'of': e.of, if (e.hasTimeoutMs()) 'timeoutMs': e.timeoutMs.toInt()};
+    case 'interaction.ended':
+      final e = pb.InteractionEndedEvent.fromBuffer(body);
+      payloadMap = <String, Object?>{'of': e.of, if (e.hasPausedMs()) 'pausedMs': e.pausedMs.toInt()};
+    case 'host.browser.message':
+      final e = pb.HostBrowserMessageEvent.fromBuffer(body);
+      payloadMap = <String, Object?>{'session': e.session, 'name': e.name, 'message': e.message};
+  }
+  _events.add(<String, Object?>{'op': frame.op, 'payload': payloadMap});
 }

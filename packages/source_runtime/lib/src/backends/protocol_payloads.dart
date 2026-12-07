@@ -1,28 +1,27 @@
 /// Typed supervisor → worker request and response payloads of worker protocol v1
-/// (KTD4).
-///
-/// The supervisor encodes every outgoing request (`toJson`) and strictly decodes
-/// every incoming reply (`fromJson`), throwing [FormatException] on missing
-/// required fields or wrong JSON types while ignoring unknown additive fields.
+/// backed by Protobuf (`proto/worker_rpc.proto`).
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
+import 'package:source_runtime/src/contracts/browser_port.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/source.dart';
 
-/// A JSON object payload.
+/// A Protobuf-encodable payload.
 abstract interface class ProtocolPayload {
-  Map<String, Object?> toJson();
+  Uint8List toProtoBytes();
 }
 
-/// An operation with no data: `{}`.
+/// An operation with no data.
 final class EmptyPayload implements ProtocolPayload {
   const EmptyPayload();
 
-  /// Accepts any object; unknown fields are ignored.
-  factory EmptyPayload.fromJson(Map<String, Object?> _) => const EmptyPayload();
-
   @override
-  Map<String, Object?> toJson() => const <String, Object?>{};
+  Uint8List toProtoBytes() => Uint8List(0);
 }
 
 /// Operations the supervisor sends in `req` frames.
@@ -39,13 +38,8 @@ enum WorkerOperation {
 
   const WorkerOperation(this.wire, {this.perPackage = true, this.requiresLoadedPackage = true});
 
-  /// The frame's `op` value.
   final String wire;
-
-  /// Whether the frame carries `pkg` and runs in that package's queue.
   final bool perPackage;
-
-  /// Whether a worker must already hold the package to serve the operation.
   final bool requiresLoadedPackage;
 }
 
@@ -55,16 +49,119 @@ sealed class WorkerRequest<R extends ProtocolPayload> implements ProtocolPayload
 
   WorkerOperation get operation;
 
-  /// Decodes this operation's `ok` reply.
-  R decodeResponse(Map<String, Object?> ok);
+  R decodeResponse(Uint8List ok);
 }
 
-/// `handshake` request: the protocol versions and frame limit the supervisor
-/// speaks.
+// --- Shared proto conversions ------------------------------------------------
+
+pb.ArtifactBinding artifactToProto(ArtifactBinding a) =>
+    pb.ArtifactBinding(sha256: a.sha256, kind: a.kind, version: a.version);
+
+ArtifactBinding artifactFromProto(pb.ArtifactBinding a) {
+  if (a.sha256.isEmpty || a.kind.isEmpty || a.version.isEmpty) {
+    throw const FormatException('ArtifactBinding is missing sha256, kind, or version');
+  }
+  return ArtifactBinding(sha256: a.sha256, kind: a.kind, version: a.version);
+}
+
+pb.SourceIdentity sourceIdentityToProto(SourceIdentity s) => pb.SourceIdentity(
+  ecosystem: s.ecosystem,
+  packageId: s.packageId,
+  sourceId: s.sourceId,
+  artifact: artifactToProto(s.artifact),
+);
+
+SourceIdentity sourceIdentityFromProto(pb.SourceIdentity s) {
+  if (s.ecosystem.isEmpty || s.packageId.isEmpty || s.sourceId.isEmpty || !s.hasArtifact()) {
+    throw const FormatException('SourceIdentity is missing required fields');
+  }
+  return SourceIdentity(
+    ecosystem: s.ecosystem,
+    packageId: s.packageId,
+    sourceId: s.sourceId,
+    artifact: artifactFromProto(s.artifact),
+  );
+}
+
+pb.NativeMangaRef mangaRefToProto(NativeMangaRef r) => pb.NativeMangaRef(
+  source: sourceIdentityToProto(r.source),
+  mangaId: r.mangaId,
+  settingsRevision: r.settingsRevision,
+  contextJson: jsonEncode(r.context),
+);
+
+NativeMangaRef mangaRefFromProto(pb.NativeMangaRef r) {
+  if (!r.hasSource() || r.mangaId.isEmpty) {
+    throw const FormatException('NativeMangaRef is missing source or mangaId');
+  }
+  final Map<String, Object?> context = r.contextJson.isEmpty
+      ? const <String, Object?>{}
+      : (jsonDecode(r.contextJson) as Map<Object?, Object?>).cast<String, Object?>();
+  return NativeMangaRef(
+    source: sourceIdentityFromProto(r.source),
+    mangaId: r.mangaId,
+    settingsRevision: r.settingsRevision,
+    context: context,
+  );
+}
+
+pb.SettingValue _settingValueToProto(Object value) => switch (value) {
+  final String s => pb.SettingValue(stringVal: s),
+  final bool b => pb.SettingValue(boolVal: b),
+  final int i => pb.SettingValue(intVal: Int64(i)),
+  final Set<String> ss => pb.SettingValue(stringList: pb.StringList(values: ss.toList()..sort())),
+  final List<String> ss => pb.SettingValue(stringList: pb.StringList(values: ss)),
+  _ => throw ArgumentError('Unsupported setting value: ${value.runtimeType}'),
+};
+
+pb.SettingsPayload settingsToProto(SettingsSnapshot s) => pb.SettingsPayload(
+  values: <String, pb.SettingValue>{
+    for (final MapEntry<String, Object> e in s.values.entries) e.key: _settingValueToProto(e.value),
+  },
+  secrets: s.secrets,
+  revision: s.revision,
+  sources: <String, pb.SourceSettingsScope>{
+    for (final MapEntry<String, SourceScopedSettings> e in s.sources.entries)
+      e.key: pb.SourceSettingsScope(
+        values: <String, pb.SettingValue>{
+          for (final MapEntry<String, Object> v in e.value.values.entries) v.key: _settingValueToProto(v.value),
+        },
+        secrets: e.value.secrets,
+      ),
+  },
+);
+
+SourceCapabilities capabilitiesFromProto(pb.SourceCapabilities c) => SourceCapabilities(
+  operations: <SourceOperation>{for (final String op in c.operations) SourceOperation.values.byName(op)},
+  apiFamilies: c.apiFamilies.toSet(),
+  requiresBrowser: c.requiresBrowser,
+);
+
+pb.BrowserCookie browserCookieToProto(BrowserCookie c) => pb.BrowserCookie(
+  name: c.name,
+  value: c.value,
+  domain: c.domain,
+  path: c.path,
+  expires: c.expires?.toUtc().toIso8601String(),
+  secure: c.secure,
+  httpOnly: c.httpOnly,
+);
+
+BrowserCookie browserCookieFromProto(pb.BrowserCookie c) => BrowserCookie(
+  name: c.name,
+  value: c.value,
+  domain: c.hasDomain() ? c.domain : null,
+  path: c.hasPath() ? c.path : null,
+  expires: c.hasExpires() ? DateTime.parse(c.expires) : null,
+  secure: c.secure,
+  httpOnly: c.httpOnly,
+);
+
+// --- Requests & Responses ----------------------------------------------------
+
 final class HandshakeRequest extends WorkerRequest<HandshakeResponse> {
   const HandshakeRequest({required this.protocolVersions, required this.maxFrameBytes});
 
-  /// Major versions the supervisor accepts; the envelope's `v`.
   final List<int> protocolVersions;
   final int maxFrameBytes;
 
@@ -72,16 +169,13 @@ final class HandshakeRequest extends WorkerRequest<HandshakeResponse> {
   WorkerOperation get operation => WorkerOperation.handshake;
 
   @override
-  HandshakeResponse decodeResponse(Map<String, Object?> ok) => HandshakeResponse.fromJson(ok);
+  Uint8List toProtoBytes() =>
+      pb.HandshakeRequest(protocolVersions: protocolVersions, maxFrameBytes: Int64(maxFrameBytes)).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'protocolVersions': protocolVersions,
-    'maxFrameBytes': maxFrameBytes,
-  };
+  HandshakeResponse decodeResponse(Uint8List ok) => HandshakeResponse.fromProto(pb.HandshakeResponse.fromBuffer(ok));
 }
 
-/// `handshake` reply: the version the worker chose and what it can do.
 final class HandshakeResponse implements ProtocolPayload {
   const HandshakeResponse({
     required this.protocolVersion,
@@ -90,16 +184,33 @@ final class HandshakeResponse implements ProtocolPayload {
     this.workerVersion,
     this.pid,
     this.limits,
+    this.hostCompatibility,
+    this.platform,
+    this.networkMode,
   });
 
-  factory HandshakeResponse.fromJson(Map<String, Object?> json) => HandshakeResponse(
-    protocolVersion: _int(json, 'protocolVersion'),
-    worker: _string(json, 'worker'),
-    workerVersion: _optString(json, 'workerVersion'),
-    pid: _optInt(json, 'pid'),
-    capabilities: WorkerCapabilities.fromJson(_object(json, 'capabilities')),
-    limits: json['limits'] == null ? null : WorkerReportedLimits.fromJson(_object(json, 'limits')),
-  );
+  factory HandshakeResponse.fromProto(pb.HandshakeResponse p) {
+    if (p.protocolVersion <= 0 || p.worker.isEmpty) {
+      throw const FormatException('HandshakeResponse is missing protocolVersion or worker');
+    }
+    if (!p.hasCapabilities()) {
+      throw const FormatException('HandshakeResponse is missing capabilities');
+    }
+    return HandshakeResponse(
+      protocolVersion: p.protocolVersion,
+      worker: p.worker,
+      workerVersion: p.hasWorkerVersion() ? p.workerVersion : null,
+      pid: p.hasPid() ? p.pid.toInt() : null,
+      capabilities: WorkerCapabilities(
+        apiFamilies: p.capabilities.apiFamilies.toSet(),
+        browser: p.capabilities.browser,
+      ),
+      limits: p.hasLimits() ? WorkerReportedLimits.fromProto(p.limits) : null,
+      hostCompatibility: p.hasHostCompatibility() ? p.hostCompatibility : null,
+      platform: p.hasPlatform() ? p.platform : null,
+      networkMode: p.hasNetworkMode() ? p.networkMode : null,
+    );
+  }
 
   final int protocolVersion;
   final String worker;
@@ -107,84 +218,88 @@ final class HandshakeResponse implements ProtocolPayload {
   final int? pid;
   final WorkerCapabilities capabilities;
   final WorkerReportedLimits? limits;
+  final String? hostCompatibility;
+  final String? platform;
+  final String? networkMode;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'protocolVersion': protocolVersion,
-    'worker': worker,
-    'workerVersion': workerVersion,
-    'pid': pid,
-    'capabilities': capabilities.toJson(),
-    if (limits case final WorkerReportedLimits l) 'limits': l.toJson(),
-  };
+  Uint8List toProtoBytes() => pb.HandshakeResponse(
+    protocolVersion: protocolVersion,
+    worker: worker,
+    workerVersion: workerVersion,
+    pid: pid == null ? null : Int64(pid!),
+    capabilities: pb.WorkerCapabilities(
+      apiFamilies: capabilities.apiFamilies.toList()..sort(),
+      browser: capabilities.browser,
+    ),
+    limits: limits?.toProto(),
+    hostCompatibility: hostCompatibility,
+    platform: platform,
+    networkMode: networkMode,
+  ).writeToBuffer();
 }
 
-/// The handshake's `limits` object: runtime limits reported by the worker
-/// (KTD25).
 final class WorkerReportedLimits implements ProtocolPayload {
-  WorkerReportedLimits({
+  const WorkerReportedLimits({
     this.poolSize,
     this.operationDeadline,
     this.cancelGrace,
     this.interactionTimeout,
     this.shutdownGrace,
-    Map<String, Object?> fields = const <String, Object?>{},
-  }) : fields = Map<String, Object?>.unmodifiable(<String, Object?>{
-         ...fields,
-         if (poolSize != null) 'poolSize': poolSize,
-         if (operationDeadline != null) 'operationDeadlineMs': operationDeadline.inMilliseconds,
-         if (cancelGrace != null) 'cancelGraceMs': cancelGrace.inMilliseconds,
-         if (interactionTimeout != null) 'interactionTimeoutMs': interactionTimeout.inMilliseconds,
-         if (shutdownGrace != null) 'shutdownGraceMs': shutdownGrace.inMilliseconds,
-       });
+  });
 
-  factory WorkerReportedLimits.fromJson(Map<String, Object?> json) => WorkerReportedLimits(
-    poolSize: _optPositiveInt(json, 'poolSize'),
-    operationDeadline: _optMillis(json, 'operationDeadlineMs'),
-    cancelGrace: _optMillis(json, 'cancelGraceMs'),
-    interactionTimeout: _optMillis(json, 'interactionTimeoutMs'),
-    shutdownGrace: _optMillis(json, 'shutdownGraceMs'),
-    fields: json,
-  );
+  factory WorkerReportedLimits.fromProto(pb.WorkerReportedLimits p) {
+    int? posInt(bool has, int v, String name) {
+      if (!has) return null;
+      if (v <= 0) throw FormatException('WorkerReportedLimits.$name must be positive, got $v');
+      return v;
+    }
+
+    Duration? posMs(bool has, Int64 v, String name) {
+      if (!has) return null;
+      if (v <= 0) throw FormatException('WorkerReportedLimits.$name must be positive, got $v');
+      return Duration(milliseconds: v.toInt());
+    }
+
+    return WorkerReportedLimits(
+      poolSize: posInt(p.hasPoolSize(), p.poolSize, 'poolSize'),
+      operationDeadline: posMs(p.hasOperationDeadlineMs(), p.operationDeadlineMs, 'operationDeadlineMs'),
+      cancelGrace: posMs(p.hasCancelGraceMs(), p.cancelGraceMs, 'cancelGraceMs'),
+      interactionTimeout: posMs(p.hasInteractionTimeoutMs(), p.interactionTimeoutMs, 'interactionTimeoutMs'),
+      shutdownGrace: posMs(p.hasShutdownGraceMs(), p.shutdownGraceMs, 'shutdownGraceMs'),
+    );
+  }
 
   final int? poolSize;
   final Duration? operationDeadline;
   final Duration? cancelGrace;
   final Duration? interactionTimeout;
   final Duration? shutdownGrace;
-  final Map<String, Object?> fields;
 
-  static Duration? _optMillis(Map<String, Object?> json, String key) {
-    final int? ms = _optPositiveInt(json, key);
-    return ms == null ? null : Duration(milliseconds: ms);
-  }
+  pb.WorkerReportedLimits toProto() => pb.WorkerReportedLimits(
+    poolSize: poolSize,
+    operationDeadlineMs: operationDeadline == null ? null : Int64(operationDeadline!.inMilliseconds),
+    cancelGraceMs: cancelGrace == null ? null : Int64(cancelGrace!.inMilliseconds),
+    interactionTimeoutMs: interactionTimeout == null ? null : Int64(interactionTimeout!.inMilliseconds),
+    shutdownGraceMs: shutdownGrace == null ? null : Int64(shutdownGrace!.inMilliseconds),
+  );
 
   @override
-  Map<String, Object?> toJson() => fields;
+  Uint8List toProtoBytes() => toProto().writeToBuffer();
 }
 
-/// Worker-wide capabilities announced in the handshake (KTD4).
 final class WorkerCapabilities implements ProtocolPayload {
   WorkerCapabilities({Set<String> apiFamilies = const <String>{}, this.browser = false})
     : apiFamilies = Set<String>.unmodifiable(apiFamilies);
-
-  factory WorkerCapabilities.fromJson(Map<String, Object?> json) => WorkerCapabilities(
-    apiFamilies: _list(json, 'apiFamilies', _asString).toSet(),
-    browser: _bool(json, 'browser'),
-  );
 
   final Set<String> apiFamilies;
   final bool browser;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'apiFamilies': apiFamilies.toList()..sort(),
-    'browser': browser,
-  };
+  Uint8List toProtoBytes() =>
+      pb.WorkerCapabilities(apiFamilies: apiFamilies.toList()..sort(), browser: browser).writeToBuffer();
 }
 
-/// `artifact.prepare` request: verify and convert a verified input artifact
-/// into the form the worker loads, writing to [outputPath].
 final class ArtifactPrepareRequest extends WorkerRequest<ArtifactPrepareResponse> {
   ArtifactPrepareRequest({
     required this.artifact,
@@ -204,166 +319,112 @@ final class ArtifactPrepareRequest extends WorkerRequest<ArtifactPrepareResponse
   WorkerOperation get operation => WorkerOperation.artifactPrepare;
 
   @override
-  ArtifactPrepareResponse decodeResponse(Map<String, Object?> ok) => ArtifactPrepareResponse.fromJson(ok);
+  Uint8List toProtoBytes() => pb.ArtifactPrepareRequest(
+    artifact: artifactToProto(artifact),
+    inputPath: inputPath,
+    outputPath: outputPath,
+    trustedSigners: trustedSigners,
+  ).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'artifact': artifact.toJson(),
-    'inputPath': inputPath,
-    'outputPath': outputPath,
-    'trustedSigners': trustedSigners,
-  };
+  ArtifactPrepareResponse decodeResponse(Uint8List ok) {
+    final p = pb.ArtifactPrepareResponse.fromBuffer(ok);
+    if (!p.hasArtifact() || p.producer.isEmpty || p.converterVersion.isEmpty) {
+      throw const FormatException('ArtifactPrepareResponse is missing required fields');
+    }
+    return ArtifactPrepareResponse(
+      artifact: artifactFromProto(p.artifact),
+      producer: p.producer,
+      converterVersion: p.converterVersion,
+    );
+  }
 }
 
-/// `artifact.prepare` reply.
 final class ArtifactPrepareResponse implements ProtocolPayload {
-  const ArtifactPrepareResponse({required this.artifact, required this.producer, required this.converterVersion});
-
-  factory ArtifactPrepareResponse.fromJson(Map<String, Object?> json) => ArtifactPrepareResponse(
-    artifact: _binding(json, 'artifact'),
-    producer: _string(json, 'producer'),
-    converterVersion: _string(json, 'converterVersion'),
-  );
+  const ArtifactPrepareResponse({
+    required this.artifact,
+    required this.producer,
+    required this.converterVersion,
+  });
 
   final ArtifactBinding artifact;
   final String producer;
   final String converterVersion;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'artifact': artifact.toJson(),
-    'producer': producer,
-    'converterVersion': converterVersion,
-  };
+  Uint8List toProtoBytes() => pb.ArtifactPrepareResponse(
+    artifact: artifactToProto(artifact),
+    producer: producer,
+    converterVersion: converterVersion,
+  ).writeToBuffer();
 }
 
-/// Settings sent to a worker or isolate: typed non-secret values, secrets,
-/// per-source overrides, and the durable revision.
-final class SettingsPayload with ScopedSettingsView implements ProtocolPayload {
-  SettingsPayload({
-    required Map<String, Object> values,
-    required Map<String, String> secrets,
-    required this.revision,
-    Map<String, SourceScopedSettings> sources = const <String, SourceScopedSettings>{},
-  }) : values = Map<String, Object>.unmodifiable(values),
-       secrets = Map<String, String>.unmodifiable(secrets),
-       sources = Map<String, SourceScopedSettings>.unmodifiable(sources);
-
-  factory SettingsPayload.fromSnapshot(SettingsSnapshot snapshot) => SettingsPayload(
-    values: snapshot.values,
-    secrets: snapshot.secrets,
-    sources: snapshot.sources,
-    revision: snapshot.revision,
-  );
-
-  factory SettingsPayload.fromJson(Map<String, Object?> json) => SettingsPayload(
-    values: SettingsSnapshot.valuesFromJson(_object(json, 'values')),
-    secrets: _stringMap(json, 'secrets'),
-    revision: _string(json, 'revision'),
-    sources: json['sources'] == null
-        ? const <String, SourceScopedSettings>{}
-        : <String, SourceScopedSettings>{
-            for (final MapEntry<String, Object?> e in _object(json, 'sources').entries)
-              e.key: _scope('sources.${e.key}', e.value),
-          },
-  );
-
-  @override
-  final Map<String, Object> values;
-  @override
-  final Map<String, String> secrets;
-  @override
-  final Map<String, SourceScopedSettings> sources;
-  final String revision;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'values': values,
-    'secrets': secrets,
-    if (sources.isNotEmpty)
-      'sources': <String, Object?>{
-        for (final MapEntry<String, SourceScopedSettings> e in sources.entries)
-          e.key: <String, Object?>{'values': e.value.values, 'secrets': e.value.secrets},
-      },
-    'revision': revision,
-  };
-}
-
-SourceScopedSettings _scope(String key, Object? json) {
-  if (json is! Map<Object?, Object?>) _bad(key, 'an object', json);
-  final Map<String, Object?> scope = json.cast<String, Object?>();
-  return SourceScopedSettings(
-    values: scope['values'] == null
-        ? const <String, Object>{}
-        : SettingsSnapshot.valuesFromJson(_object(scope, 'values')),
-    secrets: scope['secrets'] == null ? const <String, String>{} : _stringMap(scope, 'secrets'),
-  );
-}
-
-/// `package.load` request.
 final class PackageLoadRequest extends WorkerRequest<PackageLoadResponse> {
   const PackageLoadRequest({required this.artifact, required this.path, required this.settings});
 
   final ArtifactBinding artifact;
   final String path;
-  final SettingsPayload settings;
+  final SettingsSnapshot settings;
 
   @override
   WorkerOperation get operation => WorkerOperation.packageLoad;
 
   @override
-  PackageLoadResponse decodeResponse(Map<String, Object?> ok) => PackageLoadResponse.fromJson(ok);
+  Uint8List toProtoBytes() => pb.PackageLoadRequest(
+    artifact: artifactToProto(artifact),
+    path: path,
+    settings: settingsToProto(settings),
+  ).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'artifact': artifact.toJson(),
-    'path': path,
-    'settings': settings.toJson(),
-  };
+  PackageLoadResponse decodeResponse(Uint8List ok) {
+    final p = pb.PackageLoadResponse.fromBuffer(ok);
+    return PackageLoadResponse(
+      sources: <LoadedSource>[
+        for (final pb.LoadedSource s in p.sources)
+          LoadedSource(
+            sourceId: s.sourceId.isNotEmpty ? s.sourceId : throw const FormatException('LoadedSource missing sourceId'),
+            name: s.name.isNotEmpty ? s.name : throw const FormatException('LoadedSource missing name'),
+            language: s.hasLanguage() ? s.language : null,
+            capabilities: capabilitiesFromProto(s.capabilities),
+          ),
+      ],
+    );
+  }
 }
 
-/// `package.load` reply: every source the package's factory enumerated.
 final class PackageLoadResponse implements ProtocolPayload {
   PackageLoadResponse({required List<LoadedSource> sources}) : sources = List<LoadedSource>.unmodifiable(sources);
-
-  factory PackageLoadResponse.fromJson(Map<String, Object?> json) =>
-      PackageLoadResponse(sources: _list(json, 'sources', (Object? s) => LoadedSource.fromJson(_asObject(s))));
 
   final List<LoadedSource> sources;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'sources': <Object?>[for (final LoadedSource s in sources) s.toJson()],
-  };
+  Uint8List toProtoBytes() => pb.PackageLoadResponse(
+    sources: <pb.LoadedSource>[
+      for (final LoadedSource s in sources)
+        pb.LoadedSource(
+          sourceId: s.sourceId,
+          name: s.name,
+          language: s.language,
+          capabilities: pb.SourceCapabilities(
+            operations: <String>[for (final SourceOperation op in s.capabilities.operations) op.name],
+            apiFamilies: s.capabilities.apiFamilies.toList()..sort(),
+            requiresBrowser: s.capabilities.requiresBrowser,
+          ),
+        ),
+    ],
+  ).writeToBuffer();
 }
 
-/// One source enumerated by a loaded package.
-final class LoadedSource implements ProtocolPayload {
+final class LoadedSource {
   const LoadedSource({required this.sourceId, required this.name, required this.capabilities, this.language});
 
-  factory LoadedSource.fromJson(Map<String, Object?> json) => LoadedSource(
-    sourceId: _string(json, 'sourceId'),
-    name: _string(json, 'name'),
-    language: _optString(json, 'language'),
-    capabilities: SourceCapabilities.fromJson(_object(json, 'capabilities')),
-  );
-
-  /// Always a string; Tachi sends the decimal form of its int64 ID (KTD3).
   final String sourceId;
   final String name;
   final String? language;
   final SourceCapabilities capabilities;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'sourceId': sourceId,
-    'name': name,
-    'language': language,
-    'capabilities': capabilities.toJson(),
-  };
 }
 
-/// `package.unload` request.
 final class PackageUnloadRequest extends WorkerRequest<EmptyPayload> {
   const PackageUnloadRequest();
 
@@ -371,31 +432,33 @@ final class PackageUnloadRequest extends WorkerRequest<EmptyPayload> {
   WorkerOperation get operation => WorkerOperation.packageUnload;
 
   @override
-  EmptyPayload decodeResponse(Map<String, Object?> ok) => EmptyPayload.fromJson(ok);
+  Uint8List toProtoBytes() => Uint8List(0);
 
   @override
-  Map<String, Object?> toJson() => const <String, Object?>{};
+  EmptyPayload decodeResponse(Uint8List _) => const EmptyPayload();
 }
 
-/// `settings.update` request.
 final class SettingsUpdateRequest extends WorkerRequest<EmptyPayload> {
   const SettingsUpdateRequest({required this.settings});
 
-  final SettingsPayload settings;
+  final SettingsSnapshot settings;
 
   @override
   WorkerOperation get operation => WorkerOperation.settingsUpdate;
 
   @override
-  EmptyPayload decodeResponse(Map<String, Object?> ok) => EmptyPayload.fromJson(ok);
+  Uint8List toProtoBytes() => pb.SettingsUpdateRequest(settings: settingsToProto(settings)).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{'settings': settings.toJson()};
+  EmptyPayload decodeResponse(Uint8List _) => const EmptyPayload();
 }
 
-/// `search` request for one source of the package.
 final class WorkerSearchRequest extends WorkerRequest<WorkerSearchResponse> {
-  const WorkerSearchRequest({required this.source, required this.settingsRevision, required this.request});
+  const WorkerSearchRequest({
+    required this.source,
+    required this.settingsRevision,
+    required this.request,
+  });
 
   final SourceIdentity source;
   final String settingsRevision;
@@ -405,61 +468,78 @@ final class WorkerSearchRequest extends WorkerRequest<WorkerSearchResponse> {
   WorkerOperation get operation => WorkerOperation.search;
 
   @override
-  WorkerSearchResponse decodeResponse(Map<String, Object?> ok) => WorkerSearchResponse.fromJson(ok);
+  Uint8List toProtoBytes() => pb.SearchRequest(
+    source: sourceIdentityToProto(source),
+    settingsRevision: settingsRevision,
+    query: request.query,
+    cursor: request.cursor,
+  ).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'source': source.toJson(),
-    'settingsRevision': settingsRevision,
-    ...request.toJson(),
-  };
+  WorkerSearchResponse decodeResponse(Uint8List ok) {
+    final p = pb.SearchResponse.fromBuffer(ok);
+    return WorkerSearchResponse(
+      hits: <WorkerSearchHit>[
+        for (final pb.SearchHit h in p.hits)
+          WorkerSearchHit(
+            hit: SearchHit(
+              ref: mangaRefFromProto(h.ref),
+              title: h.title,
+              coverUrl: h.hasCoverUrl() ? h.coverUrl : null,
+              authors: h.authors,
+            ),
+            handle: h.hasHandle() ? h.handle : null,
+          ),
+      ],
+      nextCursor: p.hasNextCursor() ? p.nextCursor : null,
+      warnings: p.warnings,
+    );
+  }
 }
 
-/// `search` reply: one page of hits.
-final class WorkerSearchResponse implements ProtocolPayload {
-  WorkerSearchResponse({required List<WorkerSearchHit> hits, this.nextCursor, List<String> warnings = const <String>[]})
-    : hits = List<WorkerSearchHit>.unmodifiable(hits),
-      warnings = List<String>.unmodifiable(warnings);
+final class WorkerSearchHit {
+  const WorkerSearchHit({required this.hit, this.handle});
 
-  factory WorkerSearchResponse.fromJson(Map<String, Object?> json) => WorkerSearchResponse(
-    hits: _list(json, 'hits', (Object? h) => WorkerSearchHit.fromJson(_asObject(h))),
-    nextCursor: _optString(json, 'nextCursor'),
-    warnings: json['warnings'] == null ? const <String>[] : _list(json, 'warnings', _asString),
-  );
+  final SearchHit hit;
+  final String? handle;
+}
+
+final class WorkerSearchResponse implements ProtocolPayload {
+  WorkerSearchResponse({
+    required List<WorkerSearchHit> hits,
+    this.nextCursor,
+    List<String> warnings = const <String>[],
+  }) : hits = List<WorkerSearchHit>.unmodifiable(hits),
+       warnings = List<String>.unmodifiable(warnings);
 
   final List<WorkerSearchHit> hits;
   final String? nextCursor;
   final List<String> warnings;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'hits': <Object?>[for (final WorkerSearchHit h in hits) h.toJson()],
-    'nextCursor': nextCursor,
-    'warnings': warnings,
-  };
+  Uint8List toProtoBytes() => pb.SearchResponse(
+    hits: <pb.SearchHit>[
+      for (final WorkerSearchHit h in hits)
+        pb.SearchHit(
+          ref: mangaRefToProto(h.hit.ref),
+          title: h.hit.title,
+          coverUrl: h.hit.coverUrl,
+          authors: h.hit.authors,
+          handle: h.handle,
+        ),
+    ],
+    nextCursor: nextCursor,
+    warnings: warnings,
+  ).writeToBuffer();
 }
 
-/// A search hit plus its optional ephemeral handle (valid only in the reply's
-/// generation, KTD3).
-final class WorkerSearchHit implements ProtocolPayload {
-  const WorkerSearchHit({required this.hit, this.handle});
-
-  factory WorkerSearchHit.fromJson(Map<String, Object?> json) {
-    _object(json, 'ref');
-    _string(json, 'title');
-    return WorkerSearchHit(hit: SearchHit.fromJson(json), handle: _optString(json, 'handle'));
-  }
-
-  final SearchHit hit;
-  final String? handle;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{...hit.toJson(), 'handle': handle};
-}
-
-/// `details` request: metadata and chapter list for [ref].
 final class WorkerDetailsRequest extends WorkerRequest<WorkerDetailsResponse> {
-  const WorkerDetailsRequest({required this.source, required this.settingsRevision, required this.ref, this.handle});
+  const WorkerDetailsRequest({
+    required this.source,
+    required this.settingsRevision,
+    required this.ref,
+    this.handle,
+  });
 
   final SourceIdentity source;
   final String settingsRevision;
@@ -470,47 +550,114 @@ final class WorkerDetailsRequest extends WorkerRequest<WorkerDetailsResponse> {
   WorkerOperation get operation => WorkerOperation.details;
 
   @override
-  WorkerDetailsResponse decodeResponse(Map<String, Object?> ok) => WorkerDetailsResponse.fromJson(ok);
+  Uint8List toProtoBytes() => pb.DetailsRequest(
+    source: sourceIdentityToProto(source),
+    settingsRevision: settingsRevision,
+    ref: mangaRefToProto(ref),
+    handle: handle,
+  ).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'source': source.toJson(),
-    'settingsRevision': settingsRevision,
-    'ref': ref.toJson(),
-    'handle': handle,
-  };
+  WorkerDetailsResponse decodeResponse(Uint8List ok) {
+    final p = pb.DetailsResponse.fromBuffer(ok);
+    if (!p.hasMetadata()) throw const FormatException('DetailsResponse missing metadata');
+    final pb.MangaMetadata m = p.metadata;
+    final metadata = MangaMetadata(
+      title: m.title,
+      altTitles: m.altTitles,
+      authors: m.authors,
+      artists: m.artists,
+      description: m.hasDescription() ? m.description : null,
+      tags: m.tags,
+      tagGroups: m.tagGroups.isEmpty
+          ? const <MangaTagGroup>[]
+          : <MangaTagGroup>[
+              for (final pb.MangaTagGroup g in m.tagGroups)
+                MangaTagGroup(
+                  id: g.id,
+                  title: g.title,
+                  tags: <MangaTag>[for (final pb.MangaTag t in g.tags) MangaTag(id: t.id, title: t.title)],
+                ),
+            ],
+      status: PublishingStatus.values.firstWhere(
+        (PublishingStatus s) => s.name == m.status,
+        orElse: () => PublishingStatus.unknown,
+      ),
+      contentRating: ContentRatingLevel.values.firstWhere(
+        (ContentRatingLevel c) => c.name == m.contentRating,
+        orElse: () => ContentRatingLevel.unknown,
+      ),
+      url: m.hasUrl() ? m.url : null,
+      coverUrl: m.hasCoverUrl() ? m.coverUrl : null,
+    );
+    final chapters = <NativeChapter>[
+      for (final pb.NativeChapter c in p.chapters)
+        NativeChapter(
+          chapterId: c.chapterId,
+          sourceOrder: c.sourceOrder,
+          context: c.contextJson.isEmpty
+              ? const <String, Object?>{}
+              : (jsonDecode(c.contextJson) as Map<Object?, Object?>).cast<String, Object?>(),
+          title: c.hasTitle() ? c.title : null,
+          chapterNumber: c.hasChapterNumber() ? c.chapterNumber : null,
+          volumeNumber: c.hasVolumeNumber() ? c.volumeNumber : null,
+          scanlators: c.scanlators,
+          language: c.hasLanguage() ? c.language : null,
+          dateUploaded: c.hasDateUploaded() ? DateTime.parse(c.dateUploaded) : null,
+          url: c.hasUrl() ? c.url : null,
+        ),
+    ];
+    return WorkerDetailsResponse(metadata: metadata, chapters: chapters);
+  }
 }
 
-/// `details` reply: a complete fetch.
 final class WorkerDetailsResponse implements ProtocolPayload {
   WorkerDetailsResponse({required this.metadata, required List<NativeChapter> chapters})
     : chapters = List<NativeChapter>.unmodifiable(chapters);
-
-  factory WorkerDetailsResponse.fromJson(Map<String, Object?> json) {
-    final Map<String, Object?> metadata = _object(json, 'metadata');
-    _string(metadata, 'title');
-    return WorkerDetailsResponse(
-      metadata: MangaMetadata.fromJson(metadata),
-      chapters: _list(json, 'chapters', (Object? c) {
-        final Map<String, Object?> chapter = _asObject(c);
-        _string(chapter, 'chapterId');
-        _int(chapter, 'sourceOrder');
-        return NativeChapter.fromJson(chapter);
-      }),
-    );
-  }
 
   final MangaMetadata metadata;
   final List<NativeChapter> chapters;
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{
-    'metadata': metadata.toJson(),
-    'chapters': <Object?>[for (final NativeChapter c in chapters) c.toJson()],
-  };
+  Uint8List toProtoBytes() => pb.DetailsResponse(
+    metadata: pb.MangaMetadata(
+      title: metadata.title,
+      altTitles: metadata.altTitles,
+      authors: metadata.authors,
+      artists: metadata.artists,
+      description: metadata.description,
+      tags: metadata.tags,
+      tagGroups: <pb.MangaTagGroup>[
+        for (final MangaTagGroup g in metadata.tagGroups)
+          pb.MangaTagGroup(
+            id: g.id,
+            title: g.title,
+            tags: <pb.MangaTag>[for (final MangaTag t in g.tags) pb.MangaTag(id: t.id, title: t.title)],
+          ),
+      ],
+      status: metadata.status.name,
+      contentRating: metadata.contentRating.name,
+      url: metadata.url,
+      coverUrl: metadata.coverUrl,
+    ),
+    chapters: <pb.NativeChapter>[
+      for (final NativeChapter c in chapters)
+        pb.NativeChapter(
+          chapterId: c.chapterId,
+          sourceOrder: c.sourceOrder,
+          contextJson: jsonEncode(c.context),
+          title: c.title,
+          chapterNumber: c.chapterNumber,
+          volumeNumber: c.volumeNumber,
+          scanlators: c.scanlators,
+          language: c.language,
+          dateUploaded: c.dateUploaded?.toUtc().toIso8601String(),
+          url: c.url,
+        ),
+    ],
+  ).writeToBuffer();
 }
 
-/// `dispose` request: drop ephemeral handles of [source].
 final class DisposeRequest extends WorkerRequest<EmptyPayload> {
   DisposeRequest({required this.source, List<String>? handles})
     : handles = handles == null ? null : List<String>.unmodifiable(handles);
@@ -522,13 +669,16 @@ final class DisposeRequest extends WorkerRequest<EmptyPayload> {
   WorkerOperation get operation => WorkerOperation.dispose;
 
   @override
-  EmptyPayload decodeResponse(Map<String, Object?> ok) => EmptyPayload.fromJson(ok);
+  Uint8List toProtoBytes() => pb.DisposeRequest(
+    source: sourceIdentityToProto(source),
+    handles: handles ?? const <String>[],
+    hasHandles: handles != null,
+  ).writeToBuffer();
 
   @override
-  Map<String, Object?> toJson() => <String, Object?>{'source': source.toJson(), 'handles': handles};
+  EmptyPayload decodeResponse(Uint8List _) => const EmptyPayload();
 }
 
-/// `shutdown` request: reply, flush, and exit.
 final class ShutdownRequest extends WorkerRequest<EmptyPayload> {
   const ShutdownRequest();
 
@@ -536,104 +686,14 @@ final class ShutdownRequest extends WorkerRequest<EmptyPayload> {
   WorkerOperation get operation => WorkerOperation.shutdown;
 
   @override
-  EmptyPayload decodeResponse(Map<String, Object?> ok) => EmptyPayload.fromJson(ok);
+  Uint8List toProtoBytes() => Uint8List(0);
 
   @override
-  Map<String, Object?> toJson() => const <String, Object?>{};
+  EmptyPayload decodeResponse(Uint8List _) => const EmptyPayload();
 }
 
-/// `interaction.started` event (supervisor → worker): pauses engine deadlines
-/// while a visible interaction of [of] is in progress.
-final class WorkerInteractionStarted implements ProtocolPayload {
-  const WorkerInteractionStarted({required this.of, required this.timeout});
-
-  static const String op = 'interaction.started';
-
-  final String of;
-  final Duration timeout;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{'of': of, 'timeoutMs': timeout.inMilliseconds};
+/// Supervisor-to-worker interaction event op names.
+abstract final class WorkerInteractionEvents {
+  static const String startedOp = 'interaction.started';
+  static const String endedOp = 'interaction.ended';
 }
-
-/// `interaction.ended` event (supervisor → worker): resumes engine deadlines
-/// for [of].
-final class WorkerInteractionEnded implements ProtocolPayload {
-  const WorkerInteractionEnded({required this.of, required this.paused});
-
-  static const String op = 'interaction.ended';
-
-  final String of;
-  final Duration paused;
-
-  @override
-  Map<String, Object?> toJson() => <String, Object?>{'of': of, 'pausedMs': paused.inMilliseconds};
-}
-
-// -----------------------------------------------------------------------------
-// Strict JSON field readers
-// -----------------------------------------------------------------------------
-
-Never _bad(String key, String expected, Object? value) =>
-    throw FormatException('Field "$key" must be $expected, got ${value == null ? 'null' : value.runtimeType}');
-
-String _string(Map<String, Object?> json, String key) => switch (json[key]) {
-  final String s => s,
-  final Object? v => _bad(key, 'a string', v),
-};
-
-String? _optString(Map<String, Object?> json, String key) => switch (json[key]) {
-  null => null,
-  final String s => s,
-  final Object v => _bad(key, 'a string or null', v),
-};
-
-int _int(Map<String, Object?> json, String key) => switch (json[key]) {
-  final int i => i,
-  final Object? v => _bad(key, 'an integer', v),
-};
-
-int? _optInt(Map<String, Object?> json, String key) => switch (json[key]) {
-  null => null,
-  final int i => i,
-  final Object v => _bad(key, 'an integer or null', v),
-};
-
-int? _optPositiveInt(Map<String, Object?> json, String key) => switch (json[key]) {
-  null => null,
-  final int i when i > 0 => i,
-  final Object v => _bad(key, 'a positive integer or null', v),
-};
-
-bool _bool(Map<String, Object?> json, String key) => switch (json[key]) {
-  final bool b => b,
-  final Object? v => _bad(key, 'a boolean', v),
-};
-
-Map<String, Object?> _object(Map<String, Object?> json, String key) => switch (json[key]) {
-  final Map<Object?, Object?> m => m.cast<String, Object?>(),
-  final Object? v => _bad(key, 'an object', v),
-};
-
-Map<String, String> _stringMap(Map<String, Object?> json, String key) => <String, String>{
-  for (final MapEntry<String, Object?> e in _object(json, key).entries)
-    e.key: switch (e.value) {
-      final String s => s,
-      final Object? v => _bad('$key.${e.key}', 'a string', v),
-    },
-};
-
-List<T> _list<T>(Map<String, Object?> json, String key, T Function(Object? item) item) => switch (json[key]) {
-  final List<Object?> l => <T>[for (final Object? e in l) item(e)],
-  final Object? v => _bad(key, 'an array', v),
-};
-
-ArtifactBinding _binding(Map<String, Object?> json, String key) {
-  final Map<String, Object?> b = _object(json, key);
-  return ArtifactBinding(sha256: _string(b, 'sha256'), kind: _string(b, 'kind'), version: _string(b, 'version'));
-}
-
-String _asString(Object? v) => v is String ? v : _bad('item', 'a string', v);
-
-Map<String, Object?> _asObject(Object? v) =>
-    v is Map<Object?, Object?> ? v.cast<String, Object?>() : _bad('item', 'an object', v);

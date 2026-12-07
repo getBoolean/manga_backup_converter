@@ -1,10 +1,12 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import mangabackup.tachi.extensions.ApkConverter
 import mangabackup.tachi.extensions.DeterministicDex2jar
 import mangabackup.tachi.extensions.Digests
+import mangabackup.tachi.protocol.ArtifactBinding
+import mangabackup.tachi.protocol.ArtifactPrepareRequest
+import mangabackup.tachi.protocol.ArtifactPrepareResponse
+import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
@@ -109,14 +111,16 @@ class DeterministicConversionTest {
     private class PrepareOnly(private val client: WorkerClient) {
         fun prepare(q: TestSupport.Qualification): String {
             val out = File(TestSupport.tempDir("det"), "staged.jar")
-            val harnessRequest = kotlinx.serialization.json.buildJsonObject {
-                put("artifact", mangabackup.tachi.protocol.Wire.encode(mangabackup.tachi.protocol.ArtifactBinding(Digests.sha256(TestSupport.apk(q)), "apk", q.version)))
-                put("inputPath", kotlinx.serialization.json.JsonPrimitive(TestSupport.apk(q).absolutePath))
-                put("outputPath", kotlinx.serialization.json.JsonPrimitive(out.absolutePath))
-                put("trustedSigners", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(TestSupport.KEIYOUSHI_SIGNER))))
-            }
-            val ok = client.call("artifact.prepare", q.packageId, harnessRequest, timeoutMs = 300_000)
-            val reported = ok["artifact"]!!.jsonObject["sha256"]!!.jsonPrimitive.content
+            val harnessRequest = Wire.encode(
+                ArtifactPrepareRequest(
+                    artifact = ArtifactBinding(Digests.sha256(TestSupport.apk(q)), "apk", q.version),
+                    inputPath = TestSupport.apk(q).absolutePath,
+                    outputPath = out.absolutePath,
+                    trustedSigners = listOf(TestSupport.KEIYOUSHI_SIGNER),
+                ),
+            )
+            val ok = client.callDecoded<ArtifactPrepareResponse>("artifact.prepare", q.packageId, harnessRequest, timeoutMs = 300_000)
+            val reported = ok.artifact.sha256
             assertEquals(Digests.sha256(out), reported)
             out.parentFile.deleteRecursively()
             return reported

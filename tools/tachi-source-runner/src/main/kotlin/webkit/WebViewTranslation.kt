@@ -6,7 +6,6 @@ import android.webkit.ValueCallback
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import kotlinx.serialization.json.JsonObject
 import mangabackup.tachi.host.CapabilityUnavailableException
 import mangabackup.tachi.host.HostOperationException
 import mangabackup.tachi.host.InteractionRequiredException
@@ -115,7 +114,7 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
         }
     }
 
-    private fun call(request: HostBrowserRequest): JsonObject =
+    private fun call(request: HostBrowserRequest): ByteArray =
         try {
             bridge.request(environment, request).get()
         } catch (e: java.util.concurrent.ExecutionException) {
@@ -316,13 +315,13 @@ class WebViewTranslation(private val view: WebView, private val bridge: BrowserB
     }
 
     /** Sends host.browser.close if a session is open; returns its completion. */
-    fun closeSession(): CompletableFuture<JsonObject>? {
+    fun closeSession(): CompletableFuture<ByteArray>? {
         val s = session ?: return null
         session = null
         closed = true
         bridge.unbindSession(s)
         return bridge.request(environment, HostBrowserClose(s))
-            .exceptionally { JsonObject(emptyMap()) }
+            .exceptionally { Wire.EMPTY_BYTES }
     }
 
     fun cancelPending() {

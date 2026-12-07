@@ -3,13 +3,16 @@
 // checks the committed files match. The Tachi worker decodes and re-encodes
 // them (`tools/tachi-source-runner/src/test/kotlin/WireVectorsTest.kt`), and
 // the desktop helper reads `constants.json`. Regenerate with
-// `UPDATE_WIRE_VECTORS=1 flutter test packages/source_runtime/test/wire_vectors_test.dart`.
+// `UPDATE_WIRE_VECTORS=1 dart test packages/source_runtime/test/wire_vectors_test.dart`.
 @TestOn('vm')
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 import 'package:source_runtime_testing/capture.dart';
 import 'package:source_runtime_testing/wire_vectors.dart';
 import 'package:test/scaffolding.dart';
@@ -36,13 +39,30 @@ const NativeMangaRef _ref = NativeMangaRef(
   },
 );
 
-/// One frame vector: `payloadType` names the Dart class whose `toJson` wrote
-/// the frame's `payload` (or `ok`, for replies); the worker decodes it with its
-/// own class of that name.
 Map<String, Object?> _vector(
   String name,
   FrameType type,
   ProtocolPayload body, {
+  String id = '1-1',
+  String? op,
+  String? pkg,
+  String? of,
+}) => _bytesVector(
+  name,
+  type,
+  body.runtimeType.toString(),
+  body.toProtoBytes(),
+  id: id,
+  op: op,
+  pkg: pkg,
+  of: of,
+);
+
+Map<String, Object?> _bytesVector(
+  String name,
+  FrameType type,
+  String payloadType,
+  Uint8List body, {
   String id = '1-1',
   String? op,
   String? pkg,
@@ -56,49 +76,30 @@ Map<String, Object?> _vector(
     op: op,
     packageId: pkg,
     originId: of,
-    payload: reply ? null : body.toJson(),
-    ok: reply ? body.toJson() : null,
-  );
-  return <String, Object?>{'name': name, 'payloadType': body.runtimeType.toString(), 'frame': frame.toJson()};
-}
-
-Map<String, Object?> _rawVector(
-  String name,
-  FrameType type,
-  String payloadType,
-  Map<String, Object?> body, {
-  String id = '1-1',
-  String? op,
-  String? of,
-}) {
-  final bool reply = type == FrameType.response || type == FrameType.reverseResponse;
-  final frame = ProtocolFrame(
-    type: type,
-    id: id,
-    generation: 1,
-    op: op,
-    originId: of,
     payload: reply ? null : body,
     ok: reply ? body : null,
   );
-  return <String, Object?>{'name': name, 'payloadType': payloadType, 'frame': frame.toJson()};
+  return <String, Object?>{
+    'name': name,
+    'payloadType': payloadType,
+    'frameB64': base64Encode(frame.writeToBuffer()),
+  };
 }
 
 Map<String, Object?> _req(String name, WorkerRequest<ProtocolPayload> r, {String? pkg = 'pkg.a'}) =>
     _vector(name, FrameType.request, r, op: r.operation.wire, pkg: r.operation.perPackage ? pkg : null);
 
-Map<String, Object?> _rreq(String name, String payloadType, String op, Map<String, Object?> body) =>
-    _rawVector(name, FrameType.reverseRequest, payloadType, body, id: 'r1', op: op, of: '1-7');
+Map<String, Object?> _rreq(String name, String payloadType, String op, Uint8List body) =>
+    _bytesVector(name, FrameType.reverseRequest, payloadType, body, id: 'r1', op: op, of: '1-7');
 
-final SettingsPayload _settings = SettingsPayload(
-  values: <String, Object>{
+final SettingsSnapshot _settings = SettingsSnapshot(
+  values: const <String, Object>{
     'lang': 'en',
     'count': 3,
     'flag': true,
     'tags': <String>['b', 'a'],
   },
-  secrets: <String, String>{'token': 's3cret'},
-  revision: 'rev-1',
+  secrets: const <String, String>{'token': 's3cret'},
   sources: <String, SourceScopedSettings>{
     '2499283573021220255': SourceScopedSettings(values: const <String, Object>{'lang': 'ja'}),
   },
@@ -118,7 +119,7 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
       artifact: const ArtifactBinding(sha256: 'cd34', kind: 'apk', version: '1.6.4'),
       inputPath: '/cache/in.apk',
       outputPath: '/cache/staged/out.jar',
-      trustedSigners: <String>['9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2'],
+      trustedSigners: const <String>['9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2'],
     ),
   ),
   _vector(
@@ -179,135 +180,192 @@ List<Map<String, Object?>> _workerFrames() => <Map<String, Object?>>[
     ),
   ),
   _req('details', const WorkerDetailsRequest(source: _source, settingsRevision: 'rev-1', ref: _ref, handle: 'h1')),
-  _req('dispose handles', DisposeRequest(source: _source, handles: <String>['h1', 'h2'])),
+  _req('dispose handles', DisposeRequest(source: _source, handles: const <String>['h1', 'h2'])),
   _req('dispose session', DisposeRequest(source: _source)),
   _req('package.unload', const PackageUnloadRequest()),
   _req('shutdown', const ShutdownRequest()),
-  _rreq('host.browser.open', 'HostBrowserOpen', 'host.browser.open', <String, Object?>{
-    'sourceId': '2499283573021220255',
-    'userAgent': 'Mozilla/5.0 Test',
-  }),
-  _rawVector('host.browser.open reply', FrameType.reverseResponse, 'HostBrowserOpened', <String, Object?>{
-    'session': 'b1',
-  }, id: 'r1'),
-  _rreq('host.browser.load', 'HostBrowserLoad', 'host.browser.load', <String, Object?>{
-    'session': 'b1',
-    'url': 'https://example.test/a?b=1',
-    'headers': <String, String>{'Referer': 'https://example.test/'},
-  }),
-  _rawVector('host.browser.load reply', FrameType.reverseResponse, 'HostBrowserPage', <String, Object?>{
-    'finalUrl': 'https://example.test/final',
-    'status': 403,
-  }, id: 'r1'),
-  _rreq('host.browser.loadData', 'HostBrowserLoadData', 'host.browser.loadData', <String, Object?>{
-    'session': 'b1',
-    'html': '<p>x</p>',
-    'baseUrl': 'https://example.test/',
-  }),
-  _rreq('host.browser.evaluate', 'HostBrowserEvaluate', 'host.browser.evaluate', <String, Object?>{
-    'session': 'b1',
-    'script': 'navigator.userAgent',
-  }),
-  _rawVector('host.browser.evaluate reply', FrameType.reverseResponse, 'HostBrowserEvaluated', <String, Object?>{
-    'result': '"Mozilla/5.0"',
-    'scriptError': 'TypeError: x',
-  }, id: 'r1'),
+  _rreq(
+    'host.browser.open',
+    'HostBrowserOpen',
+    'host.browser.open',
+    pb.HostBrowserOpenRequest(sourceId: '2499283573021220255', userAgent: 'Mozilla/5.0 Test').writeToBuffer(),
+  ),
+  _bytesVector(
+    'host.browser.open reply',
+    FrameType.reverseResponse,
+    'HostBrowserOpened',
+    pb.HostBrowserOpenResponse(session: 'b1').writeToBuffer(),
+    id: 'r1',
+  ),
+  _rreq(
+    'host.browser.load',
+    'HostBrowserLoad',
+    'host.browser.load',
+    pb.HostBrowserLoadRequest(
+      session: 'b1',
+      url: 'https://example.test/a?b=1',
+      headers: const <String, String>{'Referer': 'https://example.test/'},
+    ).writeToBuffer(),
+  ),
+  _bytesVector(
+    'host.browser.load reply',
+    FrameType.reverseResponse,
+    'HostBrowserPage',
+    pb.HostBrowserPageResponse(finalUrl: 'https://example.test/final', status: 403).writeToBuffer(),
+    id: 'r1',
+  ),
+  _rreq(
+    'host.browser.loadData',
+    'HostBrowserLoadData',
+    'host.browser.loadData',
+    pb.HostBrowserLoadDataRequest(session: 'b1', html: '<p>x</p>', baseUrl: 'https://example.test/').writeToBuffer(),
+  ),
+  _rreq(
+    'host.browser.evaluate',
+    'HostBrowserEvaluate',
+    'host.browser.evaluate',
+    pb.HostBrowserEvaluateRequest(session: 'b1', script: 'navigator.userAgent').writeToBuffer(),
+  ),
+  _bytesVector(
+    'host.browser.evaluate reply',
+    FrameType.reverseResponse,
+    'HostBrowserEvaluated',
+    pb.HostBrowserEvaluateResponse(result: '"Mozilla/5.0"', scriptError: 'TypeError: x').writeToBuffer(),
+    id: 'r1',
+  ),
   _rreq(
     'host.browser.setMessageHandler',
     'HostBrowserSetMessageHandler',
     'host.browser.setMessageHandler',
-    <String, Object?>{'session': 'b1', 'name': 'ipc', 'enabled': true},
+    pb.HostBrowserSetMessageHandlerRequest(session: 'b1', name: 'ipc', enabled: true).writeToBuffer(),
   ),
-  _rreq('host.browser.getCookies', 'HostBrowserGetCookies', 'host.browser.getCookies', <String, Object?>{
-    'session': 'b1',
-    'url': 'https://example.test/',
-  }),
-  _rawVector('host.browser.getCookies reply', FrameType.reverseResponse, 'HostBrowserCookies', <String, Object?>{
-    'cookies': <Object?>[
-      BrowserCookie(
-        name: 'cf_clearance',
-        value: 'v',
-        domain: '.example.test',
-        path: '/',
-        expires: DateTime.utc(2030),
-        secure: true,
-        httpOnly: true,
-      ).toJson(),
-      const BrowserCookie(name: 'plain', value: '').toJson(),
-    ],
-  }, id: 'r1'),
-  _rreq('host.browser.setCookie', 'HostBrowserSetCookie', 'host.browser.setCookie', <String, Object?>{
-    'session': 'b1',
-    'url': 'https://example.test/',
-    'cookie': BrowserCookie(
-      name: 'a',
-      value: 'b',
-      domain: 'example.test',
-      path: '/',
-      expires: DateTime.utc(2030),
-      secure: true,
-    ).toJson(),
-  }),
-  _rreq('host.browser.setUserAgent', 'HostBrowserSetUserAgent', 'host.browser.setUserAgent', <String, Object?>{
-    'session': 'b1',
-    'userAgent': 'Other/2.0',
-  }),
-  _rreq('host.browser.show', 'HostBrowserShow', 'host.browser.show', <String, Object?>{'session': 'b1'}),
-  _rawVector('host.browser.show reply', FrameType.reverseResponse, 'HostBrowserShown', <String, Object?>{
-    'outcome': BrowserInteractionEnd.completedByPage.wire,
-  }, id: 'r1'),
-  _rawVector(
-    'host.browser.show reply from 1.2',
+  _rreq(
+    'host.browser.getCookies',
+    'HostBrowserGetCookies',
+    'host.browser.getCookies',
+    pb.HostBrowserGetCookiesRequest(session: 'b1', url: 'https://example.test/').writeToBuffer(),
+  ),
+  _bytesVector(
+    'host.browser.getCookies reply',
     FrameType.reverseResponse,
-    'HostBrowserShown',
-    const <String, Object?>{},
+    'HostBrowserCookies',
+    pb.HostBrowserCookiesResponse(
+      cookies: <pb.BrowserCookie>[
+        browserCookieToProto(
+          BrowserCookie(
+            name: 'cf_clearance',
+            value: 'v',
+            domain: '.example.test',
+            path: '/',
+            expires: DateTime.utc(2030),
+            secure: true,
+            httpOnly: true,
+          ),
+        ),
+        browserCookieToProto(const BrowserCookie(name: 'plain', value: '')),
+      ],
+    ).writeToBuffer(),
     id: 'r1',
   ),
-  _rreq('host.browser.close', 'HostBrowserClose', 'host.browser.close', <String, Object?>{'session': 'b1'}),
+  _rreq(
+    'host.browser.setCookie',
+    'HostBrowserSetCookie',
+    'host.browser.setCookie',
+    pb.HostBrowserSetCookieRequest(
+      session: 'b1',
+      url: 'https://example.test/',
+      cookie: browserCookieToProto(
+        BrowserCookie(
+          name: 'a',
+          value: 'b',
+          domain: 'example.test',
+          path: '/',
+          expires: DateTime.utc(2030),
+          secure: true,
+        ),
+      ),
+    ).writeToBuffer(),
+  ),
+  _rreq(
+    'host.browser.setUserAgent',
+    'HostBrowserSetUserAgent',
+    'host.browser.setUserAgent',
+    pb.HostBrowserSetUserAgentRequest(session: 'b1', userAgent: 'Other/2.0').writeToBuffer(),
+  ),
+  _rreq(
+    'host.browser.show',
+    'HostBrowserShow',
+    'host.browser.show',
+    pb.HostBrowserSessionRequest(session: 'b1').writeToBuffer(),
+  ),
+  _bytesVector(
+    'host.browser.show reply',
+    FrameType.reverseResponse,
+    'HostBrowserShown',
+    pb.HostBrowserShowResponse(outcome: BrowserInteractionEnd.completedByPage.wire).writeToBuffer(),
+    id: 'r1',
+  ),
+  _bytesVector(
+    'host.browser.show reply empty',
+    FrameType.reverseResponse,
+    'HostBrowserShown',
+    pb.HostBrowserShowResponse().writeToBuffer(),
+    id: 'r1',
+  ),
+  _rreq(
+    'host.browser.close',
+    'HostBrowserClose',
+    'host.browser.close',
+    pb.HostBrowserSessionRequest(session: 'b1').writeToBuffer(),
+  ),
   _rreq(
     'host.browser.endInteraction',
     'HostBrowserEndInteraction',
     'host.browser.endInteraction',
-    <String, Object?>{'session': 'b1'},
+    pb.HostBrowserSessionRequest(session: 'b1').writeToBuffer(),
   ),
-  _rawVector(
+  _bytesVector(
     'host.browser.message',
     FrameType.event,
     'HostBrowserMessage',
-    <String, Object?>{'session': 'b1', 'name': 'ipc', 'message': '{"done":true}'},
+    pb.HostBrowserMessageEvent(session: 'b1', name: 'ipc', message: '{"done":true}').writeToBuffer(),
     id: 'e1',
     op: BrowserReverseBridge.messageOp,
   ),
-  _vector(
+  _bytesVector(
     'interaction.started',
     FrameType.event,
-    const WorkerInteractionStarted(of: '1-7', timeout: Duration(minutes: 5)),
+    'WorkerInteractionStarted',
+    pb.InteractionStartedEvent(of: '1-7', timeoutMs: Int64(const Duration(minutes: 5).inMilliseconds)).writeToBuffer(),
     id: 'e2',
-    op: WorkerInteractionStarted.op,
+    op: 'interaction.started',
   ),
-  _vector(
+  _bytesVector(
     'interaction.ended',
     FrameType.event,
-    const WorkerInteractionEnded(of: '1-7', paused: Duration(seconds: 42)),
+    'WorkerInteractionEnded',
+    pb.InteractionEndedEvent(of: '1-7', pausedMs: Int64(const Duration(seconds: 42).inMilliseconds)).writeToBuffer(),
     id: 'e3',
-    op: WorkerInteractionEnded.op,
+    op: 'interaction.ended',
   ),
   <String, Object?>{
     'name': 'cancel',
-    'frame': const ProtocolFrame(type: FrameType.cancel, id: '1-7', generation: 1).toJson(),
+    'frameB64': base64Encode(const ProtocolFrame(type: FrameType.cancel, id: '1-7', generation: 1).writeToBuffer()),
   },
   <String, Object?>{
     'name': 'error reply',
-    'frame': const ProtocolFrame(
-      type: FrameType.response,
-      id: '1-7',
-      generation: 1,
-      error: <String, Object?>{
-        'code': 'capability-unavailable',
-        'message': 'no browser',
-        'operation': 'host.browser.open',
-      },
-    ).toJson(),
+    'frameB64': base64Encode(
+      ProtocolFrame(
+        type: FrameType.response,
+        id: '1-7',
+        generation: 1,
+        error: pb.RpcError(
+          code: 'capability-unavailable',
+          message: 'no browser',
+          operation: 'host.browser.open',
+        ),
+      ).writeToBuffer(),
+    ),
   },
 ];
 
@@ -404,7 +462,7 @@ void main() {
   test('worker protocol frames', () async {
     await checkWireVectors('worker_protocol.json', <String, Object?>{
       'comment':
-          'Written by packages/source_runtime/test/wire_vectors_test.dart from the Dart protocol types; decoded and '
+          'Written by packages/source_runtime/test/wire_vectors_test.dart from the Dart Protobuf encoders; decoded and '
           're-encoded by tools/tachi-source-runner/src/test/kotlin/WireVectorsTest.kt. See README.md.',
       'frames': _workerFrames(),
     });

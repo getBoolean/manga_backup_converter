@@ -1,19 +1,28 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import mangabackup.tachi.extensions.Digests
 import mangabackup.tachi.host.HostTransport
 import mangabackup.tachi.host.SizingReport
 import mangabackup.tachi.host.replay.ExchangeHandler
 import mangabackup.tachi.host.replay.LoopbackTransport
 import mangabackup.tachi.protocol.ArtifactBinding
+import mangabackup.tachi.protocol.ArtifactPrepareRequest
+import mangabackup.tachi.protocol.ArtifactPrepareResponse
+import mangabackup.tachi.protocol.DetailsRequest
+import mangabackup.tachi.protocol.DetailsResponse
+import mangabackup.tachi.protocol.HandshakeResponse
+import mangabackup.tachi.protocol.LoadedSource
+import mangabackup.tachi.protocol.PackageLoadRequest
+import mangabackup.tachi.protocol.PackageLoadResponse
+import mangabackup.tachi.protocol.SearchHit
+import mangabackup.tachi.protocol.SearchRequest
+import mangabackup.tachi.protocol.SearchResponse
+import mangabackup.tachi.protocol.SettingValue
+import mangabackup.tachi.protocol.SettingsPayload
+import mangabackup.tachi.protocol.SourceIdentity
+import mangabackup.tachi.protocol.SourceSettingsScope
+import mangabackup.tachi.protocol.StringList
+import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerClient
 import mangabackup.tachi.protocol.WorkerOptions
 import mockwebserver3.MockResponse
@@ -40,7 +49,7 @@ class WorkerHarness(
     val options = options(transport, limits, browser, stateRoot, platform)
     val client: WorkerClient
     private val thread: Thread
-    val handshake: JsonObject
+    val handshake: HandshakeResponse
 
     init {
         val (c, t) = WorkerClient.inProcess(options)
@@ -49,37 +58,35 @@ class WorkerHarness(
         handshake = client.handshake()
     }
 
-    data class Loaded(val packageId: String, val artifact: ArtifactBinding, val sources: List<JsonObject>, val revision: String)
+    data class Loaded(val packageId: String, val artifact: ArtifactBinding, val sources: List<LoadedSource>, val revision: String)
 
-    /** A `SettingsPayload`; [sources] maps a source ID to its own (values, secrets) overrides (1.1). */
+    /** A [SettingsPayload]; [sources] maps a source ID to its own (values, secrets) overrides. */
     fun settings(
         values: Map<String, Any> = emptyMap(),
         secrets: Map<String, String> = emptyMap(),
         revision: String = "rev-1",
         sources: Map<String, Pair<Map<String, Any>, Map<String, String>>> = emptyMap(),
-    ) = buildJsonObject {
-        put("values", settingsValues(values))
-        put("secrets", JsonObject(secrets.mapValues { JsonPrimitive(it.value) }))
-        if (sources.isNotEmpty()) {
-            put("sources", JsonObject(sources.mapValues { (_, scope) ->
-                buildJsonObject {
-                    put("values", settingsValues(scope.first))
-                    put("secrets", JsonObject(scope.second.mapValues { JsonPrimitive(it.value) }))
-                }
-            }))
-        }
-        put("revision", revision)
-    }
+    ): SettingsPayload = SettingsPayload(
+        values = settingValues(values),
+        secrets = secrets,
+        revision = revision,
+        sources = sources.mapValues { (_, scope) ->
+            SourceSettingsScope(
+                values = settingValues(scope.first),
+                secrets = scope.second,
+            )
+        },
+    )
 
-    private fun settingsValues(values: Map<String, Any>) = JsonObject(values.mapValues { (_, v) ->
+    private fun settingValues(values: Map<String, Any>): Map<String, SettingValue> = values.mapValues { (_, v) ->
         when (v) {
-            is String -> JsonPrimitive(v)
-            is Boolean -> JsonPrimitive(v)
-            is Number -> JsonPrimitive(v)
-            is Collection<*> -> JsonArray(v.map { JsonPrimitive(it as String) })
+            is String -> SettingValue(stringVal = v)
+            is Boolean -> SettingValue(boolVal = v)
+            is Number -> SettingValue(intVal = v.toLong())
+            is Collection<*> -> SettingValue(stringList = StringList(v.map { it as String }))
             else -> error("bad settings value $v")
         }
-    })
+    }
 
     fun prepare(
         packageId: String,
@@ -89,57 +96,73 @@ class WorkerHarness(
         trustedSigners: List<String> = listOf(TestSupport.KEIYOUSHI_SIGNER),
     ): Pair<ArtifactBinding, File> {
         val out = File(TestSupport.tempDir("staged"), "staged.jar")
-        val ok = client.call("artifact.prepare", packageId, prepareRequest(input, kind, version, out, trustedSigners))
-        val binding = mangabackup.tachi.protocol.Wire.decode<mangabackup.tachi.protocol.ArtifactBinding>(ok["artifact"]!!.jsonObject)
-        check(Digests.sha256(out) == binding.sha256) { "reported digest does not match the staged output" }
-        return binding to out
+        val ok = client.callDecoded<ArtifactPrepareResponse>(
+            "artifact.prepare",
+            packageId,
+            Wire.encode(prepareRequest(input, kind, version, out, trustedSigners)),
+        )
+        check(Digests.sha256(out) == ok.artifact.sha256) { "reported digest does not match the staged output" }
+        return ok.artifact to out
     }
 
-    fun prepareRequest(input: File, kind: String, version: String, out: File, trustedSigners: List<String>?) = buildJsonObject {
-        put("artifact", mangabackup.tachi.protocol.Wire.encode(ArtifactBinding(Digests.sha256(input), kind, version)))
-        put("inputPath", input.absolutePath)
-        put("outputPath", out.absolutePath)
-        if (trustedSigners != null) put("trustedSigners", JsonArray(trustedSigners.map { JsonPrimitive(it) }))
+    fun prepareRequest(input: File, kind: String, version: String, out: File, trustedSigners: List<String>?) = ArtifactPrepareRequest(
+        artifact = ArtifactBinding(Digests.sha256(input), kind, version),
+        inputPath = input.absolutePath,
+        outputPath = out.absolutePath,
+        trustedSigners = trustedSigners.orEmpty(),
+    )
+
+    fun load(
+        packageId: String,
+        staged: File,
+        binding: ArtifactBinding = ArtifactBinding(Digests.sha256(staged), "jar", "1"),
+        settings: SettingsPayload = settings(),
+    ): Loaded {
+        val ok = client.callDecoded<PackageLoadResponse>(
+            "package.load",
+            packageId,
+            Wire.encode(PackageLoadRequest(artifact = binding, path = staged.absolutePath, settings = settings)),
+        )
+        return Loaded(packageId, binding, ok.sources, settings.revision)
     }
 
-    fun load(packageId: String, staged: File, binding: ArtifactBinding = ArtifactBinding(Digests.sha256(staged), "jar", "1"), settings: JsonObject = settings()): Loaded {
-        val ok = client.call("package.load", packageId, buildJsonObject {
-            put("artifact", mangabackup.tachi.protocol.Wire.encode(binding))
-            put("path", staged.absolutePath)
-            put("settings", settings)
-        })
-        return Loaded(packageId, binding, ok["sources"]!!.jsonArray.map { it.jsonObject }, settings["revision"]!!.jsonPrimitive.content)
-    }
-
-    fun loadFixture(name: String, packageId: String = "fixture.$name", settings: JsonObject = settings()): Loaded =
+    fun loadFixture(name: String, packageId: String = "fixture.$name", settings: SettingsPayload = settings()): Loaded =
         load(packageId, File(TestSupport.fixtureJars, "fixture-$name.jar"), settings = settings)
 
-    fun identity(loaded: Loaded, sourceId: String = loaded.sources.first()["sourceId"]!!.jsonPrimitive.content) = buildJsonObject {
-        put("ecosystem", "tachi")
-        put("packageId", loaded.packageId)
-        put("sourceId", sourceId)
-        put("artifact", mangabackup.tachi.protocol.Wire.encode(loaded.artifact))
-    }
+    fun identity(loaded: Loaded, sourceId: String = loaded.sources.first().sourceId) = SourceIdentity(
+        ecosystem = "tachi",
+        packageId = loaded.packageId,
+        sourceId = sourceId,
+        artifact = loaded.artifact,
+    )
 
-    fun searchPayload(loaded: Loaded, query: String, sourceId: String? = null, cursor: String? = null) = buildJsonObject {
-        put("source", sourceId?.let { identity(loaded, it) } ?: identity(loaded))
-        put("settingsRevision", loaded.revision)
-        put("query", query)
-        put("cursor", cursor)
-    }
+    fun searchPayload(loaded: Loaded, query: String, sourceId: String? = null, cursor: String? = null): ByteArray = Wire.encode(
+        SearchRequest(
+            source = sourceId?.let { identity(loaded, it) } ?: identity(loaded),
+            settingsRevision = loaded.revision,
+            query = query,
+            cursor = cursor,
+        ),
+    )
 
-    fun search(loaded: Loaded, query: String, sourceId: String? = null): JsonObject =
-        client.call("search", loaded.packageId, searchPayload(loaded, query, sourceId))
+    fun search(loaded: Loaded, query: String, sourceId: String? = null): SearchResponse =
+        client.callDecoded("search", loaded.packageId, searchPayload(loaded, query, sourceId))
 
-    fun details(loaded: Loaded, hit: JsonObject, useHandle: Boolean = true, sourceId: String? = null): JsonObject =
-        client.call("details", loaded.packageId, buildJsonObject {
-            put("source", sourceId?.let { identity(loaded, it) } ?: identity(loaded))
-            put("settingsRevision", loaded.revision)
-            put("ref", hit["ref"]!!)
-            if (useHandle) put("handle", hit["handle"]!!)
-        })
+    fun details(loaded: Loaded, hit: SearchHit, useHandle: Boolean = true, sourceId: String? = null): DetailsResponse =
+        client.callDecoded(
+            "details",
+            loaded.packageId,
+            Wire.encode(
+                DetailsRequest(
+                    source = sourceId?.let { identity(loaded, it) } ?: identity(loaded),
+                    settingsRevision = loaded.revision,
+                    ref = hit.ref,
+                    handle = if (useHandle) hit.handle else null,
+                ),
+            ),
+        )
 
-    fun hits(result: JsonObject): List<JsonObject> = (result["hits"] as JsonArray).map { it.jsonObject }
+    fun hits(result: SearchResponse): List<SearchHit> = result.hits
 
     companion object {
         /** The options a harness worker runs with. */
@@ -197,4 +220,3 @@ class FakeSite(private val searchDelayMs: Long = 0) : ExchangeHandler {
 
     fun transport() = LoopbackTransport(this)
 }
-

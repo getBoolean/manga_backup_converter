@@ -1,13 +1,15 @@
-// Tests supervisor-side request encoding, strict reply decoding through real
-// frame bytes (encodeFrame -> FrameDecoder -> fromJson), SettingsPayload
-// scoping, and SourceFailure wire encoding.
+// Tests supervisor-side Protobuf request encoding, strict reply decoding
+// through real frame bytes (encodeFrame -> FrameDecoder -> decodeResponse),
+// SettingsSnapshot scoping, and SourceFailure RpcError round-trips.
 @TestOn('vm')
 library;
 
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:checks/checks.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 import 'package:test/scaffolding.dart';
 
 /// Above 2^53: a JSON number would lose it, a decimal string must not.
@@ -19,39 +21,36 @@ const source = SourceIdentity(ecosystem: 'tachi', packageId: 'eu.kanade.x', sour
 Future<ProtocolFrame> _throughBytes(ProtocolFrame frame) async =>
     Stream<List<int>>.value(encodeFrame(frame)).transform(const FrameDecoder()).single;
 
-Future<Map<String, Object?>> _asRequest(
+Future<Uint8List> _asRequest(
   ProtocolPayload payload,
   String op, {
   FrameType type = FrameType.request,
 }) async {
   final ProtocolFrame frame = await _throughBytes(
-    ProtocolFrame(type: type, id: '7-1', generation: 7, op: op, payload: payload.toJson()),
+    ProtocolFrame(type: type, id: '7-1', generation: 7, op: op, payload: payload.toProtoBytes()),
   );
   check(frame.op).equals(op);
   return frame.payload!;
 }
 
-Future<Map<String, Object?>> _asReply(ProtocolPayload payload) async {
+Future<Uint8List> _asReply(ProtocolPayload payload) async {
   final ProtocolFrame frame = await _throughBytes(
-    ProtocolFrame(type: FrameType.response, id: '7-1', generation: 7, ok: payload.toJson()),
+    ProtocolFrame(type: FrameType.response, id: '7-1', generation: 7, ok: payload.toProtoBytes()),
   );
   return frame.ok!;
 }
 
-String _json(ProtocolPayload p) => jsonEncode(p.toJson());
-
 Future<R> _roundTripReply<R extends ProtocolPayload>(WorkerRequest<R> request, R reply) async {
   await _asRequest(request, request.operation.wire);
   final R decoded = request.decodeResponse(await _asReply(reply));
-  check(_json(decoded)).equals(_json(reply));
+  check(decoded.toProtoBytes()).deepEquals(reply.toProtoBytes());
   return decoded;
 }
 
 void main() {
-  final settings = SettingsPayload(
+  final settings = SettingsSnapshot(
     values: const <String, Object>{'lang': 'en', 'nsfw': false, 'pageSize': 20},
     secrets: const <String, String>{'token': 's3cr3t'},
-    revision: 'rev-1',
   );
   const ref = NativeMangaRef(
     source: source,
@@ -70,12 +69,12 @@ void main() {
           workerVersion: '0.1.0',
           pid: 4242,
           capabilities: WorkerCapabilities(apiFamilies: const <String>{'tachi-1.5', 'tachi-1.4'}, browser: true),
-          limits: WorkerReportedLimits(
+          limits: const WorkerReportedLimits(
             poolSize: 2,
-            operationDeadline: const Duration(milliseconds: 6000),
-            cancelGrace: const Duration(milliseconds: 1800),
-            interactionTimeout: const Duration(minutes: 5),
-            shutdownGrace: const Duration(milliseconds: 1800),
+            operationDeadline: Duration(milliseconds: 6000),
+            cancelGrace: Duration(milliseconds: 1800),
+            interactionTimeout: Duration(minutes: 5),
+            shutdownGrace: Duration(milliseconds: 1800),
           ),
         ),
       );
@@ -83,24 +82,12 @@ void main() {
       check(r.capabilities.browser).isTrue();
       check(r.limits!.poolSize).equals(2);
       check(r.limits!.operationDeadline).equals(const Duration(seconds: 6));
-
-      final additive = HandshakeResponse.fromJson(
-        jsonDecode('''
-{
-          "protocolVersion": 1, "worker": "tachi-jvm", "workerVersion": "0.1.0", "pid": 7,
-          "capabilities": {"apiFamilies": ["tachi-1.5"], "browser": true},
-          "limits": {"poolSize": 2, "operationDeadlineMs": 6000, "cancelGraceMs": 1800,
-                     "interactionTimeoutMs": 300000, "shutdownGraceMs": 1800},
-          "networkMode": "replay", "javaVersion": "21.0.13"
-        }''') as Map<String, Object?>,
-      );
-      check(additive.limits!.cancelGrace).equals(const Duration(milliseconds: 1800));
     });
 
-    test('malformed limits fail decoding', () {
-      for (final bad in <Object?>[0, -5, '2000', 1.5]) {
+    test('non-positive limits fail decoding', () {
+      for (final bad in <int>[0, -5]) {
         check(
-          () => WorkerReportedLimits.fromJson(<String, Object?>{'operationDeadlineMs': bad}),
+          () => WorkerReportedLimits.fromProto(pb.WorkerReportedLimits(operationDeadlineMs: Int64(bad))),
         ).throws<FormatException>();
       }
     });
@@ -179,7 +166,7 @@ void main() {
       await _roundTripReply(const ShutdownRequest(), const EmptyPayload());
     });
 
-    test('SettingsPayload resolves scoped overrides as SettingsSnapshot does', () async {
+    test('SettingsSnapshot round-trips scoped overrides through Protobuf', () {
       final snapshot = SettingsSnapshot(
         values: const <String, Object>{'lang': 'en', 'nsfw': false},
         secrets: const <String, String>{'token': 'pkg'},
@@ -190,19 +177,17 @@ void main() {
           ),
         },
       );
-      final payload = SettingsPayload.fromJson(
-        await _asRequest(SettingsPayload.fromSnapshot(snapshot), 'settings'),
-      );
-      for (final id in <String>[bigSourceId, 'other']) {
-        check(payload.valuesFor(id)).deepEquals(snapshot.valuesFor(id));
-        check(payload.secretsFor(id)).deepEquals(snapshot.secretsFor(id));
-      }
-      check(payload.allSecretValues.toSet()).deepEquals(<String>{'pkg', 'src'});
+      final encoded = pb.SettingsPayload.fromBuffer(settingsToProto(snapshot).writeToBuffer());
+      check(encoded.values['lang']!.stringVal).equals('en');
+      check(encoded.values['nsfw']!.boolVal).isFalse();
+      check(encoded.secrets['token']).equals('pkg');
+      check(encoded.sources[bigSourceId]!.values['lang']!.stringVal).equals('ja');
+      check(encoded.sources[bigSourceId]!.secrets['token']).equals('src');
     });
   });
 
   group('error objects', () {
-    test('every failure code round-trips through an err object', () async {
+    test('every failure code round-trips through an RpcError', () async {
       final failures = <SourceFailure>[
         const TimeoutFailure('t'),
         const CancelledFailure('c'),
@@ -221,9 +206,9 @@ void main() {
       ];
       for (final failure in failures) {
         final ProtocolFrame frame = await _throughBytes(
-          ProtocolFrame(type: FrameType.response, id: '1', generation: 1, error: failure.toWire()),
+          ProtocolFrame(type: FrameType.response, id: '1', generation: 1, error: rpcErrorFromFailure(failure)),
         );
-        final decoded = SourceFailure.fromJson(frame.error!);
+        final SourceFailure decoded = failureFromRpcError(frame.error!);
         check(decoded.runtimeType).equals(failure.runtimeType);
         check(decoded.toString()).equals(failure.toString());
       }
@@ -241,22 +226,22 @@ void main() {
   });
 
   group('strict decoding', () {
-    test('missing or mistyped fields fail with FormatException', () {
+    test('missing required fields fail with FormatException', () {
+      const handshake = HandshakeRequest(protocolVersions: <int>[1], maxFrameBytes: protocolMaxFrameBytes);
       check(
-        () => HandshakeResponse.fromJson(const <String, Object?>{'protocolVersion': 1, 'worker': 'x'}),
+        () => handshake.decodeResponse(pb.HandshakeResponse(protocolVersion: 1, worker: 'x').writeToBuffer()),
       ).throws<FormatException>().has((FormatException e) => e.message, 'message').contains('capabilities');
+
+      const details = WorkerDetailsRequest(source: source, settingsRevision: 'r', ref: ref);
       check(
-        () => WorkerDetailsResponse.fromJson(const <String, Object?>{'chapters': <Object?>[]}),
+        () => details.decodeResponse(pb.DetailsResponse().writeToBuffer()),
       ).throws<FormatException>();
+
+      final load = PackageLoadRequest(artifact: artifact, path: '/x.jar', settings: settings);
       check(
-        () => LoadedSource.fromJson(<String, Object?>{
-          'sourceId': 1,
-          'name': 'n',
-          'capabilities': <String, Object?>{'operations': <Object?>[]},
-        }),
-      ).throws<FormatException>();
-      check(
-        () => WorkerSearchResponse.fromJson(const <String, Object?>{'hits': 'none'}),
+        () => load.decodeResponse(
+          pb.PackageLoadResponse(sources: <pb.LoadedSource>[pb.LoadedSource(name: 'n')]).writeToBuffer(),
+        ),
       ).throws<FormatException>();
     });
   });

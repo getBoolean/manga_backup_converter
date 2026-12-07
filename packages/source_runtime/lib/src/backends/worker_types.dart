@@ -1,6 +1,8 @@
 /// Configuration, state, and event types for `WorkerSupervisor` (KTD4, KTD25).
 library;
 
+import 'dart:typed_data';
+
 import 'package:meta/meta.dart';
 import 'package:source_runtime/src/backends/artifact_cache.dart';
 import 'package:source_runtime/src/backends/protocol.dart';
@@ -150,7 +152,7 @@ final class ReverseRequest {
   });
 
   final String op;
-  final Map<String, Object?> payload;
+  final Uint8List payload;
 
   /// Package whose operation issued the request.
   final String? packageId;
@@ -171,7 +173,7 @@ final class ReverseRequest {
 }
 
 /// Handles reverse requests, typically by forwarding to a `BrowserPort`.
-typedef ReverseRequestHandler = Future<SourceOutcome<Map<String, Object?>>> Function(ReverseRequest request);
+typedef ReverseRequestHandler = Future<SourceOutcome<Uint8List>> Function(ReverseRequest request);
 
 /// Supervisor lifecycle states.
 enum WorkerState { idle, starting, ready, restarting, failed, closed }

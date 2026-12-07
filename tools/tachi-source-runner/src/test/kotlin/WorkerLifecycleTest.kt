@@ -1,10 +1,18 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import mangabackup.tachi.extensions.Digests
 import mangabackup.tachi.protocol.ArtifactBinding
+import mangabackup.tachi.protocol.DetailsRequest
+import mangabackup.tachi.protocol.DetailsResponse
 import mangabackup.tachi.protocol.ErrorCode
+import mangabackup.tachi.protocol.PackageLoadRequest
+import mangabackup.tachi.protocol.PackageLoadResponse
+import mangabackup.tachi.protocol.SearchHit
+import mangabackup.tachi.protocol.SearchRequest
+import mangabackup.tachi.protocol.SearchResponse
+import mangabackup.tachi.protocol.SettingsPayload
+import mangabackup.tachi.protocol.SourceIdentity
+import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerClient
 import mangabackup.tachi.protocol.WorkerError
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -25,10 +33,10 @@ class WorkerLifecycleTest {
             val start = System.nanoTime()
             h.client.cancel(id)
             val reply = future.get(TEST_LIMITS.getValue("cancelGraceMs"), TimeUnit.MILLISECONDS)
-            assertEquals(ErrorCode.CANCELLED, reply.err!!.optStr("code"))
+            assertEquals(ErrorCode.CANCELLED, reply.err!!.code)
             assertTrue((System.nanoTime() - start) / 1_000_000 < TEST_LIMITS.getValue("cancelGraceMs"))
             // The package is usable afterwards.
-            assertEquals("ok", h.hits(h.search(pkg, "ok"))[0]["title"]!!.jsonPrimitive.content)
+            assertEquals("ok", h.hits(h.search(pkg, "ok"))[0].title)
         }
     }
 
@@ -42,21 +50,21 @@ class WorkerLifecycleTest {
         fun loadAll(client: WorkerClient): Map<String, WorkerHarness.Loaded> =
             listOf("fixture.busy" to busyJar, "fixture.multi" to multiJar).associate { (pkg, jar) ->
                 val binding = ArtifactBinding(Digests.sha256(jar), "jar", "1")
-                val ok = client.call("package.load", pkg, kotlinx.serialization.json.buildJsonObject {
-                    put("artifact", mangabackup.tachi.protocol.Wire.encode(binding))
-                    put("path", kotlinx.serialization.json.JsonPrimitive(jar.absolutePath))
-                    put("settings", WorkerHarnessSettings.empty)
-                })
-                pkg to WorkerHarness.Loaded(pkg, binding, (ok["sources"] as kotlinx.serialization.json.JsonArray).map { it.jsonObject }, "rev-0")
+                val ok = client.callDecoded<PackageLoadResponse>(
+                    "package.load",
+                    pkg,
+                    Wire.encode(PackageLoadRequest(artifact = binding, path = jar.absolutePath, settings = SettingsPayload(revision = "rev-0"))),
+                )
+                pkg to WorkerHarness.Loaded(pkg, binding, ok.sources, "rev-0")
             }
         val (first, process) = WorkerClient.subprocess(javaHome, classpath, args, generation = 1)
         val handshake = first.handshake()
-        assertEquals("2", handshake["limits"]!!.jsonObject["poolSize"]!!.jsonPrimitive.content)
+        assertEquals(2, handshake.limits!!.poolSize)
         val loaded = loadAll(first)
         val multiLoaded = loaded.getValue("fixture.multi")
         val busyLoaded = loaded.getValue("fixture.busy")
         val helper = PayloadHelper()
-        val hit = (first.call("search", "fixture.multi", helper.search(multiLoaded, "q"))["hits"] as kotlinx.serialization.json.JsonArray)[0].jsonObject
+        val hit = first.callDecoded<SearchResponse>("search", "fixture.multi", helper.search(multiLoaded, "q")).hits[0]
 
         val (busyId, busyReply) = first.send("search", "fixture.busy", helper.search(busyLoaded, "busy"))
         Thread.sleep(300)
@@ -77,9 +85,9 @@ class WorkerLifecycleTest {
             second.handshake()
             loadAll(second)
             // KTD3: the confirmation is rehydrated from its durable reference, without the old handle.
-            val details = second.call("details", "fixture.multi", helper.detailsWithoutHandle(multiLoaded, hit))
+            val details = second.callDecoded<DetailsResponse>("details", "fixture.multi", helper.detailsWithoutHandle(multiLoaded, hit))
             val restartMs = (System.nanoTime() - start) / 1_000_000
-            assertEquals("One:q", details["metadata"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+            assertEquals("One:q", details.metadata.title)
             System.err.println("[test] restart-and-rehydrate took $restartMs ms")
             second.call("shutdown")
             assertTrue(process2.waitFor(10, TimeUnit.SECONDS))
@@ -114,32 +122,27 @@ class WorkerLifecycleTest {
     private val unused: WorkerError? = null
 }
 
-object WorkerHarnessSettings {
-    val empty = kotlinx.serialization.json.buildJsonObject {
-        put("values", kotlinx.serialization.json.JsonObject(emptyMap()))
-        put("secrets", kotlinx.serialization.json.JsonObject(emptyMap()))
-        put("revision", kotlinx.serialization.json.JsonPrimitive("rev-0"))
-    }
-}
-
 class PayloadHelper {
-    private fun identity(l: WorkerHarness.Loaded, sourceId: String) = kotlinx.serialization.json.buildJsonObject {
-        put("ecosystem", kotlinx.serialization.json.JsonPrimitive("tachi"))
-        put("packageId", kotlinx.serialization.json.JsonPrimitive(l.packageId))
-        put("sourceId", kotlinx.serialization.json.JsonPrimitive(sourceId))
-        put("artifact", mangabackup.tachi.protocol.Wire.encode(l.artifact))
-    }
+    private fun identity(l: WorkerHarness.Loaded, sourceId: String) = SourceIdentity(
+        ecosystem = "tachi",
+        packageId = l.packageId,
+        sourceId = sourceId,
+        artifact = l.artifact,
+    )
 
-    fun search(l: WorkerHarness.Loaded, query: String) = kotlinx.serialization.json.buildJsonObject {
-        put("source", identity(l, l.sources.first()["sourceId"]!!.jsonPrimitive.content))
-        put("settingsRevision", kotlinx.serialization.json.JsonPrimitive(l.revision))
-        put("query", kotlinx.serialization.json.JsonPrimitive(query))
-    }
+    fun search(l: WorkerHarness.Loaded, query: String): ByteArray = Wire.encode(
+        SearchRequest(
+            source = identity(l, l.sources.first().sourceId),
+            settingsRevision = l.revision,
+            query = query,
+        ),
+    )
 
-    fun detailsWithoutHandle(l: WorkerHarness.Loaded, hit: kotlinx.serialization.json.JsonObject) = kotlinx.serialization.json.buildJsonObject {
-        put("source", hit["ref"]!!.jsonObject["source"]!!)
-        put("settingsRevision", kotlinx.serialization.json.JsonPrimitive(l.revision))
-        put("ref", hit["ref"]!!)
-    }
+    fun detailsWithoutHandle(l: WorkerHarness.Loaded, hit: SearchHit): ByteArray = Wire.encode(
+        DetailsRequest(
+            source = hit.ref.source,
+            settingsRevision = l.revision,
+            ref = hit.ref,
+        ),
+    )
 }
-

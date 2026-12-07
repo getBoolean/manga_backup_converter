@@ -12,10 +12,40 @@ import 'package:checks/checks.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime/src/backends/proto/worker_rpc.pb.dart' as pb;
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 import 'package:test/scaffolding.dart';
 
 import 'support/fake_worker_launch.dart';
+
+Uint8List _jsonBytes(Map<String, Object?> map) => Uint8List.fromList(utf8.encode(jsonEncode(map)));
+
+Map<String, Object?> _decodeJson(Uint8List bytes) =>
+    bytes.isEmpty ? const <String, Object?>{} : jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+
+Future<SourceOutcome<Map<String, Object?>>> _callJson(
+  WorkerSupervisor s,
+  String pkg,
+  String op,
+  Map<String, Object?> payload, {
+  CancellationToken? cancel,
+  Duration? deadline,
+  String? coalesceKey,
+}) async => switch (await s.call(
+  pkg,
+  op,
+  _jsonBytes(payload),
+  cancel: cancel,
+  deadline: deadline,
+  coalesceKey: coalesceKey,
+)) {
+  SourceSuccess<Uint8List>(:final Uint8List value) => SourceSuccess<Map<String, Object?>>(_decodeJson(value)),
+  SourceFailed<Uint8List>(:final SourceFailure failure) => SourceFailed<Map<String, Object?>>(failure),
+};
+
+Uint8List _reverseBytes(Map<String, Object?> out) => base64Decode(out['reverseB64']! as String);
+
+Map<String, Object?> _reverseJson(Map<String, Object?> out) => _decodeJson(_reverseBytes(out));
 
 void main() {
   late String workerExe;
@@ -89,13 +119,13 @@ void main() {
   };
 
   Future<Map<String, Object?>> stats(WorkerSupervisor s) async =>
-      (await s.call('stats', 'stats', const <String, Object?>{})).valueOrNull!;
+      _decodeJson((await s.call('stats', 'stats', emptyProtoBytes)).valueOrNull!);
 
   group('framing', () {
     test('round-trips UTF-8, int64 source IDs, split replies, and batched frames', () async {
       final WorkerSupervisor s = supervisor();
       const value = <String, Object?>{'text': 'naïve 漫画 🎌', 'sourceId': '9223372036854775807'};
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'value': value,
         'fake': <String, Object?>{'split': true},
       });
@@ -106,11 +136,11 @@ void main() {
 
       final List<SourceOutcome<Map<String, Object?>>> outs = await Future.wait(
         <Future<SourceOutcome<Map<String, Object?>>>>[
-          s.call('a', 'echo', <String, Object?>{
+          _callJson(s, 'a', 'echo', <String, Object?>{
             'value': 'first',
             'fake': <String, Object?>{'batch': 't'},
           }),
-          s.call('b', 'echo', <String, Object?>{
+          _callJson(s, 'b', 'echo', <String, Object?>{
             'value': 'second',
             'fake': <String, Object?>{'batch': 't'},
           }),
@@ -124,18 +154,18 @@ void main() {
 
     test('a request larger than the frame limit fails visibly without truncation', () async {
       final WorkerSupervisor s = supervisor(limits: testLimits(maxFrameBytes: 2048));
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'value': 'x' * 4096,
       });
       check(out.failureOrNull).isA<ProtocolViolationFailure>();
       check(s.state).equals(WorkerState.ready);
-      check((await s.call('pkg', 'echo', <String, Object?>{'value': 'ok'})).valueOrNull!['echo']).equals('ok');
+      check((await _callJson(s, 'pkg', 'echo', <String, Object?>{'value': 'ok'})).valueOrNull!['echo']).equals('ok');
     });
   });
 
   group('protocol violations fail the session visibly', () {
     Future<void> expectViolation(WorkerSupervisor s, Map<String, Object?> fake) async {
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'value': 1,
         'fake': fake,
       });
@@ -144,7 +174,8 @@ void main() {
       check(s.events.whereType<WorkerFailedEvent>()).length.equals(1);
       check(await launcher.waitAllExited()).isTrue();
       // Later calls fail immediately with the same failure.
-      check((await s.call('pkg', 'echo', const <String, Object?>{})).failureOrNull).isA<ProtocolViolationFailure>();
+      check((await _callJson(s, 'pkg', 'echo', const <String, Object?>{})).failureOrNull)
+          .isA<ProtocolViolationFailure>();
     }
 
     test('unknown protocol version', () async {
@@ -197,7 +228,7 @@ void main() {
         '{"cookie": "json-cookie-ghi", "ok": true}',
       ]) {
         check(
-          await s.call('pkg', 'echo', <String, Object?>{
+          await _callJson(s, 'pkg', 'echo', <String, Object?>{
             'value': 1,
             'fake': <String, Object?>{'stderr': line, 'stderrSplit': true},
           }),
@@ -253,20 +284,21 @@ void main() {
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
       final int? pid = s.pid;
       final cancel = CancellationSource();
-      final Future<SourceOutcome<Map<String, Object?>>> pending = s.call('pkg', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> pending = _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'hangUntilCancel': true},
       }, cancel: cancel.token);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       cancel.cancel('user cancelled');
       check((await pending).failureOrNull).isA<CancelledFailure>();
-      check((await s.call('pkg', 'echo', <String, Object?>{'value': 'next'})).valueOrNull!['echo']).equals('next');
+      check((await _callJson(s, 'pkg', 'echo', <String, Object?>{'value': 'next'})).valueOrNull!['echo'])
+          .equals('next');
       check(s.pid).equals(pid);
       check(s.generation).equals(1);
     });
 
     test('closing during an in-flight request cancels it and leaves no process', () async {
       final WorkerSupervisor s = supervisor();
-      final Future<SourceOutcome<Map<String, Object?>>> pending = s.call('pkg', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> pending = _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'hang': true},
       });
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -319,7 +351,7 @@ void main() {
       final WorkerSupervisor s = supervisor();
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
       final int? pid = s.pid;
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'delayMs': 5000},
       }, deadline: const Duration(milliseconds: 200));
       check(out.failureOrNull).isA<TimeoutFailure>();
@@ -332,11 +364,11 @@ void main() {
       check(await s.loadPackage(await package('a'))).isA<SourceSuccess<PackageLoadResponse>>();
       check(await s.loadPackage(await package('b'))).isA<SourceSuccess<PackageLoadResponse>>();
       final int? firstPid = s.pid;
-      final Future<SourceOutcome<Map<String, Object?>>> other = s.call('b', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> other = _callJson(s, 'b', 'echo', <String, Object?>{
         'value': 'survivor',
         'fake': <String, Object?>{'delayMs': 1500},
       });
-      final SourceOutcome<Map<String, Object?>> hung = await s.call('a', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> hung = await _callJson(s, 'a', 'echo', <String, Object?>{
         'fake': <String, Object?>{'hang': true},
       }, deadline: const Duration(milliseconds: 300));
       check(hung.failureOrNull).isA<TimeoutFailure>();
@@ -357,12 +389,13 @@ void main() {
       check(await s.loadPackage(await package('crashy'))).isA<SourceSuccess<PackageLoadResponse>>();
       // The worker exits while running this call; it is re-queued once, runs
       // again, crashes again, and is then reported failed.
-      final SourceOutcome<Map<String, Object?>> out = await s.call('crashy', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'crashy', 'echo', <String, Object?>{
         'fake': <String, Object?>{'crash': true},
       });
       check(out.failureOrNull).isA<WorkerRestartedFailure>();
       // Restart events are recorded once reloading finishes; wait for it.
-      check((await s.call('crashy', 'echo', <String, Object?>{'value': 'after'})).valueOrNull!['echo']).equals('after');
+      check((await _callJson(s, 'crashy', 'echo', <String, Object?>{'value': 'after'})).valueOrNull!['echo'])
+          .equals('after');
       check(s.events.whereType<OperationRequeuedEvent>()).length.equals(1);
       check(s.events.whereType<WorkerRestartedEvent>()).length.equals(2);
       check(s.state).equals(WorkerState.ready);
@@ -376,7 +409,7 @@ void main() {
       final List<SourceOutcome<Map<String, Object?>>> outs = await Future.wait(
         <Future<SourceOutcome<Map<String, Object?>>>>[
           for (var i = 0; i < 3; i++)
-            s.call('pkg', 'echo', <String, Object?>{
+            _callJson(s, 'pkg', 'echo', <String, Object?>{
               'value': i,
               'fake': <String, Object?>{'delayMs': 500},
             }, deadline: const Duration(milliseconds: 900)),
@@ -401,12 +434,12 @@ void main() {
       check(await s.loadPackage(tampered)).isA<SourceSuccess<PackageLoadResponse>>();
       check(await s.loadPackage(await package('intact'))).isA<SourceSuccess<PackageLoadResponse>>();
       File(tampered.artifact.path).writeAsStringSync('changed bytes');
-      final Future<SourceOutcome<Map<String, Object?>>> queued = s.call('tampered', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> queued = _callJson(s, 'tampered', 'echo', <String, Object?>{
         'fake': <String, Object?>{'delayMs': 2000},
       });
       // Crash the worker from the other package.
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      final SourceOutcome<Map<String, Object?>> crash = await s.call('intact', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> crash = await _callJson(s, 'intact', 'echo', <String, Object?>{
         'value': 'retried',
         'fake': crashOnce(),
       });
@@ -425,19 +458,17 @@ void main() {
         onReverseRequest: (ReverseRequest r) async {
           check(r.isInteraction).isTrue();
           await release.future;
-          return const SourceSuccess<Map<String, Object?>>(<String, Object?>{'shown': true});
+          return SourceSuccess<Uint8List>(_jsonBytes(const <String, Object?>{'shown': true}));
         },
       );
-      final Future<SourceOutcome<Map<String, Object?>>> out = s.call('pkg', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> out = _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{
           'reverse': <String, Object?>{'op': 'host.browser.show'},
         },
       }, deadline: const Duration(milliseconds: 300));
       await Future<void>.delayed(const Duration(milliseconds: 900));
       release.complete();
-      check(
-        (await out).valueOrNull!['reverse'],
-      ).isA<Map<String, Object?>>().deepEquals(<String, Object?>{'shown': true});
+      check(_reverseJson((await out).valueOrNull!)).deepEquals(<String, Object?>{'shown': true});
     });
 
     test('an interaction beyond its own bound escalates like a deadline', () async {
@@ -447,10 +478,10 @@ void main() {
         ),
         onReverseRequest: (ReverseRequest r) async {
           await r.cancel.whenCancelled;
-          return SourceFailed<Map<String, Object?>>(CancelledFailure(r.cancel.reason ?? 'cancelled'));
+          return SourceFailed<Uint8List>(CancelledFailure(r.cancel.reason ?? 'cancelled'));
         },
       );
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{
           'reverse': <String, Object?>{'op': 'host.browser.show'},
         },
@@ -464,10 +495,10 @@ void main() {
       late WorkerSupervisor s;
       s = supervisor(onGenerationFenced: (_) => unawaited(s.close()));
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
-      final Future<SourceOutcome<Map<String, Object?>>> other = s.call('b', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> other = _callJson(s, 'b', 'echo', <String, Object?>{
         'fake': <String, Object?>{'delayMs': 5000},
       });
-      final SourceOutcome<Map<String, Object?>> hung = await s.call('a', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> hung = await _callJson(s, 'a', 'echo', <String, Object?>{
         'fake': <String, Object?>{'hang': true},
       }, deadline: const Duration(milliseconds: 300));
       check(hung.failureOrNull).isA<TimeoutFailure>();
@@ -483,11 +514,11 @@ void main() {
       check(
         await s.loadPackage(await package('pkg', secrets: <String, String>{'token': 'tok-SECRET-1'})),
       ).isA<SourceSuccess<PackageLoadResponse>>();
-      final SourceOutcome<Map<String, Object?>> err = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> err = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'errorMessage': 'login failed with tok-SECRET-1'},
       });
       check(err.failureOrNull!.message).not((Subject<String> it) => it.contains('tok-SECRET-1'));
-      final SourceOutcome<Map<String, Object?>> garbage = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> garbage = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'stdoutText': 'debug tok-SECRET-1 Cookie: a=b'},
       });
       check(garbage.failureOrNull).isA<ProtocolViolationFailure>();
@@ -508,13 +539,13 @@ void main() {
       );
       supervisors.add(s);
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
-      final Future<SourceOutcome<Map<String, Object?>>> crash = s.call('a', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> crash = _callJson(s, 'a', 'echo', <String, Object?>{
         'value': 'a',
         'fake': crashOnce(),
       });
       await Future<void>.delayed(const Duration(milliseconds: 250));
       final more = <Future<SourceOutcome<Map<String, Object?>>>>[
-        for (var i = 0; i < 4; i++) s.call('p$i', 'echo', <String, Object?>{'value': i}),
+        for (var i = 0; i < 4; i++) _callJson(s, 'p$i', 'echo', <String, Object?>{'value': i}),
       ];
       check((await crash).valueOrNull!['echo']).equals('a');
       for (var i = 0; i < 4; i++) {
@@ -530,7 +561,7 @@ void main() {
       await Future.wait(<Future<SourceOutcome<Map<String, Object?>>>>[
         for (final pkg in <String>['p1', 'p2', 'p3'])
           for (var i = 0; i < 2; i++)
-            s.call(pkg, 'echo', <String, Object?>{
+            _callJson(s, pkg, 'echo', <String, Object?>{
               'value': i,
               'fake': <String, Object?>{'delayMs': 150, 'stderr': 'log noise from $pkg $i'},
             }),
@@ -546,14 +577,14 @@ void main() {
       final WorkerSupervisor s = supervisor();
       check(await s.start()).isA<SourceSuccess<HandshakeResponse>>();
       final int? pid = s.pid;
-      Future<SourceOutcome<Map<String, Object?>>> search(String q) => s.call('pkg', 'echo', <String, Object?>{
+      Future<SourceOutcome<Map<String, Object?>>> search(String q) => _callJson(s, 'pkg', 'echo', <String, Object?>{
         'value': q,
         'fake': <String, Object?>{'delayMs': 300},
       }, coalesceKey: 'search:src');
       final Future<SourceOutcome<Map<String, Object?>>> first = search('o');
       await Future<void>.delayed(const Duration(milliseconds: 50));
       final Future<SourceOutcome<Map<String, Object?>>> second = search('on');
-      final Future<SourceOutcome<Map<String, Object?>>> confirmed = s.call('other', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> confirmed = _callJson(s, 'other', 'echo', <String, Object?>{
         'value': 'confirmed manga',
       });
       final Future<SourceOutcome<Map<String, Object?>>> third = search('oni');
@@ -582,32 +613,35 @@ void main() {
         ),
       );
       final WorkerSupervisor s = supervisor(onReverseRequest: bridge.handle);
-      Future<Map<String, Object?>> reverse(String op, Map<String, Object?> payload) async {
-        final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', <String, Object?>{
+      Future<Map<String, Object?>> reverse(String op, Uint8List payload) async {
+        final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', <String, Object?>{
           'fake': <String, Object?>{
-            'reverse': <String, Object?>{'op': op, 'payload': payload},
+            'reverse': <String, Object?>{'op': op, 'payloadB64': base64Encode(payload)},
           },
         });
         return out.valueOrNull!;
       }
 
-      final Map<String, Object?> opened = await reverse('host.browser.open', <String, Object?>{'sourceId': '42'});
-      final session = (opened['reverse']! as Map<String, Object?>)['session']! as String;
-      final Map<String, Object?> loaded = await reverse('host.browser.load', <String, Object?>{
-        'session': session,
-        'url': 'https://example.org/',
-      });
-      check((loaded['reverse']! as Map<String, Object?>)['finalUrl']).equals('https://example.org/');
-      final Map<String, Object?> refused = await reverse('host.browser.load', <String, Object?>{
-        'session': session,
-        'url': 'file:///etc/passwd',
-      });
+      final Map<String, Object?> opened = await reverse(
+        'host.browser.open',
+        pb.HostBrowserOpenRequest(sourceId: '42').writeToBuffer(),
+      );
+      final String session = pb.HostBrowserOpenResponse.fromBuffer(_reverseBytes(opened)).session;
+      final Map<String, Object?> loaded = await reverse(
+        'host.browser.load',
+        pb.HostBrowserLoadRequest(session: session, url: 'https://example.org/').writeToBuffer(),
+      );
+      check(pb.HostBrowserPageResponse.fromBuffer(_reverseBytes(loaded)).finalUrl).equals('https://example.org/');
+      final Map<String, Object?> refused = await reverse(
+        'host.browser.load',
+        pb.HostBrowserLoadRequest(session: session, url: 'file:///etc/passwd').writeToBuffer(),
+      );
       check((refused['reverseError']! as Map<String, Object?>)['code']).equals(CapabilityUnavailableFailure.wireCode);
-      final Map<String, Object?> title = await reverse('host.browser.evaluate', <String, Object?>{
-        'session': session,
-        'script': 'document.title',
-      });
-      check((title['reverse']! as Map<String, Object?>)['result']).equals('"ok"');
+      final Map<String, Object?> title = await reverse(
+        'host.browser.evaluate',
+        pb.HostBrowserEvaluateRequest(session: session, script: 'document.title').writeToBuffer(),
+      );
+      check(pb.HostBrowserEvaluateResponse.fromBuffer(_reverseBytes(title)).result).equals('"ok"');
     });
 
     test('a reverse reply that settles after a generation change is discarded', () async {
@@ -618,10 +652,10 @@ void main() {
           releases.add(release);
           final int n = releases.length;
           await release.future;
-          return SourceSuccess<Map<String, Object?>>(<String, Object?>{'n': n, 'gen': r.generation});
+          return SourceSuccess<Uint8List>(_jsonBytes(<String, Object?>{'n': n, 'gen': r.generation}));
         },
       );
-      final Future<SourceOutcome<Map<String, Object?>>> pending = s.call('a', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> pending = _callJson(s, 'a', 'echo', <String, Object?>{
         'fake': <String, Object?>{
           'reverse': <String, Object?>{'op': 'host.browser.evaluate'},
         },
@@ -630,7 +664,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       // Restart the worker from another package; the call above is re-queued.
-      final Future<SourceOutcome<Map<String, Object?>>> crash = s.call('b', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> crash = _callJson(s, 'b', 'echo', <String, Object?>{
         'fake': crashOnce(),
       });
       while (releases.length < 2) {
@@ -639,7 +673,7 @@ void main() {
       releases.first.complete(); // late: generation 1 was fenced
       await Future<void>.delayed(const Duration(milliseconds: 100));
       releases[1].complete();
-      final reply = (await pending).valueOrNull!['reverse']! as Map<String, Object?>;
+      final Map<String, Object?> reply = _reverseJson((await pending).valueOrNull!);
       check(reply['n']).equals(2);
       check(reply['gen']).equals(s.generation);
       check(await crash).isA<SourceSuccess<Map<String, Object?>>>();
@@ -673,7 +707,7 @@ void main() {
       final MangaSnapshot before = (await session.fetchManga(hit.ref)).valueOrNull!;
       check(before.metadata.title).equals('Details of manga-for-onimai');
 
-      final SourceOutcome<Map<String, Object?>> crash = await s.call('other', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> crash = await _callJson(s, 'other', 'echo', <String, Object?>{
         'fake': crashOnce(),
       });
       check(crash).isA<SourceSuccess<Map<String, Object?>>>();
@@ -683,10 +717,16 @@ void main() {
       final SourceOutcome<MangaSnapshot> after = await session.fetchManga(hit.ref);
       check(after.valueOrNull!.metadata.title).equals('Details of manga-for-onimai');
       // Sent directly, the old handle is refused by the new worker.
-      final SourceOutcome<Map<String, Object?>> direct = await s.call('tachi.pkg', 'details', <String, Object?>{
-        'ref': hit.ref.toJson(),
-        'handle': hit.ref.handle!.value,
-      });
+      final SourceOutcome<Uint8List> direct = await s.call(
+        'tachi.pkg',
+        'details',
+        pb.DetailsRequest(
+          source: sourceIdentityToProto(hit.ref.source),
+          settingsRevision: hit.ref.settingsRevision,
+          ref: mangaRefToProto(hit.ref),
+          handle: hit.ref.handle!.value,
+        ).writeToBuffer(),
+      );
       check(direct.failureOrNull).isA<StaleReferenceFailure>();
       // A reference confirmed under another settings revision is stale.
       final stale = NativeMangaRef(source: hit.ref.source, mangaId: hit.ref.mangaId, settingsRevision: 'other');
@@ -747,7 +787,8 @@ void main() {
       ).isA<ProtocolViolationFailure>().has((f) => f.message, 'message').contains('package.load');
       await _eventually(() => s.state == WorkerState.failed);
       check(s.packageIds).isEmpty();
-      check((await s.call('good', 'echo', const <String, Object?>{})).failureOrNull).isA<ProtocolViolationFailure>();
+      check((await _callJson(s, 'good', 'echo', const <String, Object?>{})).failureOrNull)
+          .isA<ProtocolViolationFailure>();
       check(s.events.whereType<WorkerFailedEvent>()).length.equals(1);
     });
   });
@@ -773,7 +814,7 @@ void main() {
 
       final int? before = s.pid;
       check(
-        await s.call('other', 'echo', <String, Object?>{'fake': crashOnce()}),
+        await _callJson(s, 'other', 'echo', <String, Object?>{'fake': crashOnce()}),
       ).isA<SourceSuccess<Map<String, Object?>>>();
       check(s.pid).not((Subject<int?> it) => it.equals(before));
       final Map<String, Object?> reloaded = workerSettings(await stats(s), 'pkg');
@@ -796,7 +837,7 @@ void main() {
       );
       check(refused.failureOrNull).isA<SourceErrorFailure>();
       check(s.settingsOf('pkg')!.revision).equals(original.revision);
-      await s.call('other', 'echo', <String, Object?>{'fake': crashOnce()});
+      await _callJson(s, 'other', 'echo', <String, Object?>{'fake': crashOnce()});
       check(workerSettings(await stats(s), 'pkg')['revision']).equals(original.revision);
     });
 
@@ -808,7 +849,7 @@ void main() {
       check(s.packageIds).deepEquals(<String>['b']);
       check(((await stats(s))['loaded']! as Map<String, Object?>).keys).deepEquals(<String>['b']);
 
-      await s.call('other', 'echo', <String, Object?>{'fake': crashOnce()});
+      await _callJson(s, 'other', 'echo', <String, Object?>{'fake': crashOnce()});
       check(((await stats(s))['loaded']! as Map<String, Object?>).keys).deepEquals(<String>['b']);
       check(s.events.whereType<WorkerRestartedEvent>().single.reloadFailures).isEmpty();
       check((await s.unloadPackage('a')).failureOrNull).isA<StaleReferenceFailure>();
@@ -821,7 +862,7 @@ void main() {
       check(
         await s.updateSettings('pkg', SettingsSnapshot(secrets: const <String, String>{'password': 'NEW-pa55-word'})),
       ).isA<SourceSuccess<EmptyPayload>>();
-      await s.call('pkg', 'echo', <String, Object?>{
+      await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'stderr': 'logging in with NEW-pa55-word'},
       });
       await s.close();
@@ -883,18 +924,21 @@ void main() {
       WorkerSupervisor s,
       String pkg,
       String op,
-      Map<String, Object?> payload,
-    ) async => (await s.call(pkg, 'echo', <String, Object?>{
+      Uint8List payload,
+    ) async => (await _callJson(s, pkg, 'echo', <String, Object?>{
       'fake': <String, Object?>{
-        'reverse': <String, Object?>{'op': op, 'payload': payload},
+        'reverse': <String, Object?>{'op': op, 'payloadB64': base64Encode(payload)},
       },
     })).valueOrNull!;
 
     Future<String> open(WorkerSupervisor s, String pkg) async {
-      final Map<String, Object?> opened = await reverse(s, pkg, 'host.browser.open', <String, Object?>{
-        'sourceId': '42',
-      });
-      return (opened['reverse']! as Map<String, Object?>)['session']! as String;
+      final Map<String, Object?> opened = await reverse(
+        s,
+        pkg,
+        'host.browser.open',
+        pb.HostBrowserOpenRequest(sourceId: '42').writeToBuffer(),
+      );
+      return pb.HostBrowserOpenResponse.fromBuffer(_reverseBytes(opened)).session;
     }
 
     test('a restart closes the sessions of the fenced generation; their late requests are refused', () async {
@@ -905,15 +949,17 @@ void main() {
       check(port.openSessions).equals(1);
 
       check(
-        await s.call('other', 'echo', <String, Object?>{'fake': crashOnce()}),
+        await _callJson(s, 'other', 'echo', <String, Object?>{'fake': crashOnce()}),
       ).isA<SourceSuccess<Map<String, Object?>>>();
       check(port.openSessions).equals(0);
       check(bridge.openSessionIds).isEmpty();
 
-      final Map<String, Object?> late = await reverse(s, 'pkg', 'host.browser.load', <String, Object?>{
-        'session': session,
-        'url': 'https://example.org/',
-      });
+      final Map<String, Object?> late = await reverse(
+        s,
+        'pkg',
+        'host.browser.load',
+        pb.HostBrowserLoadRequest(session: session, url: 'https://example.org/').writeToBuffer(),
+      );
       check((late['reverseError']! as Map<String, Object?>)['code']).equals(CancelledFailure.wireCode);
     });
 
@@ -921,7 +967,7 @@ void main() {
       final port = FakeBrowserPort();
       final WorkerSupervisor s = bridged(bridgeFor(port));
       await open(s, 'pkg');
-      final SourceOutcome<Map<String, Object?>> broken = await s.call('pkg', 'echo', <String, Object?>{
+      final SourceOutcome<Map<String, Object?>> broken = await _callJson(s, 'pkg', 'echo', <String, Object?>{
         'fake': <String, Object?>{'stdoutGarbage': true},
       });
       check(broken.failureOrNull).isA<ProtocolViolationFailure>();
@@ -932,30 +978,32 @@ void main() {
       final port = _GatedBrowserPort(FakeBrowserPort());
       final BrowserReverseBridge bridge = bridgeFor(port);
       final WorkerSupervisor s = bridged(bridge);
-      final Future<SourceOutcome<Map<String, Object?>>> pending = s.call('a', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> pending = _callJson(s, 'a', 'echo', <String, Object?>{
         'fake': <String, Object?>{
           'reverse': <String, Object?>{
             'op': 'host.browser.open',
-            'payload': <String, Object?>{'sourceId': '1'},
+            'payloadB64': base64Encode(pb.HostBrowserOpenRequest(sourceId: '1').writeToBuffer()),
           },
         },
       });
       await _eventually(() => port.requested.length == 1);
       // Restart from another package while generation 1's open is pending;
       // the interrupted call is re-queued and opens again in generation 2.
-      final Future<SourceOutcome<Map<String, Object?>>> crash = s.call('b', 'echo', <String, Object?>{
+      final Future<SourceOutcome<Map<String, Object?>>> crash = _callJson(s, 'b', 'echo', <String, Object?>{
         'fake': crashOnce(),
       });
       await _eventually(() => port.requested.length == 2);
       check(port.requested).deepEquals(<int>[1, 2]);
       port.gate.complete();
 
-      final reply = (await pending).valueOrNull!['reverse']! as Map<String, Object?>;
+      final reply = pb.HostBrowserOpenResponse.fromBuffer(
+        _reverseBytes((await pending).valueOrNull!),
+      );
       check(await crash).isA<SourceSuccess<Map<String, Object?>>>();
       await _eventually(() => port.inner.openSessions == 1);
       final BrowserSession current = port.opened.singleWhere((BrowserSession x) => x.generation == 2);
       check(port.opened.map((BrowserSession x) => x.generation).toSet()).deepEquals(<int>{1, 2});
-      check(reply['session']).equals(current.id);
+      check(reply.session).equals(current.id);
       check(bridge.openSessionIds).deepEquals(<String>[current.id]);
     });
 
@@ -972,7 +1020,7 @@ void main() {
       await open(jvm, 'tachi.pkg');
       check(port.openSessions).equals(1);
 
-      await jvm.call('other', 'echo', <String, Object?>{'fake': crashOnce()});
+      await _callJson(jvm, 'other', 'echo', <String, Object?>{'fake': crashOnce()});
       check(jvm.generation).equals(2);
       check(port.openSessions).equals(0);
       check(scope.bridge!.openSessionIds).isEmpty();
@@ -983,10 +1031,10 @@ void main() {
       await scope.close();
       check(port.openSessions).equals(0);
       check(launcher.allExited).isTrue();
-      final SourceOutcome<Map<String, Object?>> late = await scope.bridge!.handle(
+      final SourceOutcome<Uint8List> late = await scope.bridge!.handle(
         ReverseRequest(
           op: 'host.browser.open',
-          payload: const <String, Object?>{'sourceId': '42'},
+          payload: pb.HostBrowserOpenRequest(sourceId: '42').writeToBuffer(),
           packageId: 'tachi.pkg',
           generation: jvm.generation,
           cancel: CancellationToken.none,
@@ -1058,12 +1106,12 @@ void main() {
     });
 
     test('AdoptWorkerLimits resolves each limit from the caller first', () {
-      final reported = WorkerReportedLimits(
+      const reported = WorkerReportedLimits(
         poolSize: 4,
-        operationDeadline: const Duration(seconds: 3),
-        cancelGrace: const Duration(seconds: 1),
-        interactionTimeout: const Duration(seconds: 30),
-        shutdownGrace: const Duration(seconds: 2),
+        operationDeadline: Duration(seconds: 3),
+        cancelGrace: Duration(seconds: 1),
+        interactionTimeout: Duration(seconds: 30),
+        shutdownGrace: Duration(seconds: 2),
       );
       const policy = AdoptWorkerLimits(
         handshakeDeadline: Duration(seconds: 5),
@@ -1163,7 +1211,7 @@ void main() {
       'fake': <String, Object?>{
         'reverse': <String, Object?>{
           'op': 'host.browser.show',
-          'payload': <String, Object?>{'session': 's-1'},
+          'payloadB64': base64Encode(pb.HostBrowserSessionRequest(session: 's-1').writeToBuffer()),
         },
       },
     };
@@ -1172,13 +1220,13 @@ void main() {
       final WorkerSupervisor s = supervisor(
         onReverseRequest: (ReverseRequest r) async {
           await Future<void>.delayed(const Duration(milliseconds: 200));
-          return const SourceSuccess<Map<String, Object?>>(<String, Object?>{'outcome': 'closed'});
+          return SourceSuccess<Uint8List>(pb.HostBrowserShowResponse(outcome: 'closed').writeToBuffer());
         },
       );
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', showRequest());
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', showRequest());
       check(out.valueOrNull!['eventsAtReply']).isA<List<Object?>>().deepEquals(<Object?>[
-        WorkerInteractionStarted.op,
-        WorkerInteractionEnded.op,
+        'interaction.started',
+        'interaction.ended',
       ]);
       final events = <Map<String, Object?>>[
         for (final Object? e in (await stats(s))['events']! as List<Object?>) e! as Map<String, Object?>,
@@ -1197,11 +1245,11 @@ void main() {
       final WorkerSupervisor s = supervisor(
         onReverseRequest: (ReverseRequest r) async {
           if (++shows == 1) await release.future;
-          return const SourceSuccess<Map<String, Object?>>(<String, Object?>{});
+          return SourceSuccess<Uint8List>(emptyProtoBytes);
         },
       );
-      final Future<SourceOutcome<Map<String, Object?>>> a = s.call('a', 'echo', showRequest());
-      final Future<SourceOutcome<Map<String, Object?>>> b = s.call('b', 'echo', showRequest());
+      final Future<SourceOutcome<Map<String, Object?>>> a = _callJson(s, 'a', 'echo', showRequest());
+      final Future<SourceOutcome<Map<String, Object?>>> b = _callJson(s, 'b', 'echo', showRequest());
       // b's interaction ended before its reply; a's is still open.
       check((await b).valueOrNull!['eventsAtReply']).isA<List<Object?>>().deepEquals(<Object?>[
         'interaction.started',
@@ -1233,23 +1281,22 @@ void main() {
             // Settles only when the restart cancels it, after the call was
             // reset for its re-send.
             await r.cancel.whenCancelled;
-            return SourceFailed<Map<String, Object?>>(CancelledFailure(r.cancel.reason ?? 'cancelled'));
+            return SourceFailed<Uint8List>(CancelledFailure(r.cancel.reason ?? 'cancelled'));
           }
-          return const SourceSuccess<Map<String, Object?>>(<String, Object?>{'outcome': 'closed'});
+          return SourceSuccess<Uint8List>(pb.HostBrowserShowResponse(outcome: 'closed').writeToBuffer());
         },
       );
-      final Future<SourceOutcome<Map<String, Object?>>> a = s.call('a', 'echo', showRequest());
+      final Future<SourceOutcome<Map<String, Object?>>> a = _callJson(s, 'a', 'echo', showRequest());
       await firstShow.future;
-      check((await s.call('b', 'echo', <String, Object?>{'value': 'b', 'fake': crashOnce()})).valueOrNull!['echo'])
-          .equals('b');
+      check(
+        (await _callJson(s, 'b', 'echo', <String, Object?>{'value': 'b', 'fake': crashOnce()})).valueOrNull!['echo'],
+      ).equals('b');
       final SourceOutcome<Map<String, Object?>> resent = await a;
       check(s.generation).equals(2);
-      check(resent.valueOrNull!['reverse'])
-          .isA<Map<String, Object?>>()
-          .deepEquals(<String, Object?>{'outcome': 'closed'});
+      check(pb.HostBrowserShowResponse.fromBuffer(_reverseBytes(resent.valueOrNull!)).outcome).equals('closed');
       check(resent.valueOrNull!['eventsAtReply']).isA<List<Object?>>().deepEquals(<Object?>[
-        WorkerInteractionStarted.op,
-        WorkerInteractionEnded.op,
+        'interaction.started',
+        'interaction.ended',
       ]);
     });
 
@@ -1259,10 +1306,10 @@ void main() {
         onReverseRequest: (ReverseRequest r) async {
           // The bridge answers interaction-required when the bound elapses.
           await Future<void>.delayed(r.interactionTimeout!);
-          return const SourceFailed<Map<String, Object?>>(InteractionRequiredFailure('not completed in time'));
+          return const SourceFailed<Uint8List>(InteractionRequiredFailure('not completed in time'));
         },
       );
-      final SourceOutcome<Map<String, Object?>> out = await s.call('pkg', 'echo', showRequest());
+      final SourceOutcome<Map<String, Object?>> out = await _callJson(s, 'pkg', 'echo', showRequest());
       check((out.valueOrNull!['reverseError']! as Map<String, Object?>)['code']).equals('interaction-required');
       check(s.generation).equals(1);
     });
@@ -1270,7 +1317,7 @@ void main() {
     test('a trust failure from the worker keeps its reason', () async {
       final WorkerSupervisor s = supervisor();
       check(
-          (await s.call('pkg', 'echo', <String, Object?>{
+          (await _callJson(s, 'pkg', 'echo', <String, Object?>{
             'fake': <String, Object?>{'errorTrust': 'changed'},
           })).failureOrNull,
         ).isA<TrustFailure>()

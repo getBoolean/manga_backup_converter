@@ -1,16 +1,9 @@
 package mangabackup.tachi.protocol
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import java.io.BufferedReader
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -20,32 +13,31 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A minimal supervisor-side peer for the worker protocol, used by the JVM
- * tests, the capture tool and the benchmark. It is not the product
- * supervisor (that is `WorkerSupervisor` in package:source_runtime); it only
- * frames requests, correlates replies, serves reverse requests through
- * [reverseHandler], and keeps a transcript for conformance checks.
+ * tests. Frames requests as length-prefixed Protobuf, correlates replies,
+ * serves reverse requests through [reverseHandler], and keeps a transcript of
+ * decoded frames for conformance checks.
  */
 class WorkerClient(
     private val toWorker: OutputStream,
     fromWorker: InputStream,
     val generation: Long = 1,
-    @Volatile var reverseHandler: (Frame) -> JsonObject = { throw WorkerError(ErrorCode.CAPABILITY_UNAVAILABLE, "no browser port", it.op) },
+    @Volatile var reverseHandler: (Frame) -> ByteArray = { throw WorkerError(ErrorCode.CAPABILITY_UNAVAILABLE, "no browser port", it.op) },
     private val onExit: () -> Unit = {},
 ) : AutoCloseable {
     private val ids = AtomicLong()
     private val pending = ConcurrentHashMap<String, CompletableFuture<Frame>>()
     private val reverseExecutor = Executors.newCachedThreadPool { r -> Thread(r, "client-rreq").apply { isDaemon = true } }
-    val transcript = CopyOnWriteArrayList<String>()
+    val sentFrames = CopyOnWriteArrayList<Frame>()
+    val receivedFrames = CopyOnWriteArrayList<Frame>()
     val reverseRequests = CopyOnWriteArrayList<Frame>()
     private val closed = CompletableFuture<Unit>()
 
     private val readerThread = Thread({
-        val reader = BufferedReader(InputStreamReader(fromWorker, StandardCharsets.UTF_8))
+        val reader = BufferedInputStream(fromWorker)
         try {
             while (true) {
-                val line = reader.readLine() ?: break
-                transcript += "<< $line"
-                val frame = Frame.parse(line)
+                val frame = Wire.readFrame(reader) ?: break
+                receivedFrames += frame
                 when (frame.t) {
                     FrameType.RES -> pending.remove(frame.id)?.complete(frame)
                     FrameType.RREQ -> {
@@ -68,49 +60,51 @@ class WorkerClient(
 
     private fun serveReverse(frame: Frame) {
         val reply = try {
-            Frame(t = FrameType.RRES, id = frame.id, gen = generation, ok = reverseHandler(frame))
+            Frame(v = Wire.VERSION, t = FrameType.RRES, id = frame.id, gen = generation, ok = reverseHandler(frame))
         } catch (e: WorkerError) {
-            Frame(t = FrameType.RRES, id = frame.id, gen = generation, err = e.toJson())
+            Frame(v = Wire.VERSION, t = FrameType.RRES, id = frame.id, gen = generation, err = e.toProto())
         } catch (e: Exception) {
-            Frame(t = FrameType.RRES, id = frame.id, gen = generation, err = WorkerError(ErrorCode.SOURCE_ERROR, e.toString()).toJson())
+            Frame(v = Wire.VERSION, t = FrameType.RRES, id = frame.id, gen = generation, err = WorkerError(ErrorCode.SOURCE_ERROR, e.toString()).toProto())
         }
         write(reply)
     }
 
     fun write(frame: Frame) {
-        val line = frame.encode()
+        val bytes = frame.encode()
         synchronized(toWorker) {
-            transcript += ">> $line"
-            toWorker.write(line.toByteArray(StandardCharsets.UTF_8))
-            toWorker.write('\n'.code)
-            toWorker.flush()
+            sentFrames += frame
+            Wire.writeLengthPrefixed(toWorker, bytes)
         }
     }
 
     fun nextId(): String = "$generation-${ids.incrementAndGet()}"
 
-    fun send(op: String, pkg: String? = null, payload: JsonObject = JsonObject(emptyMap()), id: String = nextId()): Pair<String, CompletableFuture<Frame>> {
+    fun send(op: String, pkg: String? = null, payload: ByteArray = Wire.EMPTY_BYTES, id: String = nextId()): Pair<String, CompletableFuture<Frame>> {
         val future = CompletableFuture<Frame>()
         pending[id] = future
-        write(Frame(t = FrameType.REQ, id = id, gen = generation, op = op, pkg = pkg, payload = payload))
+        write(Frame(v = Wire.VERSION, t = FrameType.REQ, id = id, gen = generation, op = op, pkg = pkg, payload = payload))
         return id to future
     }
 
-    /** Sends a request and waits for its reply; returns `ok` or throws the `err` as [WorkerError]. */
-    fun call(op: String, pkg: String? = null, payload: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 120_000): JsonObject {
+    /** Sends a request and waits for its reply; returns `ok` bytes or throws `err` as [WorkerError]. */
+    fun call(op: String, pkg: String? = null, payload: ByteArray = Wire.EMPTY_BYTES, timeoutMs: Long = 120_000): ByteArray {
         val frame = send(op, pkg, payload).second.get(timeoutMs, TimeUnit.MILLISECONDS)
-        frame.err?.let { throw WorkerError.fromJson(it) }
+        frame.err?.let { throw WorkerError.fromProto(it) }
         return frame.ok ?: throw WorkerError(ErrorCode.PROTOCOL_VIOLATION, "res without ok")
     }
 
-    fun cancel(id: String) = write(Frame(t = FrameType.CANCEL, id = id, gen = generation))
+    inline fun <reified R> callDecoded(op: String, pkg: String? = null, payload: ByteArray = Wire.EMPTY_BYTES, timeoutMs: Long = 120_000): R =
+        Wire.decode(call(op, pkg, payload, timeoutMs))
 
-    fun event(op: String, payload: JsonObject) = write(Frame(t = FrameType.EVENT, id = "e${ids.incrementAndGet()}", gen = generation, op = op, payload = payload))
+    fun cancel(id: String) = write(Frame(v = Wire.VERSION, t = FrameType.CANCEL, id = id, gen = generation))
 
-    fun handshake(): JsonObject = call("handshake", payload = buildJsonObject {
-        put("protocolVersions", buildJsonArray { add(JsonPrimitive(1)) })
-        put("maxFrameBytes", Wire.MAX_FRAME_BYTES)
-    })
+    fun event(op: String, payload: ByteArray) =
+        write(Frame(v = Wire.VERSION, t = FrameType.EVENT, id = "e${ids.incrementAndGet()}", gen = generation, op = op, payload = payload))
+
+    fun handshake(): HandshakeResponse = callDecoded(
+        "handshake",
+        payload = Wire.encode(HandshakeRequest(protocolVersions = listOf(1), maxFrameBytes = Wire.MAX_FRAME_BYTES.toLong())),
+    )
 
     fun awaitExit(timeoutMs: Long): Boolean = try {
         closed.get(timeoutMs, TimeUnit.MILLISECONDS)

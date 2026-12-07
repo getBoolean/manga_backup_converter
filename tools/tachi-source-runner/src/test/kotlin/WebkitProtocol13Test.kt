@@ -1,15 +1,23 @@
 package mangabackup.tachi
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import mangabackup.tachi.protocol.ErrorCode
 import mangabackup.tachi.protocol.Frame
+import mangabackup.tachi.protocol.HostBrowserCookies
+import mangabackup.tachi.protocol.HostBrowserEndInteraction
+import mangabackup.tachi.protocol.HostBrowserEvaluate
+import mangabackup.tachi.protocol.HostBrowserEvaluated
+import mangabackup.tachi.protocol.HostBrowserLoad
+import mangabackup.tachi.protocol.HostBrowserLoadData
+import mangabackup.tachi.protocol.HostBrowserMessage
+import mangabackup.tachi.protocol.HostBrowserOpened
+import mangabackup.tachi.protocol.HostBrowserPage
+import mangabackup.tachi.protocol.HostBrowserShow
+import mangabackup.tachi.protocol.HostBrowserShown
+import mangabackup.tachi.protocol.InteractionEnded
+import mangabackup.tachi.protocol.InteractionStarted
+import mangabackup.tachi.protocol.Wire
 import mangabackup.tachi.protocol.WorkerError
 import mangabackup.tachi.protocol.WorkerPlatform
-import mangabackup.tachi.webkit.WebViewTranslation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -21,7 +29,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Protocol 1.3 browser behaviour (interaction outcomes, deadline pause, awaited evaluate) against a fake supervisor. */
+/** Protocol browser behaviour (interaction outcomes, deadline pause, awaited evaluate) against a fake supervisor. */
 class WebkitProtocol13Test {
     /** How the fake platform ends a `host.browser.show`. */
     sealed interface Show {
@@ -30,7 +38,7 @@ class WebkitProtocol13Test {
 
         /**
          * The user closes the window after [ms] ([laterMs] for every show after the first);
-         * [outcome] false answers as a pre-1.3 supervisor would.
+         * [outcome] false answers without an outcome string.
          */
         data class Close(val ms: Long, val outcome: Boolean = true, val laterMs: Long = ms) : Show
 
@@ -39,11 +47,11 @@ class WebkitProtocol13Test {
     }
 
     /**
-     * A 1.3 fake supervisor and port. Like the real supervisor it sends one `interaction.started` /
+     * A fake supervisor and port. Like the real supervisor it sends one `interaction.started` /
      * `interaction.ended` pair per operation however many shows overlap, writes `ended` before the
      * last show's `rres`, and answers `endInteraction` for a session with no pending show as `cancelled`.
      */
-    class FakePort13(private val h: () -> WorkerHarness, private val show: Show, private val events: Boolean = true) : (Frame) -> JsonObject {
+    class FakePort13(private val h: () -> WorkerHarness, private val show: Show, private val events: Boolean = true) : (Frame) -> ByteArray {
         val frames = CopyOnWriteArrayList<Frame>()
         private val sessions = AtomicInteger()
         private val shows = AtomicInteger()
@@ -53,28 +61,27 @@ class WebkitProtocol13Test {
 
         val ops: List<String> get() = frames.map { it.op!! }
 
-        override fun invoke(frame: Frame): JsonObject {
+        override fun invoke(frame: Frame): ByteArray {
             frames += frame
-            val p = frame.payload!!
+            val p = frame.payload ?: Wire.EMPTY_BYTES
             return when (frame.op) {
-                "host.browser.open" -> buildJsonObject { put("session", "s-${sessions.incrementAndGet()}") }
-                "host.browser.loadData", "host.browser.load" -> buildJsonObject {
-                    put("finalUrl", p.optStr("baseUrl") ?: p.optStr("url")!!)
-                    put("status", 200)
-                }
-                "host.browser.getCookies" -> buildJsonObject { put("cookies", JsonArray(emptyList())) }
-                "host.browser.evaluate" -> evaluate(p.optStr("script")!!)
-                "host.browser.show" -> show(frame.of!!, p.optStr("session")!!)
+                "host.browser.open" -> Wire.encode(HostBrowserOpened(session = "s-${sessions.incrementAndGet()}"))
+                "host.browser.loadData" -> Wire.encode(HostBrowserPage(finalUrl = Wire.decode<HostBrowserLoadData>(p).baseUrl, status = 200))
+                "host.browser.load" -> Wire.encode(HostBrowserPage(finalUrl = Wire.decode<HostBrowserLoad>(p).url, status = 200))
+                "host.browser.getCookies" -> Wire.encode(HostBrowserCookies())
+                "host.browser.evaluate" -> evaluate(Wire.decode<HostBrowserEvaluate>(p).script)
+                "host.browser.show" -> show(frame.of!!, Wire.decode<HostBrowserShow>(p).session)
                 "host.browser.endInteraction" -> {
-                    val pending = ends[p.optStr("session")!!] ?: throw WorkerError(ErrorCode.CANCELLED, "no show pending")
+                    val session = Wire.decode<HostBrowserEndInteraction>(p).session
+                    val pending = ends[session] ?: throw WorkerError(ErrorCode.CANCELLED, "no show pending")
                     pending.complete(Unit)
-                    JsonObject(emptyMap())
+                    Wire.EMPTY_BYTES
                 }
-                else -> JsonObject(emptyMap())
+                else -> Wire.EMPTY_BYTES
             }
         }
 
-        private fun evaluate(script: String): JsonObject = when {
+        private fun evaluate(script: String): ByteArray = when {
             script.startsWith("new Promise(() =>") -> {
                 hang.await(30, TimeUnit.SECONDS)
                 throw WorkerError(ErrorCode.CANCELLED, "session closed")
@@ -82,55 +89,46 @@ class WebkitProtocol13Test {
             // The host awaited the promise: the reply carries the settled value, as the desktop helper's wrapper does.
             script.startsWith("new Promise") -> {
                 Thread.sleep(200)
-                buildJsonObject { put("result", "{\"ok\":1}") }
+                Wire.encode(HostBrowserEvaluated(result = "{\"ok\":1}"))
             }
-            script.startsWith("Promise.reject") -> buildJsonObject {
-                put("result", "null")
-                put("scriptError", "Error: boom")
-            }
-            script == "1 + 1" -> buildJsonObject { put("result", "2") }
-            else -> buildJsonObject { put("result", "null") }
+            script.startsWith("Promise.reject") -> Wire.encode(HostBrowserEvaluated(result = "null", scriptError = "Error: boom"))
+            script == "1 + 1" -> Wire.encode(HostBrowserEvaluated(result = "2"))
+            else -> Wire.encode(HostBrowserEvaluated(result = "null"))
         }
 
-        private fun event(op: String, of: String, key: String, value: Long) {
-            if (events) h().client.event(op, buildJsonObject {
-                put("of", of)
-                put(key, value)
-            })
-        }
-
-        private fun show(of: String, session: String): JsonObject {
+        private fun show(of: String, session: String): ByteArray {
             val started = System.nanoTime()
             val index = shows.getAndIncrement()
             synchronized(active) {
                 val n = active.getOrDefault(of, 0)
                 active[of] = n + 1
-                if (n == 0) event("interaction.started", of, "timeoutMs", TIMEOUT_MS)
+                if (n == 0 && events) h().client.event("interaction.started", Wire.encode(InteractionStarted(of = of, timeoutMs = TIMEOUT_MS)))
             }
             fun end() = synchronized(active) {
                 val n = active.getValue(of) - 1
                 if (n == 0) active.remove(of) else active[of] = n
-                if (n == 0) event("interaction.ended", of, "pausedMs", (System.nanoTime() - started) / 1_000_000)
+                if (n == 0 && events) {
+                    h().client.event("interaction.ended", Wire.encode(InteractionEnded(of = of, pausedMs = (System.nanoTime() - started) / 1_000_000)))
+                }
             }
             try {
                 when (show) {
                     is Show.OnEnd -> {
                         val pending = CompletableFuture<Unit>()
                         ends[session] = pending
-                        if (show.message) h().client.event("host.browser.message", buildJsonObject {
-                            put("session", session)
-                            put("name", "bridge")
-                            put("message", "solved")
-                        })
+                        if (show.message) h().client.event(
+                            "host.browser.message",
+                            Wire.encode(HostBrowserMessage(session = session, name = "bridge", message = "solved")),
+                        )
                         pending.get(10, TimeUnit.SECONDS)
                         ends.remove(session)
                         end()
-                        return buildJsonObject { put("outcome", "completed") }
+                        return Wire.encode(HostBrowserShown(outcome = "completed"))
                     }
                     is Show.Close -> {
                         Thread.sleep(if (index == 0) show.ms else show.laterMs)
                         end()
-                        return if (show.outcome) buildJsonObject { put("outcome", "closed") } else JsonObject(emptyMap())
+                        return Wire.encode(HostBrowserShown(outcome = if (show.outcome) "closed" else null))
                     }
                     is Show.Bound -> {
                         Thread.sleep(show.ms)
@@ -138,7 +136,7 @@ class WebkitProtocol13Test {
                         throw WorkerError(show.code, "browser interaction exceeded its ${show.ms} ms bound")
                     }
                 }
-            } catch (e: java.util.concurrent.TimeoutException) {
+            } catch (_: java.util.concurrent.TimeoutException) {
                 end()
                 throw WorkerError(ErrorCode.INTERACTION_REQUIRED, "no endInteraction arrived")
             }
@@ -169,9 +167,9 @@ class WebkitProtocol13Test {
     }
 
     private fun title(h: WorkerHarness, pkg: WorkerHarness.Loaded, query: String) =
-        h.hits(h.search(pkg, query))[0]["title"]!!.jsonPrimitive.content
+        h.hits(h.search(pkg, query))[0].title
 
-    private fun events(h: WorkerHarness, op: String) = h.client.transcript.count { it.startsWith(">>") && "\"op\":\"$op\"" in it }
+    private fun events(h: WorkerHarness, op: String) = h.client.sentFrames.count { it.op == op }
 
     @Test
     fun `a message on a completion channel ends the show from the frame reader and reads outcome completed`() {
@@ -180,7 +178,10 @@ class WebkitProtocol13Test {
             assertEquals(1, port.ops.count { it == "host.browser.endInteraction" }, port.ops.toString())
             val end = port.frames.first { it.op == "host.browser.endInteraction" }
             val show = port.frames.first { it.op == "host.browser.show" }
-            assertEquals(show.payload!!.optStr("session"), end.payload!!.optStr("session"))
+            assertEquals(
+                Wire.decode<HostBrowserShow>(show.payload!!).session,
+                Wire.decode<HostBrowserEndInteraction>(end.payload!!).session,
+            )
             assertEquals(show.of, end.of, "endInteraction is sent for the operation whose show is pending")
         }
     }
@@ -274,15 +275,10 @@ class WebkitProtocol13Test {
     fun `stray and malformed interaction events are dropped`() {
         val platform = TestDeadlinePlatform(budgetMs = 30_000)
         withPort(Show.Close(50), platform = platform) { h, _, pkg ->
-            h.client.event("interaction.ended", buildJsonObject { put("of", "1-999") })
-            h.client.event("interaction.started", buildJsonObject { put("of", 7) })
-            h.client.event("interaction.started", buildJsonObject { put("timeoutMs", 5) })
-            // Wrong-typed fields must not escape the frame reader.
-            h.client.event("interaction.started", buildJsonObject { put("of", "1-999"); put("timeoutMs", "5") })
-            h.client.event("interaction.started", buildJsonObject { put("of", "1-999"); put("timeoutMs", 1.5) })
-            h.client.event("interaction.started", buildJsonObject { put("of", "1-999"); put("timeoutMs", buildJsonObject { put("x", 1) }) })
-            h.client.event("interaction.ended", buildJsonObject { put("of", buildJsonObject { put("x", 1) }) })
-            h.client.event("host.browser.message", buildJsonObject { put("session", 1); put("name", "ipc"); put("message", "m") })
+            h.client.event("interaction.ended", Wire.encode(InteractionEnded(of = "1-999")))
+            h.client.event("interaction.started", byteArrayOf(0xFF.toByte(), 0xFF.toByte()))
+            h.client.event("interaction.ended", byteArrayOf(0xFF.toByte()))
+            h.client.event("host.browser.message", byteArrayOf(0xFF.toByte()))
             assertEquals("outcome=closed", title(h, pkg, "show"))
         }
     }
@@ -291,7 +287,7 @@ class WebkitProtocol13Test {
     fun `evaluate passes a promise's settled value through, in order with later calls`() {
         withPort(Show.Close(0)) { h, port, pkg ->
             assertEquals("eval={\"ok\":1};2", title(h, pkg, "evalpromise"))
-            val evaluates = port.frames.filter { it.op == "host.browser.evaluate" }.map { it.payload!!.optStr("script") }
+            val evaluates = port.frames.filter { it.op == "host.browser.evaluate" }.map { Wire.decode<HostBrowserEvaluate>(it.payload!!).script }
             assertEquals(2, evaluates.size)
             assertEquals("1 + 1", evaluates[1])
         }
@@ -313,7 +309,7 @@ class WebkitProtocol13Test {
             assertTrue(!reply.isDone, "the evaluate did not wait for the promise")
             h.client.cancel(id)
             val frame = reply.get(10, TimeUnit.SECONDS)
-            assertEquals(ErrorCode.CANCELLED, WorkerError.fromJson(frame.err!!).code)
+            assertEquals(ErrorCode.CANCELLED, WorkerError.fromProto(frame.err!!).code)
         }
     }
 }

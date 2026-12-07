@@ -1,65 +1,90 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package mangabackup.tachi.protocol
 
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.serializer
+import java.io.EOFException
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
- * Worker protocol v1 (packages/source_runtime/doc/protocol-v1.md; Dart types in
- * protocol_payloads.dart are the source of truth). UTF-8 JSON lines, one frame
- * per line, at most [MAX_FRAME_BYTES] encoded bytes.
+ * Worker protocol v1 (`proto/worker_rpc.proto`): 4-byte big-endian length-prefixed
+ * binary Protobuf frames, at most [MAX_FRAME_BYTES] serialized bytes per frame.
  */
 object Wire {
     const val VERSION = 1
     const val MAX_FRAME_BYTES = 16 * 1024 * 1024
-    const val MAX_SAFE_INTEGER = 9007199254740991L
+    val EMPTY_BYTES = ByteArray(0)
 
-    /**
-     * Payload codec: unknown fields are ignored (as the Dart decoders ignore them), strings must be JSON
-     * strings, and `null` fields are written, as Dart's `toJson` writes them.
-     */
-    val json = Json { encodeDefaults = true; explicitNulls = true; ignoreUnknownKeys = true }
+    /** Proto3-compatible binary codec (Kotlin defaults MUST be proto3 zero values). */
+    val proto: ProtoBuf = ProtoBuf
 
-    /** Frame envelopes leave absent fields out. */
-    private val frameJson = Json { encodeDefaults = true; explicitNulls = false; ignoreUnknownKeys = true }
-
-    /** Decodes a payload, reporting any shape error as a [ProtocolViolation] (`protocol-violation`). */
-    fun <T> decode(serializer: KSerializer<T>, element: JsonElement, what: String): T = try {
-        json.decodeFromJsonElement(serializer, element)
-    } catch (e: IllegalArgumentException) {
-        // SerializationException (missing field, wrong JSON type) is an IllegalArgumentException.
+    fun <T> decode(serializer: KSerializer<T>, bytes: ByteArray, what: String): T = try {
+        proto.decodeFromByteArray(serializer, bytes)
+    } catch (e: Exception) {
         throw ProtocolViolation("$what: ${e.message}")
     }
 
-    inline fun <reified T> decode(element: JsonElement, what: String = T::class.simpleName ?: "payload"): T =
-        decode(serializer<T>(), element, what)
+    inline fun <reified T> decode(bytes: ByteArray, what: String = T::class.simpleName ?: "payload"): T =
+        decode(serializer<T>(), bytes, what)
 
-    /** Decodes an event payload; a malformed one is null (events are dropped, never fatal). */
-    inline fun <reified T> decodeOrNull(element: JsonElement): T? = try {
-        json.decodeFromJsonElement(serializer<T>(), element)
-    } catch (_: IllegalArgumentException) {
+    inline fun <reified T> decodeOrNull(bytes: ByteArray): T? = try {
+        proto.decodeFromByteArray(serializer<T>(), bytes)
+    } catch (_: Exception) {
         null
     }
 
-    fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = json.encodeToJsonElement(serializer, value) as JsonObject
+    fun <T> encode(serializer: KSerializer<T>, value: T): ByteArray = proto.encodeToByteArray(serializer, value)
 
-    inline fun <reified T> encode(value: T): JsonObject = encode(serializer<T>(), value)
+    inline fun <reified T> encode(value: T): ByteArray = encode(serializer<T>(), value)
 
-    internal fun encodeFrame(frame: Frame): String = frameJson.encodeToString(Frame.serializer(), frame)
+    /** Reads one length-prefixed [Frame] from [input], or `null` at clean EOF. */
+    fun readFrame(input: InputStream, maxFrameBytes: Int = MAX_FRAME_BYTES): Frame? {
+        val header = ByteArray(4)
+        val first = input.read()
+        if (first < 0) return null
+        header[0] = first.toByte()
+        readExact(input, header, 1, 3)
+        val length = ((header[0].toInt() and 0xFF) shl 24) or
+            ((header[1].toInt() and 0xFF) shl 16) or
+            ((header[2].toInt() and 0xFF) shl 8) or
+            (header[3].toInt() and 0xFF)
+        if (length <= 0) throw ProtocolViolation("empty frame (length $length)")
+        if (length > maxFrameBytes) throw ProtocolViolation("incoming frame of $length bytes exceeds the $maxFrameBytes-byte limit")
+        val body = ByteArray(length)
+        readExact(input, body, 0, length)
+        return Frame.parse(body)
+    }
 
-    internal fun decodeFrame(element: JsonElement): Frame = frameJson.decodeFromJsonElement(Frame.serializer(), element)
+    /** Writes [body] with its 4-byte big-endian length prefix and flushes. */
+    fun writeLengthPrefixed(output: OutputStream, body: ByteArray) {
+        val len = body.size
+        output.write(
+            byteArrayOf(
+                ((len ushr 24) and 0xFF).toByte(),
+                ((len ushr 16) and 0xFF).toByte(),
+                ((len ushr 8) and 0xFF).toByte(),
+                (len and 0xFF).toByte(),
+            ),
+        )
+        output.write(body)
+        output.flush()
+    }
+
+    private fun readExact(input: InputStream, buf: ByteArray, off: Int, len: Int) {
+        var offset = off
+        var remaining = len
+        while (remaining > 0) {
+            val n = input.read(buf, offset, remaining)
+            if (n < 0) throw EOFException("stream ended inside an incomplete frame")
+            offset += n
+            remaining -= n
+        }
+    }
 }
 
 /** Protocol error codes (`err.code`). */
@@ -82,96 +107,97 @@ object ErrorCode {
     )
 }
 
-/** A failure that becomes an `err` object. */
+@Serializable
+data class RpcError(
+    @ProtoNumber(1) val code: String = "",
+    @ProtoNumber(2) val message: String = "",
+    @ProtoNumber(3) val operation: String? = null,
+    @ProtoNumber(4) val trust: String? = null,
+)
+
+/** A failure that becomes an [RpcError]. */
 class WorkerError(val code: String, message: String, val operation: String? = null, cause: Throwable? = null) :
     Exception(message, cause) {
-    fun toJson(): JsonObject = buildJsonObject {
-        put("code", code)
-        put("message", message ?: code)
-        if (operation != null) put("operation", operation)
-    }
+    fun toProto(): RpcError = RpcError(code = code, message = message ?: code, operation = operation)
 
     companion object {
-        /** Reads an `err` leniently: it arrives on the frame reader, which must never fail on it. */
-        fun fromJson(o: JsonObject): WorkerError {
-            val code = (o["code"] as? JsonPrimitive)?.contentOrNull ?: ErrorCode.SOURCE_ERROR
-            return WorkerError(
-                if (code in ErrorCode.ALL) code else ErrorCode.SOURCE_ERROR,
-                (o["message"] as? JsonPrimitive)?.contentOrNull ?: code,
-                (o["operation"] as? JsonPrimitive)?.contentOrNull,
-            )
+        fun fromProto(e: RpcError): WorkerError {
+            val code = if (e.code in ErrorCode.ALL) e.code else ErrorCode.SOURCE_ERROR
+            return WorkerError(code, e.message.ifEmpty { code }, e.operation)
         }
     }
 }
 
 class ProtocolViolation(message: String) : Exception(message)
 
-/** The frame's `t`. */
 @Serializable
 enum class FrameType {
-    @SerialName("req") REQ,
-    @SerialName("res") RES,
-    @SerialName("cancel") CANCEL,
-    @SerialName("rreq") RREQ,
-    @SerialName("rres") RRES,
-    @SerialName("event") EVENT,
+    @ProtoNumber(0) UNSPECIFIED,
+    @ProtoNumber(1) REQ,
+    @ProtoNumber(2) RES,
+    @ProtoNumber(3) CANCEL,
+    @ProtoNumber(4) RREQ,
+    @ProtoNumber(5) RRES,
+    @ProtoNumber(6) EVENT,
 }
 
-/** One protocol frame. */
+/** One protocol frame (`mangabackup.rpc.v1.RpcFrame`). */
 @Serializable
 data class Frame(
-    val v: Int = Wire.VERSION,
-    val t: FrameType,
-    val id: String,
-    val gen: Long,
-    val op: String? = null,
-    val pkg: String? = null,
-    val of: String? = null,
-    val payload: JsonObject? = null,
-    val ok: JsonObject? = null,
-    val err: JsonObject? = null,
+    @ProtoNumber(1) val v: Int = 0,
+    @ProtoNumber(2) val t: FrameType = FrameType.UNSPECIFIED,
+    @ProtoNumber(3) val id: String = "",
+    @ProtoNumber(4) val gen: Long = 0L,
+    @ProtoNumber(5) val op: String? = null,
+    @ProtoNumber(6) val pkg: String? = null,
+    @ProtoNumber(7) val of: String? = null,
+    @ProtoNumber(8) val payload: ByteArray? = null,
+    @ProtoNumber(9) val ok: ByteArray? = null,
+    @ProtoNumber(10) val err: RpcError? = null,
 ) {
-    fun encode(): String = Wire.encodeFrame(this)
+    fun encode(): ByteArray = Wire.encode(serializer(), this)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Frame) return false
+        return v == other.v &&
+            t == other.t &&
+            id == other.id &&
+            gen == other.gen &&
+            op == other.op &&
+            pkg == other.pkg &&
+            of == other.of &&
+            payload.contentEquals(other.payload) &&
+            ok.contentEquals(other.ok) &&
+            err == other.err
+    }
+
+    override fun hashCode(): Int {
+        var result = v
+        result = 31 * result + t.hashCode()
+        result = 31 * result + id.hashCode()
+        result = 31 * result + gen.hashCode()
+        result = 31 * result + (op?.hashCode() ?: 0)
+        result = 31 * result + (pkg?.hashCode() ?: 0)
+        result = 31 * result + (of?.hashCode() ?: 0)
+        result = 31 * result + (payload?.contentHashCode() ?: 0)
+        result = 31 * result + (ok?.contentHashCode() ?: 0)
+        result = 31 * result + (err?.hashCode() ?: 0)
+        return result
+    }
 
     companion object {
-        fun parse(line: String): Frame {
-            val element = try {
-                Wire.json.parseToJsonElement(line)
+        fun parse(bytes: ByteArray): Frame {
+            val frame = try {
+                Wire.proto.decodeFromByteArray(serializer(), bytes)
             } catch (e: Exception) {
-                throw ProtocolViolation("frame is not JSON: ${e.message}")
+                throw ProtocolViolation("invalid protobuf frame: ${e.message}")
             }
-            val o = element as? JsonObject ?: throw ProtocolViolation("frame is not a JSON object")
-            val v = (o["v"] as? JsonPrimitive)?.longOrNull
-            if (v != Wire.VERSION.toLong()) throw ProtocolViolation("unsupported protocol version $v")
-            return try {
-                Wire.decodeFrame(o)
-            } catch (e: IllegalArgumentException) {
-                throw ProtocolViolation("bad frame: ${e.message}")
+            if (frame.v != Wire.VERSION) throw ProtocolViolation("unsupported protocol version ${frame.v}")
+            if (frame.t == FrameType.UNSPECIFIED || frame.id.isEmpty()) {
+                throw ProtocolViolation("frame is missing type or id")
             }
+            return frame
         }
     }
-}
-
-/** An integer within ±(2^53 − 1) given as a JSON number, or null. */
-fun JsonElement.safeIntegerOrNull(): Long? {
-    val p = this as? JsonPrimitive ?: return null
-    if (p.isString) return null
-    return p.longOrNull?.takeIf { it in -Wire.MAX_SAFE_INTEGER..Wire.MAX_SAFE_INTEGER }
-}
-
-/**
- * A JSON settings value: string, bool, integer within ±(2^53 − 1), or (1.1) an
- * array of strings, which is a string set backing `getStringSet`.
- */
-fun JsonElement.settingsValue(key: String): Any {
-    if (this is JsonArray) {
-        return map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw ProtocolViolation("settings value '$key' may only hold strings in an array") }
-            .toSortedSet()
-    }
-    val p = this as? JsonPrimitive ?: throw ProtocolViolation("settings value '$key' must be a string, bool, int or string array")
-    if (p.isString) return p.content
-    p.booleanOrNull?.let { return it }
-    val l = p.longOrNull
-    if (l != null && l in -Wire.MAX_SAFE_INTEGER..Wire.MAX_SAFE_INTEGER && p.doubleOrNull != null) return l
-    throw ProtocolViolation("settings value '$key' must be a string, bool, int or string array")
 }
