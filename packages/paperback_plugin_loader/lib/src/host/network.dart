@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:paperback_plugin_loader/src/runtime/bounded_body.dart';
 import 'package:paperback_plugin_loader/src/runtime/promise_bridge.dart';
-import 'package:source_runtime/source_runtime.dart' show CaptureMissException, hostRequestTimeout;
+import 'package:source_runtime/source_runtime.dart' show ReplayMissException, hostRequestTimeout;
 
 /// One HTTP exchange for the Paperback host (`__pbHost.fetch`).
 ///
@@ -82,9 +82,12 @@ final class PaperbackHttp {
     try {
       streamed = await client.send(request).timeout(timeout);
       body = await readBoundedBody(streamed, maxBodyBytes, url: url).timeout(timeout);
-    } on CaptureMissException catch (e) {
-      captureMisses.add(e.key.toString());
-      throw HostCallError('[capture-miss] No committed capture for ${e.key}', details: <String, Object?>{'url': url});
+    } on ReplayMissException catch (e) {
+      captureMisses.add(e.requestKey);
+      throw HostCallError(
+        '[capture-miss] No committed capture for ${e.requestKey}',
+        details: <String, Object?>{'url': url},
+      );
     } on TimeoutException {
       throw HostCallError(
         'Request timed out after ${timeout.inMilliseconds} ms',

@@ -10,6 +10,7 @@ library;
 import 'dart:convert';
 
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:source_runtime_testing/wire_vectors.dart';
 import 'package:test/scaffolding.dart';
 

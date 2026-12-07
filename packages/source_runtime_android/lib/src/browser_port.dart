@@ -462,7 +462,7 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
   String? _closedReason;
   Future<BrowserOutcome<void>>? _closeFuture;
   final BrowserOpTracker _ops = BrowserOpTracker();
-  final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
+  final BrowserChannelRegistry _channels = BrowserChannelRegistry();
   final Map<String, BrowserPendingOp<String>> _promises = <String, BrowserPendingOp<String>>{};
   BrowserPendingOp<BrowserPage>? _nav;
   BrowserPendingOp<void>? _interaction;
@@ -695,11 +695,6 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
           op.settle(BrowserCompleted<String>(data['ok'] as String? ?? 'null'));
         }
       case 'm':
-        final Object? channel = data['c'];
-        final Object? text = data['m'];
-        if (channel is! String || text is! String) return;
-        final void Function(String)? handler = _channels[channel];
-        if (handler == null) return;
         // WebView reports a loadData document's URL as `about:blank` (or its
         // `data:` URL); its origin is the base URL the session loaded it
         // with. The engine-attested frame origin is still checked against it.
@@ -707,20 +702,13 @@ final class AndroidWebViewBrowserSession implements BrowserSession {
         final Uri? document = _dataDocument != null && (raw.isEmpty || raw == 'about:blank' || raw.startsWith('data:'))
             ? _dataDocument
             : Uri.tryParse(raw);
-        final Uri? origin = Uri.tryParse(event['origin'] as String? ?? '');
-        if (document == null || origin == null) {
-          _port._log('dropped a "$channel" message: unreadable document or frame origin');
-          return;
-        }
-        if (!BrowserMessageChannel.accepts(documentUrl: document, frameOrigin: origin)) {
-          _port._log('dropped a "$channel" message: frame origin $origin, document $document');
-          return;
-        }
-        try {
-          handler(text);
-        } on Object catch (e) {
-          _port._log('message handler for channel "$channel" threw: $e');
-        }
+        _channels.dispatch(
+          channel: data['c'],
+          message: data['m'],
+          documentUrl: document,
+          frameOrigin: Uri.tryParse(event['origin'] as String? ?? ''),
+          onLog: _port._log,
+        );
     }
   }
 
@@ -745,7 +733,7 @@ void 0;''';
 
   /// Rebuilds the document-start scripts for registered message channels.
   Future<void> _rebuildStartScripts() => _send('setStartScripts', <String, Object?>{
-    'scripts': <String>[if (_channels.isNotEmpty) _channelScript(_channels.keys)],
+    'scripts': <String>[if (_channels.isNotEmpty) _channelScript(_channels.names)],
   });
 
   Future<void> _runInCurrentDocument(String script) => _send('evaluate', <String, Object?>{'script': script});
@@ -754,22 +742,14 @@ void 0;''';
   Future<BrowserOutcome<void>> setMessageHandler(String name, void Function(String message)? handler) async {
     final BrowserCancelled<void>? dead = _dead<void>(null);
     if (dead != null) return dead;
-    final BrowserCapabilityUnavailable<void>? invalid = BrowserMessageChannel.checkName<void>(name);
-    if (invalid != null) return invalid;
-    final bool existed = _channels.containsKey(name);
-    if (handler == null) {
-      if (!existed) return const BrowserCompleted<void>(null);
-      _channels.remove(name);
-      await _rebuildStartScripts();
-      await _runInCurrentDocument(BrowserMessageChannel.deleteScript(name));
-    } else {
-      _channels[name] = handler;
-      if (!existed) {
-        await _rebuildStartScripts();
-        await _runInCurrentDocument(_channelScript(<String>[name]));
-      }
-    }
-    return _dead<void>(null) ?? const BrowserCompleted<void>(null);
+    final BrowserOutcome<void> outcome = await _channels.setHandler(
+      name,
+      handler,
+      rebuildStartScripts: _rebuildStartScripts,
+      runInCurrentDocument: _runInCurrentDocument,
+      installScript: _channelScript,
+    );
+    return outcome is BrowserCompleted<void> ? (_dead<void>(null) ?? outcome) : outcome;
   }
 
   // --- cookies and user agent -----------------------------------------------

@@ -371,7 +371,7 @@ final class WKWebViewBrowserSession implements BrowserSession {
   Uri? _documentUrl;
   _Nav? _nav;
   final BrowserOpTracker _ops = BrowserOpTracker();
-  final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
+  final BrowserChannelRegistry _channels = BrowserChannelRegistry();
   BrowserPendingOp<void>? _interactionOp;
 
   bool get isClosed => _closedReason != null;
@@ -477,23 +477,18 @@ final class WKWebViewBrowserSession implements BrowserSession {
       case native.SRT_WK_EVENT_MESSAGE:
         final Map<String, Object?>? d = _decodeMap(payload);
         if (d == null) return;
-        final Object? channel = d['c'];
-        final Object? text = d['m'];
-        if (channel is! String || text is! String) return;
-        final void Function(String)? handler = _channels[channel];
-        if (handler == null) return;
-        final Uri? document = _documentUrl;
         final String scheme = d['scheme'] as String? ?? '';
         final String host = d['host'] as String? ?? '';
         final int port = (d['port'] as num?)?.toInt() ?? 0;
-        if (document == null || scheme.isEmpty || host.isEmpty) return;
-        final frameOrigin = Uri(scheme: scheme, host: host, port: port == 0 ? null : port);
-        if (!BrowserMessageChannel.accepts(documentUrl: document, frameOrigin: frameOrigin)) return;
-        try {
-          handler(text);
-        } on Object catch (e) {
-          _port._log('message handler for channel "$channel" threw: $e');
-        }
+        _channels.dispatch(
+          channel: d['c'],
+          message: d['m'],
+          documentUrl: _documentUrl,
+          frameOrigin: scheme.isEmpty || host.isEmpty
+              ? null
+              : Uri(scheme: scheme, host: host, port: port == 0 ? null : port),
+          onLog: _port._log,
+        );
       case native.SRT_WK_EVENT_DISMISSED:
         _interactionOp?.settle(const BrowserCompleted<void>(null));
     }
@@ -674,7 +669,7 @@ void 0;
   Future<void> _rebuildUserScripts() => ui.runOnPlatformThread(() {
     if (isClosed) return;
     _withCString(
-      _channels.isEmpty ? null : _channelScript(_channels.keys),
+      _channels.isEmpty ? null : _channelScript(_channels.names),
       (ffi.Pointer<ffi.Char> s) => native.srt_wk_set_user_script(_nativeId, s),
     );
   });
@@ -683,22 +678,13 @@ void 0;
   Future<BrowserOutcome<void>> setMessageHandler(String name, void Function(String message)? handler) async {
     final BrowserCancelled<void>? dead = _dead<void>(null);
     if (dead != null) return dead;
-    final BrowserCapabilityUnavailable<void>? invalid = BrowserMessageChannel.checkName<void>(name);
-    if (invalid != null) return invalid;
-    final bool existed = _channels.containsKey(name);
-    if (handler == null) {
-      if (!existed) return const BrowserCompleted<void>(null);
-      _channels.remove(name);
-      await _rebuildUserScripts();
-      await _runInCurrentDocument(BrowserMessageChannel.deleteScript(name));
-    } else {
-      _channels[name] = handler;
-      if (!existed) {
-        await _rebuildUserScripts();
-        await _runInCurrentDocument(_channelScript(<String>[name]));
-      }
-    }
-    return const BrowserCompleted<void>(null);
+    return _channels.setHandler(
+      name,
+      handler,
+      rebuildStartScripts: _rebuildUserScripts,
+      runInCurrentDocument: _runInCurrentDocument,
+      installScript: _channelScript,
+    );
   }
 
   // --- cookies and user agent -----------------------------------------------

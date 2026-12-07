@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'package:checks/checks.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/src/tachi_backend.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:test/scaffolding.dart';
 
 /// A scripted worker behind the fake channel: answers the protocol like the

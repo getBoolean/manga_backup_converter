@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
+import 'package:source_runtime/source_contracts.dart' show ReplayMissException;
 
 /// Capture format version written to and required from `capture.json`.
 const int captureFormatVersion = 1;
@@ -397,10 +398,13 @@ final class CapturedResponse {
 }
 
 /// Thrown, and recorded, when a request has no committed capture.
-final class CaptureMissException implements Exception {
+final class CaptureMissException implements ReplayMissException {
   const CaptureMissException(this.key);
 
   final CaptureKey key;
+
+  @override
+  String get requestKey => key.toString();
 
   @override
   String toString() => 'CaptureMissException: no committed capture for $key';

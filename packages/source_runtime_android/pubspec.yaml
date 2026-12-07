@@ -23,6 +23,8 @@ dev_dependencies:
     path: ../app_lints
   checks: ^0.3.0
   jnigen: ^1.1.0
+  source_runtime_testing:
+    path: ../source_runtime_testing
   test: ^1.24.0
 
 flutter:

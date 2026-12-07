@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:source_runtime/src/capture/capture_format.dart';
+import 'package:source_runtime_testing/src/capture/capture_format.dart';
 
 /// Loads committed captures from `<root>/<ecosystem>/<source>/`.
 ///

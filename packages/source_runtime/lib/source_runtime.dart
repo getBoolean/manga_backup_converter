@@ -3,8 +3,8 @@
 /// Re-exports the backend-neutral contracts and adds `dart:io` backends:
 /// the worker protocol, the supervisor with injected process launch, the
 /// conversion-scoped owner, the artifact cache, the browser reverse bridge,
-/// redaction, and capture record/replay. Composition roots select this
-/// explicitly; contract consumers import `source_contracts.dart` only.
+/// and redaction. Composition roots select this explicitly; contract consumers
+/// import `source_contracts.dart` only.
 library;
 
 export 'source_contracts.dart';
@@ -17,5 +17,3 @@ export 'src/backends/worker_process.dart';
 export 'src/backends/worker_source_session.dart';
 export 'src/backends/worker_supervisor.dart';
 export 'src/backends/worker_types.dart';
-export 'src/capture/capture_format.dart';
-export 'src/capture/capture_http.dart';

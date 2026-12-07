@@ -20,7 +20,7 @@ import 'dart:typed_data';
 
 import 'package:aidoku_plugin_loader/aidoku_plugin_loader.dart';
 import 'package:checks/checks.dart';
-import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/replay.dart';

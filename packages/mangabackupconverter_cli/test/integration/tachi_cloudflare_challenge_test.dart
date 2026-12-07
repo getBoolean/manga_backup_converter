@@ -27,6 +27,7 @@ import 'package:desktop_webview/desktop_webview.dart';
 import 'package:mangabackupconverter_cli/src/commands/desktop_runtime.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 import 'package:tachi_plugin_loader/testing.dart';
 import 'package:test/scaffolding.dart';

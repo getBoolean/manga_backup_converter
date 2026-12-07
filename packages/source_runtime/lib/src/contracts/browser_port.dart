@@ -216,6 +216,73 @@ abstract final class BrowserMessageChannel {
       'srt${List<String>.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
 }
 
+/// Manages a [BrowserSession]'s registered page-to-host message channels,
+/// validating names, updating document-start and current-document scripts, and
+/// checking frame origins before dispatching messages.
+final class BrowserChannelRegistry {
+  final Map<String, void Function(String message)> _channels = <String, void Function(String message)>{};
+
+  bool get isEmpty => _channels.isEmpty;
+  bool get isNotEmpty => _channels.isNotEmpty;
+  Iterable<String> get names => _channels.keys;
+
+  void clear() => _channels.clear();
+
+  /// Registers or removes [handler] for [name], invoking [rebuildStartScripts]
+  /// and [runInCurrentDocument] only when the set of channel names changes.
+  Future<BrowserOutcome<void>> setHandler(
+    String name,
+    void Function(String message)? handler, {
+    required Future<void> Function() rebuildStartScripts,
+    required Future<void> Function(String script) runInCurrentDocument,
+    required String Function(Iterable<String> names) installScript,
+  }) async {
+    final BrowserCapabilityUnavailable<void>? invalid = BrowserMessageChannel.checkName<void>(name);
+    if (invalid != null) return invalid;
+    final bool existed = _channels.containsKey(name);
+    if (handler == null) {
+      if (!existed) return const BrowserCompleted<void>(null);
+      _channels.remove(name);
+      await rebuildStartScripts();
+      await runInCurrentDocument(BrowserMessageChannel.deleteScript(name));
+    } else {
+      _channels[name] = handler;
+      if (!existed) {
+        await rebuildStartScripts();
+        await runInCurrentDocument(installScript(<String>[name]));
+      }
+    }
+    return const BrowserCompleted<void>(null);
+  }
+
+  /// Dispatches [message] on [channel] if a handler is registered and
+  /// [frameOrigin] matches [documentUrl] under [BrowserMessageChannel.accepts].
+  void dispatch({
+    required Object? channel,
+    required Object? message,
+    required Uri? documentUrl,
+    required Uri? frameOrigin,
+    void Function(String line)? onLog,
+  }) {
+    if (channel is! String || message is! String) return;
+    final void Function(String)? handler = _channels[channel];
+    if (handler == null) return;
+    if (documentUrl == null || frameOrigin == null) {
+      onLog?.call('dropped a "$channel" message: unreadable document or frame origin');
+      return;
+    }
+    if (!BrowserMessageChannel.accepts(documentUrl: documentUrl, frameOrigin: frameOrigin)) {
+      onLog?.call('dropped a "$channel" message: frame origin $frameOrigin, document $documentUrl');
+      return;
+    }
+    try {
+      handler(message);
+    } on Object catch (e) {
+      onLog?.call('message handler for channel "$channel" threw: $e');
+    }
+  }
+}
+
 /// Request to open a source-scoped browser session.
 @immutable
 final class BrowserSessionRequest {

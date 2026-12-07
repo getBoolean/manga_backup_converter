@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
 
 import 'paperback_scenarios.dart';
 

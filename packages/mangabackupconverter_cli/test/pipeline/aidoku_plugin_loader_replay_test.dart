@@ -13,6 +13,7 @@ import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:test/scaffolding.dart';
 
 File _aix() {

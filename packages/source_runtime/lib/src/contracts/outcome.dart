@@ -6,6 +6,13 @@ library;
 
 import 'dart:async';
 
+/// Thrown by fail-closed test replay clients when an HTTP request has no
+/// committed capture, so hosts can surface the miss instead of masking it.
+abstract interface class ReplayMissException implements Exception {
+  /// Human-readable description of the uncaptured request.
+  String get requestKey;
+}
+
 /// Result of a source runtime operation.
 sealed class SourceOutcome<T> {
   const SourceOutcome();

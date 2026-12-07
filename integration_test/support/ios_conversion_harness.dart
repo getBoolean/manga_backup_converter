@@ -24,6 +24,7 @@ import 'package:mangabackupconverter/src/features/conversion/application/convers
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
+import 'package:source_runtime_testing/capture.dart';
 import 'package:tachi_plugin_loader/testing.dart';
 
 import 'conversion_harness.dart';

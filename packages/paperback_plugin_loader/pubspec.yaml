@@ -22,7 +22,8 @@ dev_dependencies:
   app_lints:
     path: ../app_lints
   checks: ^0.3.0
-  # The capture tool's browser recorder (manual runs) and the browser replay tests.
   desktop_webview:
     path: ../desktop_webview
+  source_runtime_testing:
+    path: ../source_runtime_testing
   test: ^1.24.0

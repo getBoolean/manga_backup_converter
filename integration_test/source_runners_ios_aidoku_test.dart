@@ -27,6 +27,7 @@ import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
+import 'package:source_runtime_testing/capture.dart';
 
 import 'support/aidoku_device_cases.dart';
 
