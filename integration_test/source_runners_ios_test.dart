@@ -34,7 +34,6 @@ void _expectBaseline(IosConversionHarness h) {
   expect(r['browserSessions'], anyOf(isNull, 0), reason: '$r');
   expect(r['aidokuPendingCalls'], 0, reason: '$r');
   expect(r['liveVmWorkers'], 0, reason: '$r');
-  expect(r['armedDeadlines'], 0, reason: '$r');
   expect(r['vmCount'], 1, reason: '$r');
 }
 

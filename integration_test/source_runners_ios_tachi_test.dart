@@ -117,7 +117,7 @@ void main() {
           interactionTimeout: const Duration(seconds: 30),
           shutdownGrace: const Duration(seconds: 10),
         ),
-        nativeDeadline: native,
+        operationDeadline: native,
         stateRoot: Directory('${work.path}/state-$label')
           ..createSync(recursive: true),
         replay: replay,
@@ -442,26 +442,22 @@ void main() {
             .single
             .title;
 
-    for (final query in <String>['busy', 'catch', 'regex', 'hang']) {
-      test('"$query" stops at its native deadline and stays stopped', () async {
-        final int generation = ae8.supervisor!.generation;
-        final int armedBefore = InVmWorkerProcess.armedDeadlines;
-        final sw = Stopwatch()..start();
-        final SourceOutcome<SearchPage> r = await session.search(
-          SearchRequest(query: query),
-        );
-        final int elapsed = sw.elapsedMilliseconds;
-        expect(r.failureOrNull, isA<TimeoutFailure>(), reason: '$r');
-        // Settled by the worker's native deadline: no Dart deadline, no restart.
-        expect(elapsed, lessThan(4000));
-        expect(ae8.supervisor!.generation, generation);
-        final String c1 = await count();
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        final String c2 = await count();
-        expect(c2, c1, reason: 'the loop kept running after its deadline');
-        expect(InVmWorkerProcess.armedDeadlines, armedBefore);
-      });
-    }
+    test('"hang" stops at its operation deadline and stays stopped', () async {
+      final int generation = ae8.supervisor!.generation;
+      final sw = Stopwatch()..start();
+      final SourceOutcome<SearchPage> r = await session.search(
+        const SearchRequest(query: 'hang'),
+      );
+      final int elapsed = sw.elapsedMilliseconds;
+      expect(r.failureOrNull, isA<TimeoutFailure>(), reason: '$r');
+      // Settled by the worker's Java deadline timer: no Dart restart.
+      expect(elapsed, lessThan(4000));
+      expect(ae8.supervisor!.generation, generation);
+      final String c1 = await count();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final String c2 = await count();
+      expect(c2, c1, reason: 'the operation kept running after its deadline');
+    });
 
     test(
       'a delayed browser callback is bounded by the native deadline',
@@ -617,7 +613,6 @@ void main() {
     }
     expect(runtime.createdVmCount(), 1);
     expect(runtime.globalRefCount, baselineGlobalRefs);
-    expect(InVmWorkerProcess.armedDeadlines, 0);
     // A closed backend leaves the VM serving the next one.
     final _IosTachiHarness again = backend(
       native: const Duration(minutes: 2),

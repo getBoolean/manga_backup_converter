@@ -1,7 +1,7 @@
 // Native dispatcher for the embedded iOS JVM (KTD11/KTD23).
 //
 // Owns every thread that touches the VM: one runtime thread creates the VM
-// and then serves as the deadline watchdog, and each worker runs on its own
+// and stays parked for the process lifetime, and each worker runs on its own
 // attached thread. Dart never calls JNI on an isolate thread.
 //
 // Built with SRT_HAS_JVM=0 when the runtime archive has not been built; in
@@ -26,9 +26,6 @@
 #include <os/log.h>
 #include <mach-o/dyld.h>
 
-// Patch 0004 (Zero back-edge poll switch), defined in libjvm.
-extern volatile int source_runner_zero_backedge_poll;
-
 #define RUNTIME_STACK_BYTES (16u * 1024u * 1024u)
 #define WORKER_STACK_BYTES (8u * 1024u * 1024u)
 
@@ -39,23 +36,6 @@ static _Atomic int64_t g_global_refs = 0;
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv = PTHREAD_COND_INITIALIZER;
-
-// Per-operation deadlines armed by the in-VM worker (IosNatives.arm).
-typedef struct srt_deadline {
-  int64_t token;
-  int64_t worker;
-  jobject thread_ref;  // global ref to the operation thread
-  uint64_t deadline_at_ns;
-  bool fired;
-  bool firing;    // guarded by g_mu; the watchdog is using thread_ref
-  bool finished;  // guarded by g_mu; disarmed
-  struct srt_deadline *next;
-} srt_deadline;
-
-static srt_deadline *g_deadlines = NULL;  // guarded by g_mu
-static int64_t g_next_token = 0;          // guarded by g_mu
-static _Atomic int64_t g_armed = 0;
-static _Atomic int64_t g_fired = 0;
 
 // In-VM worker channels.
 typedef struct srt_worker {
@@ -76,15 +56,7 @@ static srt_worker *g_workers = NULL;  // guarded by g_mu; running workers
 static _Atomic int64_t g_worker_count = 0;
 static srt_stream_callback g_stream_callback = NULL;
 
-static jclass g_natives_cls;      // mangabackup/tachi/ios/IosNatives
-static jmethodID g_natives_fired;
-
-// Cached classes and members (global refs).
-static jclass g_deadline_cls;
-static jmethodID g_deadline_expire;
-static jmethodID g_deadline_clear;
-static jclass g_thread_cls;
-static jmethodID g_thread_interrupt;
+static jclass g_natives_cls;  // mangabackup/tachi/ios/IosNatives
 static jmethodID g_object_to_string;
 
 typedef struct {
@@ -273,139 +245,17 @@ static void JNICALL natives_write(JNIEnv *env, jclass cls, jlong worker, jint st
   }
 }
 
-static jlong JNICALL natives_arm(JNIEnv *env, jclass cls, jlong worker, jobject thread, jlong millis) {
-  (void)cls;
-  srt_deadline *d = calloc(1, sizeof *d);
-  if (d == NULL) return 0;
-  d->worker = worker;
-  d->thread_ref = new_global(env, thread);
-  pthread_mutex_lock(&g_mu);
-  d->token = ++g_next_token;
-  d->deadline_at_ns = now_ns() + (uint64_t)(millis > 0 ? millis : 0) * 1000000u;
-  d->next = g_deadlines;
-  g_deadlines = d;
-  pthread_cond_signal(&g_cv);
-  pthread_mutex_unlock(&g_mu);
-  atomic_fetch_add(&g_armed, 1);
-  return d->token;
-}
-
-static srt_deadline *deadline_find_locked(int64_t token) {
-  for (srt_deadline *d = g_deadlines; d != NULL; d = d->next) {
-    if (d->token == token) return d;
-  }
-  return NULL;
-}
-
-static void JNICALL natives_expire_now(JNIEnv *env, jclass cls, jlong token) {
-  (void)env;
-  (void)cls;
-  pthread_mutex_lock(&g_mu);
-  srt_deadline *d = deadline_find_locked(token);
-  if (d != NULL && !d->finished && !d->fired) {
-    d->deadline_at_ns = 0;
-    pthread_cond_signal(&g_cv);
-  }
-  pthread_mutex_unlock(&g_mu);
-}
-
-static jboolean JNICALL natives_disarm(JNIEnv *env, jclass cls, jlong token) {
-  (void)cls;
-  pthread_mutex_lock(&g_mu);
-  srt_deadline *d = deadline_find_locked(token);
-  if (d == NULL) {
-    pthread_mutex_unlock(&g_mu);
-    return JNI_FALSE;
-  }
-  d->finished = true;
-  for (srt_deadline **p = &g_deadlines; *p != NULL; p = &(*p)->next) {
-    if (*p == d) {
-      *p = d->next;
-      break;
-    }
-  }
-  // The watchdog may be delivering right now; wait so the mark is final
-  // before it is cleared.
-  while (d->firing) pthread_cond_wait(&g_cv, &g_mu);
-  pthread_mutex_unlock(&g_mu);
-  bool fired = d->fired;
-  if (fired) {
-    (*env)->CallStaticVoidMethod(env, g_deadline_cls, g_deadline_clear, d->thread_ref);
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-  }
-  delete_global(env, d->thread_ref);
-  free(d);
-  atomic_fetch_sub(&g_armed, 1);
-  return fired ? JNI_TRUE : JNI_FALSE;
-}
-
 static void register_worker_natives(JNIEnv *env) {
   g_natives_cls = find_global_class(env, "mangabackup/tachi/ios/IosNatives");
   if (g_natives_cls == NULL) return;
   JNINativeMethod methods[] = {
       {"read", "(J[BII)I", (void *)natives_read},
       {"write", "(JI[BII)V", (void *)natives_write},
-      {"arm", "(JLjava/lang/Thread;J)J", (void *)natives_arm},
-      {"expireNow", "(J)V", (void *)natives_expire_now},
-      {"disarm", "(J)Z", (void *)natives_disarm},
   };
-  if ((*env)->RegisterNatives(env, g_natives_cls, methods, 5) != JNI_OK) {
+  if ((*env)->RegisterNatives(env, g_natives_cls, methods, 2) != JNI_OK) {
     (*env)->ExceptionClear(env);
     delete_global(env, g_natives_cls);
     g_natives_cls = NULL;
-    return;
-  }
-  g_natives_fired = (*env)->GetStaticMethodID(env, g_natives_cls, "fired", "(J)V");
-  if (g_natives_fired == NULL) (*env)->ExceptionClear(env);
-}
-
-// Runs on the watchdog thread with d->firing set.
-static void fire_deadline(JNIEnv *env, srt_deadline *d) {
-  (*env)->CallStaticBooleanMethod(env, g_deadline_cls, g_deadline_expire, d->thread_ref);
-  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-  (*env)->CallVoidMethod(env, d->thread_ref, g_thread_interrupt);
-  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-  if (g_natives_cls != NULL && g_natives_fired != NULL) {
-    (*env)->CallStaticVoidMethod(env, g_natives_cls, g_natives_fired, (jlong)d->token);
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-  }
-  atomic_fetch_add(&g_fired, 1);
-}
-
-// ---------------------------------------------------------------------------
-// Watchdog (runs on the runtime thread after VM creation)
-
-static void watchdog_loop(JNIEnv *env) {
-  pthread_mutex_lock(&g_mu);
-  for (;;) {
-    uint64_t now = now_ns();
-    uint64_t next = UINT64_MAX;
-    srt_deadline *due_deadline = NULL;
-    for (srt_deadline *d = g_deadlines; d != NULL; d = d->next) {
-      if (d->finished || d->fired) continue;
-      if (now >= d->deadline_at_ns) {
-        if (due_deadline == NULL) due_deadline = d;
-      } else if (d->deadline_at_ns < next) {
-        next = d->deadline_at_ns;
-      }
-    }
-    if (due_deadline != NULL) {
-      due_deadline->firing = true;
-      due_deadline->fired = true;
-      pthread_mutex_unlock(&g_mu);
-      fire_deadline(env, due_deadline);
-      pthread_mutex_lock(&g_mu);
-      due_deadline->firing = false;
-      pthread_cond_broadcast(&g_cv);  // a disarm may wait for this
-      continue;
-    }
-    if (next == UINT64_MAX) {
-      pthread_cond_wait(&g_cv, &g_mu);
-    } else {
-      uint64_t wait_ns = next > now ? next - now : 0;
-      struct timespec rel = {(time_t)(wait_ns / 1000000000u), (long)(wait_ns % 1000000000u)};
-      pthread_cond_timedwait_relative_np(&g_cv, &g_mu, &rel);
-    }
   }
 }
 
@@ -479,28 +329,16 @@ static void *runtime_main(void *arg) {
   jclass object_cls = (*env)->FindClass(env, "java/lang/Object");
   g_object_to_string = (*env)->GetMethodID(env, object_cls, "toString", "()Ljava/lang/String;");
   (*env)->DeleteLocalRef(env, object_cls);
-  g_thread_cls = find_global_class(env, "java/lang/Thread");
-  g_thread_interrupt = (*env)->GetMethodID(env, g_thread_cls, "interrupt", "()V");
-  g_deadline_cls = find_global_class(env, "jdk/internal/misc/SourceRunnerDeadline");
-  if (g_deadline_cls == NULL) {
-    atomic_store(&g_state, 3);
-    sb_printf(&payload, "{\"error\":\"runtime image lacks jdk.internal.misc.SourceRunnerDeadline (patch 0005)\"}");
-    emit(0, SRT_STATUS_RUNTIME_ERROR, &payload);
-    return NULL;
-  }
-  g_deadline_expire = (*env)->GetStaticMethodID(env, g_deadline_cls, "expire", "(Ljava/lang/Thread;)Z");
-  g_deadline_clear = (*env)->GetStaticMethodID(env, g_deadline_cls, "clear", "(Ljava/lang/Thread;)V");
 
   register_worker_natives(env);
 
   atomic_store(&g_state, 2);
-  sb_printf(&payload,
-            "{\"createVmMs\":%.3f,\"backedgePoll\":%d}",
-            (double)(created_ns - t0) / 1e6,
-            (int)source_runner_zero_backedge_poll);
+  sb_printf(&payload, "{\"createVmMs\":%.3f}", (double)(created_ns - t0) / 1e6);
   emit(0, SRT_STATUS_OK, &payload);
 
-  watchdog_loop(env);  // never returns
+  // Keep the VM's primordial thread parked for the process lifetime.
+  pthread_mutex_lock(&g_mu);
+  for (;;) pthread_cond_wait(&g_cv, &g_mu);
   return NULL;
 }
 
@@ -538,12 +376,6 @@ int32_t srt_runtime_start(const char *java_home, const char *const *options, int
     return SRT_ERR_THREAD;
   }
   return SRT_OK;
-}
-
-int32_t srt_set_backedge_poll(int32_t enabled) {
-  int32_t previous = source_runner_zero_backedge_poll;
-  source_runner_zero_backedge_poll = enabled ? 1 : 0;
-  return previous;
 }
 
 int64_t srt_global_ref_count(void) { return atomic_load(&g_global_refs); }
@@ -690,25 +522,10 @@ int32_t srt_worker_close_input(int64_t worker_id) {
 }
 
 int32_t srt_worker_kill(int64_t worker_id) {
-  srt_worker *w = worker_get(worker_id);
-  if (w != NULL) {
-    worker_close(w);
-    worker_put(w);
-  }
-  pthread_mutex_lock(&g_mu);
-  for (srt_deadline *d = g_deadlines; d != NULL; d = d->next) {
-    if (d->worker == worker_id && !d->finished && !d->fired) d->deadline_at_ns = 0;
-  }
-  pthread_cond_signal(&g_cv);
-  pthread_mutex_unlock(&g_mu);
-  return w == NULL ? SRT_ERR_STATE : SRT_OK;
+  return srt_worker_close_input(worker_id);
 }
 
 int64_t srt_worker_count(void) { return atomic_load(&g_worker_count); }
-
-int64_t srt_armed_deadlines(void) { return atomic_load(&g_armed); }
-
-int64_t srt_fired_deadlines(void) { return atomic_load(&g_fired); }
 
 int64_t srt_loaded_image_count(void) { return (int64_t)_dyld_image_count(); }
 
@@ -721,7 +538,6 @@ int32_t srt_runtime_start(const char *java_home, const char *const *options, int
   (void)java_home; (void)options; (void)option_count; (void)callback;
   return SRT_ERR_NOT_LINKED;
 }
-int32_t srt_set_backedge_poll(int32_t enabled) { (void)enabled; return SRT_ERR_NOT_LINKED; }
 int64_t srt_global_ref_count(void) { return 0; }
 int32_t srt_worker_set_callback(srt_stream_callback callback) { (void)callback; return SRT_ERR_NOT_LINKED; }
 int32_t srt_worker_start(int64_t worker_id, const char *options) {
@@ -735,8 +551,6 @@ int32_t srt_worker_write(int64_t worker_id, const uint8_t *data, int64_t length)
 int32_t srt_worker_close_input(int64_t worker_id) { (void)worker_id; return SRT_ERR_NOT_LINKED; }
 int32_t srt_worker_kill(int64_t worker_id) { (void)worker_id; return SRT_ERR_NOT_LINKED; }
 int64_t srt_worker_count(void) { return 0; }
-int64_t srt_armed_deadlines(void) { return 0; }
-int64_t srt_fired_deadlines(void) { return 0; }
 int64_t srt_loaded_image_count(void) { return 0; }
 
 #endif  // SRT_HAS_JVM

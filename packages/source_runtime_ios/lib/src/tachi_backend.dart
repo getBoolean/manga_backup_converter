@@ -23,19 +23,19 @@ const String iosTachiHostCompatibility = 'tachi-host.1+ios';
 final class IosTachiConfig {
   const IosTachiConfig({
     required this.limits,
-    required this.nativeDeadline,
     required this.stateRoot,
+    this.operationDeadline,
     this.replay = const <String>[],
     this.replayHang = const <String>[],
     this.browser = true,
   });
 
-  /// Supervisor limits. [SupervisorLimits.operationDeadline] is the Dart-side
-  /// backstop and must exceed [nativeDeadline].
+  /// Supervisor limits.
   final SupervisorLimits limits;
 
-  /// Native per-operation deadline armed in the dispatcher's watchdog.
-  final Duration nativeDeadline;
+  /// Optional in-worker per-operation deadline (defaults to
+  /// [SupervisorLimits.operationDeadline]).
+  final Duration? operationDeadline;
 
   /// Parent of each worker generation's package state directory.
   final Directory stateRoot;
@@ -58,11 +58,7 @@ final class IosTachiConfig {
 /// `TachiRuntime` (`tachi_plugin_loader`) over [scope] for catalog discovery,
 /// preparation and package hosting (KTD16).
 final class IosTachiBackend {
-  IosTachiBackend({required this.runtime, required this.config}) {
-    if (config.nativeDeadline >= config.limits.operationDeadline) {
-      throw ArgumentError('nativeDeadline must be shorter than limits.operationDeadline (the Dart backstop)');
-    }
-  }
+  IosTachiBackend({required this.runtime, required this.config});
 
   /// Ecosystem name of the provider composed over this backend.
   static const String ecosystem = iosTachiEcosystem;
@@ -124,7 +120,7 @@ final class IosTachiBackend {
     final SupervisorLimits l = config.limits;
     return <String>[
       'stateDir=$state',
-      'nativeDeadlineMs=${config.nativeDeadline.inMilliseconds}',
+      if (config.operationDeadline != null) 'nativeDeadlineMs=${config.operationDeadline!.inMilliseconds}',
       'browser=${config.browser}',
       // The worker reports the limits the supervisor enforces (KTD25); they
       // are explicit overrides, not a sizing rule.

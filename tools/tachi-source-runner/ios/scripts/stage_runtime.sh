@@ -54,17 +54,6 @@ worker_lib="$runner/build/install/tachi-source-runner/lib"
 [[ -x "$host_java/bin/javac" ]] || { echo "run build_runtime.sh host first" >&2; exit 1; }
 [[ -d "$worker_lib" ]] || { echo "run ./gradlew installDist in tools/tachi-source-runner first" >&2; exit 1; }
 
-# Host libraries rewritten at build time (U9): JAR name prefix and the class
-# prefixes rewritten in it. jsoup parses site HTML, kotlinx-serialization-json
-# parses site JSON, kotlin.text scans site strings. Coroutines, OkHttp, Okio and
-# the worker itself are not rewritten: their loops are bounded by host state
-# and many hold locks shared across operations; their waits end through
-# cancellation instead.
-HOST_REWRITES=(
-  "jsoup-:org/jsoup/"
-  "kotlinx-serialization-json-jvm-:kotlinx/serialization/json/"
-  "kotlin-stdlib-:kotlin/text/"
-)
 TEST_ONLY_JARS=(mockwebserver3- okhttp-tls-)
 
 work="$build/stage/$sdk"
@@ -76,10 +65,8 @@ log "compiling the iOS host"
 "$host_java/bin/javac" --release 26 -cp "$worker_cp" -d "$work/host-classes" \
   $(find "$ios_root/host/src" -name '*.java')
 (cd "$work/host-classes" && zip -qrX "$work/classpath/ios-host.jar" .)
-rewrite() { "$host_java/bin/java" -cp "$work/host-classes" mangabackup.tachi.ios.BackedgeRewriter "$@"; }
 
-log "rewriting host libraries"
-: >"$work/rewrite-summary.txt"
+log "copying host libraries"
 for jar in "$worker_lib"/*.jar; do
   name="$(basename "$jar")"
   test_only=0
@@ -87,16 +74,7 @@ for jar in "$worker_lib"/*.jar; do
     if [[ "$name" == "$t"* ]]; then test_only=1; fi
   done
   if ((test_only && !test)); then continue; fi
-  include=""
-  for r in "${HOST_REWRITES[@]}"; do
-    [[ "$name" == "${r%%:*}"* ]] && include="${r#*:}"
-  done
-  if [[ -n "$include" ]]; then
-    rewrite --out "$work/classpath/$name" --include "$include" --classpath "$worker_cp" "$jar" |
-      sed "s#->.*#($name)#" | tee -a "$work/rewrite-summary.txt"
-  else
-    cp "$jar" "$work/classpath/$name"
-  fi
+  cp "$jar" "$work/classpath/$name"
 done
 
 if ((test)); then
@@ -159,7 +137,6 @@ stamp="$(cat "$image/lib/modules" "$work/classpath/"*.jar | shasum -a 256 | cut 
     fi
   fi
 } >"$dest/layout.txt"
-cp "$work/rewrite-summary.txt" "$dest/rewrite-summary.txt"
 if ((!test)); then
   if grep -qE '^(fixture|data)'$'\t' "$dest/layout.txt"; then
     echo "shipping payload contains fixtures or test data" >&2; exit 1

@@ -19,15 +19,15 @@ part of 'conversion_composition.dart';
 final class IosTachiLimits {
   const IosTachiLimits({
     required this.supervisor,
-    required this.nativeDeadline,
+    this.operationDeadline,
   });
 
-  /// Supervisor limits; [SupervisorLimits.operationDeadline] is the Dart
-  /// backstop and must exceed [nativeDeadline].
+  /// Supervisor limits.
   final SupervisorLimits supervisor;
 
-  /// The native per-operation deadline (the JVM watchdog, KTD12).
-  final Duration nativeDeadline;
+  /// Optional in-worker per-operation deadline; defaults to
+  /// [SupervisorLimits.operationDeadline].
+  final Duration? operationDeadline;
 }
 
 /// What the iOS runtimes run with.
@@ -179,7 +179,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
       runtime: vm,
       config: IosTachiConfig(
         limits: _config.tachiLimits.supervisor,
-        nativeDeadline: _config.tachiLimits.nativeDeadline,
+        operationDeadline: _config.tachiLimits.operationDeadline,
         stateRoot: Directory('${config.storageRoot.path}/tachi_state')
           ..createSync(recursive: true),
         replay: _config.tachiReplay,

@@ -100,7 +100,7 @@ final class IosConversionHarness extends ConversionHarness {
           interactionTimeout: const Duration(seconds: 30),
           shutdownGrace: const Duration(seconds: 10),
         ),
-        nativeDeadline: tachiNativeDeadline,
+        operationDeadline: tachiNativeDeadline,
       ),
       interactionTimeout: const Duration(seconds: 30),
       client: fixtureCatalogClient(
@@ -143,7 +143,6 @@ final class IosConversionHarness extends ConversionHarness {
     'browserSessions': runtimes.browserPort?.sessions.length,
     'aidokuPendingCalls': runtimes.aidoku?.pendingCalls,
     'liveVmWorkers': InVmWorkerProcess.liveWorkers,
-    'armedDeadlines': InVmWorkerProcess.armedDeadlines,
     'jniGlobalRefs': runtimes.jvm?.globalRefCount,
     'vmCount': runtimes.jvm?.createdVmCount(),
   };

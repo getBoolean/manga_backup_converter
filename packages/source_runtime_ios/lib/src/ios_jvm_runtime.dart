@@ -9,7 +9,7 @@ import 'package:source_runtime_ios/src/runtime_bindings.g.dart' as native;
 
 typedef _EventFn = Void Function(Int64 jobId, Int32 status, Pointer<Char> payload);
 
-enum RuntimeStatus { ok, javaException, deadline, runtimeError }
+enum RuntimeStatus { ok, javaException, runtimeError }
 
 /// A completed runtime start or Java operation.
 final class RuntimeEvent {
@@ -102,15 +102,15 @@ final class IosJvmRuntime {
     native.srt_free(payload.cast());
     final event = RuntimeEvent(
       jobId,
-      RuntimeStatus.values[status],
+      switch (status) {
+        0 => RuntimeStatus.ok,
+        1 => RuntimeStatus.javaException,
+        _ => RuntimeStatus.runtimeError,
+      },
       jsonDecode(json) as Map<String, Object?>,
     );
     _pending.remove(jobId)?.complete(event);
   }
-
-  /// Toggles the Zero back-edge safepoint poll (patch 0004). Returns the
-  /// previous setting.
-  bool setBackedgePoll({required bool enabled}) => native.srt_set_backedge_poll(enabled ? 1 : 0) == 1;
 
   int get globalRefCount => native.srt_global_ref_count();
 

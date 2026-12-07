@@ -84,12 +84,6 @@ final class InVmWorkerProcess implements WorkerProcess {
   /// Workers whose run loop has not returned (native count).
   static int get liveWorkers => native.srt_worker_count();
 
-  /// Operation deadlines currently armed in the dispatcher.
-  static int get armedDeadlines => native.srt_armed_deadlines();
-
-  /// Deadlines fired since start.
-  static int get firedDeadlines => native.srt_fired_deadlines();
-
   static void _onStream(int workerId, int stream, Pointer<Uint8> data, int length) {
     Uint8List? bytes;
     if (data != nullptr) {

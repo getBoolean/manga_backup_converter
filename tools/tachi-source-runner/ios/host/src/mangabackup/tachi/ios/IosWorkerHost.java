@@ -42,7 +42,6 @@ import mockwebserver3.MockResponse;
  * stateDir=DIR                    package state root (required)
  * limit.NAME=VALUE                every KTD25 limit (poolSize, operationDeadlineMs, cancelGraceMs,
  *                                 interactionTimeoutMs, shutdownGraceMs)
- * nativeDeadlineMs=N              per-operation native deadline (required)
  * browser=true|false
  * replay=DIR                      fail-closed replay from a capture directory (repeatable)
  * replayHang=HOST                 replay only: requests to HOST never get an answer (deadline tests)
@@ -85,11 +84,13 @@ public final class IosWorkerHost {
             return 64;
         }
         String stateDir = single.get("stateDir");
-        String nativeDeadline = single.get("nativeDeadlineMs");
-        if (stateDir == null || nativeDeadline == null) {
-            System.err.println("[ios-worker] stateDir and nativeDeadlineMs are required");
+        if (stateDir == null) {
+            System.err.println("[ios-worker] stateDir is required");
             return 64;
         }
+        long deadlineMs = single.containsKey("nativeDeadlineMs")
+                ? Long.parseLong(single.get("nativeDeadlineMs"))
+                : sizing.getLimits().getOperationDeadlineMs();
         File root = new File(stateDir);
         root.mkdirs();
         HostTransport transport = replay.isEmpty() ? HostTransport.Companion.getLIVE() : replayTransport(replay, Set.copyOf(hang));
@@ -100,7 +101,7 @@ public final class IosWorkerHost {
                 root,
                 !"false".equals(single.get("browser")),
                 WorkerOptions.DEFAULT_USER_AGENT,
-                new IosPlatform(worker, Long.parseLong(nativeDeadline)));
+                new IosPlatform(deadlineMs));
         try {
             return new Worker(new ChannelInput(worker), new ChannelOutput(worker, IosNatives.STDOUT), workerOptions, JvmPackageRuntime.INSTANCE).run();
         } finally {

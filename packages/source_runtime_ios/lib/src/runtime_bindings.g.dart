@@ -30,11 +30,6 @@ external int srt_runtime_start(
   srt_event_callback callback,
 );
 
-@ffi.Native<ffi.Int32 Function(ffi.Int32)>()
-external int srt_set_backedge_poll(
-  int enabled,
-);
-
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_global_ref_count();
 
@@ -73,12 +68,6 @@ external int srt_worker_kill(
 
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_worker_count();
-
-@ffi.Native<ffi.Int64 Function()>()
-external int srt_armed_deadlines();
-
-@ffi.Native<ffi.Int64 Function()>()
-external int srt_fired_deadlines();
 
 @ffi.Native<ffi.Int64 Function()>()
 external int srt_loaded_image_count();

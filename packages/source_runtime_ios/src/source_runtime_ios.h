@@ -19,8 +19,7 @@ extern "C" {
 
 // Event status codes.
 #define SRT_STATUS_OK 0              // operation returned normally
-#define SRT_STATUS_JAVA_EXCEPTION 1  // operation threw (deadline not involved)
-#define SRT_STATUS_DEADLINE 2        // operation was stopped by its deadline
+#define SRT_STATUS_JAVA_EXCEPTION 1  // operation threw
 #define SRT_STATUS_RUNTIME_ERROR 3   // VM or dispatcher failure
 
 // Return codes for synchronous calls.
@@ -48,10 +47,6 @@ SRT_EXPORT int32_t srt_runtime_start(const char *java_home,
                                      const char *const *options,
                                      int32_t option_count,
                                      srt_event_callback callback);
-
-// Sets the Zero back-edge safepoint poll switch (patch 0004). Returns the
-// previous value, or SRT_ERR_NOT_LINKED.
-SRT_EXPORT int32_t srt_set_backedge_poll(int32_t enabled);
 
 // Live JNI global references created by the dispatcher.
 SRT_EXPORT int64_t srt_global_ref_count(void);
@@ -88,19 +83,13 @@ SRT_EXPORT int32_t srt_worker_write(int64_t worker_id, const uint8_t *data, int6
 // Closes the worker's input: its run loop sees end of input and returns.
 SRT_EXPORT int32_t srt_worker_close_input(int64_t worker_id);
 
-// Closes the input and fires every armed deadline of the worker at once, so
-// rewritten code stops at its next back-edge and host waits end. The VM is
-// never destroyed; there is no thread termination.
+// Closes the worker's input so its run loop sees EOF, cancels in-flight
+// operations, and exits. The VM is never destroyed; there is no thread
+// termination.
 SRT_EXPORT int32_t srt_worker_kill(int64_t worker_id);
 
 // Workers whose run loop has not returned.
 SRT_EXPORT int64_t srt_worker_count(void);
-
-// Operation deadlines currently armed (IosNatives.arm without disarm).
-SRT_EXPORT int64_t srt_armed_deadlines(void);
-
-// Deadlines that have fired since start (diagnostics).
-SRT_EXPORT int64_t srt_fired_deadlines(void);
 
 // Images loaded in the process (dyld); used to prove that no extension
 // native code was loaded (R18).
