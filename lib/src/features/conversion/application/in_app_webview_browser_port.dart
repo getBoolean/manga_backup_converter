@@ -346,7 +346,9 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<void>> _start(CancellationToken? cancel) async {
     final BrowserPendingOp<void> op = _ops.track<void>('openSession', cancel);
     final InAppWebViewSettings settings = _buildSettings();
-    final OverlayState? overlay = _port._navKey.currentState?.overlay;
+    final OverlayState? overlay = _port.config.allowInteraction
+        ? _port._navKey.currentState?.overlay
+        : null;
     try {
       if (overlay != null) {
         final entry = OverlayEntry(
