@@ -14,7 +14,7 @@ PaperbackRuntimeLimits testLimits({Duration deadline = const Duration(seconds: 6
   jobSlice: const Duration(milliseconds: 20),
 );
 
-SettingsPayload emptySettings() => SettingsPayload.fromSnapshot(SettingsSnapshot());
+SettingsSnapshot emptySettings() => SettingsSnapshot();
 
 /// A handwritten 0.9 bundle: [body] runs inside the module function and must
 /// set `e.<id>` to the source instance, exactly like a rolldown bundle.
@@ -39,7 +39,7 @@ final class HostUnderTest {
     http.Client? client,
     BrowserPort? port,
     Duration? interactionTimeout,
-    SettingsPayload? settings,
+    SettingsSnapshot? settings,
     Duration deadline = const Duration(seconds: 60),
     Duration cloudflareAutoSolveWait = Duration.zero,
   }) async {

@@ -52,7 +52,7 @@ Future<PaperbackIsolateHost> startLoopIsolate({required PaperbackRuntimeLimits l
   final SourceOutcome<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})> loaded = await host.load(
     bytes: loopTestBundleBytes,
     binding: binding,
-    settings: SettingsPayload.fromSnapshot(SettingsSnapshot()),
+    settings: SettingsSnapshot(),
     apiFamily: PaperbackApiFamily.v09.wire,
   );
   if (loaded case SourceFailed(:final SourceFailure failure)) {

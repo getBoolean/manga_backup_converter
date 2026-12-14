@@ -21,7 +21,7 @@ Future<HostUnderTest> _load08(
   String body, {
   String manager = '{}',
   Future<http.Response> Function(http.Request request)? handler,
-  SettingsPayload? settings,
+  SettingsSnapshot? settings,
 }) => HostUnderTest.load(
   bundle08('''
     exports.TestInfo = { name: 'Test Source', version: '1.0.0', language: 'en', contentRating: 'EVERYONE' };
@@ -185,13 +185,11 @@ void main() {
       const v = [await this.stateManager.retrieve('languages'), await this.stateManager.retrieve('password'), await this.stateManager.keychain.retrieve('password')];
       await this.stateManager.store('later', 1);
       return App.createPagedResults({ results: [App.createPartialSourceManga({ mangaId: JSON.stringify(v), title: String(await this.stateManager.retrieve('later')), image: '' })] });''',
-      settings: SettingsPayload.fromSnapshot(
-        SettingsSnapshot(
-          values: const <String, Object>{
-            'languages': <String>['vi', 'en'],
-          },
-          secrets: const <String, String>{'password': 'hunter2'},
-        ),
+      settings: SettingsSnapshot(
+        values: const <String, Object>{
+          'languages': <String>['vi', 'en'],
+        },
+        secrets: const <String, String>{'password': 'hunter2'},
       ),
     );
     try {

@@ -19,7 +19,7 @@ Future<HostUnderTest> _load09(
   String source, {
   Future<http.Response> Function(http.Request request)? handler,
   BrowserPort? port,
-  SettingsPayload? settings,
+  SettingsSnapshot? settings,
 }) => HostUnderTest.load(
   bundle09('e.Test = (function(){ $source })();'),
   PaperbackApiFamily.v09,
@@ -188,20 +188,18 @@ void main() {
         '''
         return { items: [{ mangaId: JSON.stringify([Application.getState('lang'), Application.getState('genres'), Application.getState('token'), Application.getSecureState('token')]), title: 't' }] };''',
       ),
-      settings: SettingsPayload.fromSnapshot(
-        SettingsSnapshot(
-          values: const <String, Object>{
-            'lang': 'en',
-            'genres': <String>['b', 'a', 'a'],
-          },
-          secrets: const <String, String>{'token': 'pkg-secret'},
-          sources: <String, SourceScopedSettings>{
-            'Test': SourceScopedSettings(
-              values: const <String, Object>{'lang': 'ja'},
-              secrets: const <String, String>{'token': 'scoped-secret'},
-            ),
-          },
-        ),
+      settings: SettingsSnapshot(
+        values: const <String, Object>{
+          'lang': 'en',
+          'genres': <String>['b', 'a', 'a'],
+        },
+        secrets: const <String, String>{'token': 'pkg-secret'},
+        sources: <String, SourceScopedSettings>{
+          'Test': SourceScopedSettings(
+            values: const <String, Object>{'lang': 'ja'},
+            secrets: const <String, String>{'token': 'scoped-secret'},
+          ),
+        },
       ),
     );
     try {

@@ -108,7 +108,7 @@ final class PaperbackSourceHost {
   Future<List<PaperbackLoadedSource>> load(
     Uint8List bytes,
     ArtifactBinding binding,
-    SettingsPayload settings, {
+    SettingsSnapshot settings, {
     String? apiFamily,
     CancellationToken? cancel,
   }) async {
@@ -156,9 +156,9 @@ final class PaperbackSourceHost {
   }
 
   /// Replaces the seeded state with [settings].
-  Future<void> updateSettings(SettingsPayload settings, {CancellationToken? cancel}) => _seed(settings, cancel);
+  Future<void> updateSettings(SettingsSnapshot settings, {CancellationToken? cancel}) => _seed(settings, cancel);
 
-  Future<void> _seed(SettingsPayload settings, CancellationToken? cancel) async {
+  Future<void> _seed(SettingsSnapshot settings, CancellationToken? cancel) async {
     final String? only = _sources.length == 1
         ? _sources.keys.single
         : (settings.sources.length == 1 ? settings.sources.keys.single : null);

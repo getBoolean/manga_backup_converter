@@ -91,7 +91,7 @@ final class PaperbackIsolateHost {
   Future<SourceOutcome<({PaperbackApiFamily family, List<PaperbackLoadedSource> sources})>> load({
     required Uint8List bytes,
     required ArtifactBinding binding,
-    required SettingsPayload settings,
+    required SettingsSnapshot settings,
     required String apiFamily,
     CancellationToken? cancel,
   }) async {
@@ -99,7 +99,7 @@ final class PaperbackIsolateHost {
       'op': 'load',
       'bytes': TransferableTypedData.fromList(<Uint8List>[bytes]),
       'binding': binding.toJson(),
-      'settings': settings.toJson(),
+      'settings': settings,
       'apiFamily': apiFamily,
     }, cancel: cancel);
     return reply.map((Map<String, Object?> ok) {
@@ -119,10 +119,10 @@ final class PaperbackIsolateHost {
     });
   }
 
-  Future<SourceOutcome<void>> updateSettings(SettingsPayload settings, {CancellationToken? cancel}) async {
+  Future<SourceOutcome<void>> updateSettings(SettingsSnapshot settings, {CancellationToken? cancel}) async {
     final SourceOutcome<Map<String, Object?>> reply = await _call(<String, Object?>{
       'op': 'updateSettings',
-      'settings': settings.toJson(),
+      'settings': settings,
     }, cancel: cancel);
     return reply.map((_) {});
   }
@@ -418,9 +418,7 @@ void _workerMain(List<Object?> init) {
             final binding = ArtifactBinding.fromJson(
               Map<String, Object?>.from(raw['binding']! as Map<Object?, Object?>),
             );
-            final settings = SettingsPayload.fromJson(
-              Map<String, Object?>.from(raw['settings']! as Map<Object?, Object?>),
-            );
+            final settings = raw['settings']! as SettingsSnapshot;
             final List<PaperbackLoadedSource> sources = await h.load(
               bytes,
               binding,
@@ -443,9 +441,7 @@ void _workerMain(List<Object?> init) {
           });
         case 'updateSettings':
           await runOp(id, (CancellationToken cancel) async {
-            final settings = SettingsPayload.fromJson(
-              Map<String, Object?>.from(raw['settings']! as Map<Object?, Object?>),
-            );
+            final settings = raw['settings']! as SettingsSnapshot;
             await host!.updateSettings(settings, cancel: cancel);
             return const <String, Object?>{};
           });

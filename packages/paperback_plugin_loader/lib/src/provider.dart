@@ -173,7 +173,7 @@ final class PaperbackSourceProvider implements SourceProvider {
         .load(
           bytes: bytes,
           binding: artifact.binding,
-          settings: SettingsPayload.fromSnapshot(settings),
+          settings: settings,
           apiFamily: entry.family.wire,
           cancel: cancel,
         );
@@ -288,7 +288,7 @@ final class _PaperbackSession implements SourceSession {
   Future<SourceOutcome<void>> updateSettings(SettingsSnapshot settings, {CancellationToken? cancel}) async {
     if (_checkOpen<void>() case final SourceFailed<void> closed) return closed;
     final SourceOutcome<void> updated = await package.host.updateSettings(
-      SettingsPayload.fromSnapshot(settings),
+      settings,
       cancel: cancel,
     );
     if (updated is SourceSuccess<void>) package.settingsRevision = settings.revision;
