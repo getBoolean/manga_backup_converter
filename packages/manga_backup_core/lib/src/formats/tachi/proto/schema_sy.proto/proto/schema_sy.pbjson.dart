@@ -67,6 +67,16 @@ const Backup$json = {
     },
     {'1': 'backupSavedSearches', '3': 600, '4': 3, '5': 11, '6': '.BackupSavedSearch', '10': 'backupSavedSearches'},
     {'1': 'backupFeeds', '3': 601, '4': 3, '5': 11, '6': '.BackupFeed', '10': 'backupFeeds'},
+    {
+      '1': 'backupSourceCategories',
+      '3': 602,
+      '4': 3,
+      '5': 11,
+      '6': '.BackupSourceCategory',
+      '10': 'backupSourceCategories'
+    },
+    {'1': 'deletions', '3': 11000, '4': 3, '5': 11, '6': '.BackupDeletedItem', '10': 'deletions'},
+    {'1': 'items', '3': 11001, '4': 3, '5': 11, '6': '.BackupSyncItem', '10': 'items'},
   ],
 };
 
@@ -81,7 +91,10 @@ final $typed_data.Uint8List backupDescriptor =
         'bnNpb25TdG9yZXMYaiADKAsyFS5CYWNrdXBFeHRlbnNpb25TdG9yZVIVYmFja3VwRXh0ZW5zaW'
         '9uU3RvcmVzEkUKE2JhY2t1cFNhdmVkU2VhcmNoZXMY2AQgAygLMhIuQmFja3VwU2F2ZWRTZWFy'
         'Y2hSE2JhY2t1cFNhdmVkU2VhcmNoZXMSLgoLYmFja3VwRmVlZHMY2QQgAygLMgsuQmFja3VwRm'
-        'VlZFILYmFja3VwRmVlZHM=');
+        'VlZFILYmFja3VwRmVlZHMSTgoWYmFja3VwU291cmNlQ2F0ZWdvcmllcxjaBCADKAsyFS5CYWNr'
+        'dXBTb3VyY2VDYXRlZ29yeVIWYmFja3VwU291cmNlQ2F0ZWdvcmllcxIxCglkZWxldGlvbnMY+F'
+        'UgAygLMhIuQmFja3VwRGVsZXRlZEl0ZW1SCWRlbGV0aW9ucxImCgVpdGVtcxj5VSADKAsyDy5C'
+        'YWNrdXBTeW5jSXRlbVIFaXRlbXM=');
 
 @$core.Deprecated('Use backupCategoryDescriptor instead')
 const BackupCategory$json = {
@@ -134,6 +147,23 @@ final $typed_data.Uint8List backupChapterDescriptor =
         '9yZGVyGAogASgDUgtzb3VyY2VPcmRlchImCg5sYXN0TW9kaWZpZWRBdBgLIAEoA1IObGFzdE1v'
         'ZGlmaWVkQXQSGAoHdmVyc2lvbhgMIAEoA1IHdmVyc2lvbhISCgRtZW1vGA0gASgMUgRtZW1v');
 
+@$core.Deprecated('Use backupDeletedItemDescriptor instead')
+const BackupDeletedItem$json = {
+  '1': 'BackupDeletedItem',
+  '2': [
+    {'1': 'kind', '3': 1, '4': 1, '5': 9, '10': 'kind'},
+    {'1': 'key', '3': 2, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'seq', '3': 3, '4': 1, '5': 3, '10': 'seq'},
+    {'1': 'actionTimeSeconds', '3': 4, '4': 1, '5': 3, '10': 'actionTimeSeconds'},
+  ],
+};
+
+/// Descriptor for `BackupDeletedItem`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupDeletedItemDescriptor =
+    $convert.base64Decode('ChFCYWNrdXBEZWxldGVkSXRlbRISCgRraW5kGAEgASgJUgRraW5kEhAKA2tleRgCIAEoCVIDa2'
+        'V5EhAKA3NlcRgDIAEoA1IDc2VxEiwKEWFjdGlvblRpbWVTZWNvbmRzGAQgASgDUhFhY3Rpb25U'
+        'aW1lU2Vjb25kcw==');
+
 @$core.Deprecated('Use backupExtensionStoreDescriptor instead')
 const BackupExtensionStore$json = {
   '1': 'BackupExtensionStore',
@@ -146,6 +176,7 @@ const BackupExtensionStore$json = {
     {'1': 'contactDiscord', '3': 6, '4': 1, '5': 9, '10': 'contactDiscord'},
     {'1': 'isLegacy', '3': 7, '4': 1, '5': 8, '10': 'isLegacy'},
     {'1': 'extensionListUrl', '3': 8, '4': 1, '5': 9, '10': 'extensionListUrl'},
+    {'1': 'iconUrl', '3': 9, '4': 1, '5': 9, '10': 'iconUrl'},
   ],
 };
 
@@ -156,7 +187,7 @@ final $typed_data.Uint8List backupExtensionStoreDescriptor =
         'bmdLZXkYBSABKAlSCnNpZ25pbmdLZXkSJgoOY29udGFjdFdlYnNpdGUYBCABKAlSDmNvbnRhY3'
         'RXZWJzaXRlEiYKDmNvbnRhY3REaXNjb3JkGAYgASgJUg5jb250YWN0RGlzY29yZBIaCghpc0xl'
         'Z2FjeRgHIAEoCFIIaXNMZWdhY3kSKgoQZXh0ZW5zaW9uTGlzdFVybBgIIAEoCVIQZXh0ZW5zaW'
-        '9uTGlzdFVybA==');
+        '9uTGlzdFVybBIYCgdpY29uVXJsGAkgASgJUgdpY29uVXJs');
 
 @$core.Deprecated('Use backupFeedDescriptor instead')
 const BackupFeed$json = {
@@ -446,6 +477,57 @@ const BackupSource$json = {
 final $typed_data.Uint8List backupSourceDescriptor =
     $convert.base64Decode('CgxCYWNrdXBTb3VyY2USEgoEbmFtZRgBIAEoCVIEbmFtZRIaCghzb3VyY2VJZBgCIAEoA1IIc2'
         '91cmNlSWQ=');
+
+@$core.Deprecated('Use backupSourceCategoryDescriptor instead')
+const BackupSourceCategory$json = {
+  '1': 'BackupSourceCategory',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 3, '10': 'id'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'order', '3': 3, '4': 1, '5': 3, '10': 'order'},
+    {'1': 'sourceIds', '3': 4, '4': 3, '5': 3, '10': 'sourceIds'},
+    {'1': 'version', '3': 601, '4': 1, '5': 3, '10': 'version'},
+    {'1': 'uid', '3': 602, '4': 1, '5': 3, '10': 'uid'},
+    {'1': 'lastModifiedAt', '3': 603, '4': 1, '5': 3, '10': 'lastModifiedAt'},
+  ],
+};
+
+/// Descriptor for `BackupSourceCategory`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupSourceCategoryDescriptor =
+    $convert.base64Decode('ChRCYWNrdXBTb3VyY2VDYXRlZ29yeRIOCgJpZBgBIAEoA1ICaWQSEgoEbmFtZRgCIAEoCVIEbm'
+        'FtZRIUCgVvcmRlchgDIAEoA1IFb3JkZXISHAoJc291cmNlSWRzGAQgAygDUglzb3VyY2VJZHMS'
+        'GQoHdmVyc2lvbhjZBCABKANSB3ZlcnNpb24SEQoDdWlkGNoEIAEoA1IDdWlkEicKDmxhc3RNb2'
+        'RpZmllZEF0GNsEIAEoA1IObGFzdE1vZGlmaWVkQXQ=');
+
+@$core.Deprecated('Use backupSourceCategoryOrderDescriptor instead')
+const BackupSourceCategoryOrder$json = {
+  '1': 'BackupSourceCategoryOrder',
+  '2': [
+    {'1': 'uids', '3': 1, '4': 3, '5': 3, '10': 'uids'},
+  ],
+};
+
+/// Descriptor for `BackupSourceCategoryOrder`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupSourceCategoryOrderDescriptor =
+    $convert.base64Decode('ChlCYWNrdXBTb3VyY2VDYXRlZ29yeU9yZGVyEhIKBHVpZHMYASADKANSBHVpZHM=');
+
+@$core.Deprecated('Use backupSyncItemDescriptor instead')
+const BackupSyncItem$json = {
+  '1': 'BackupSyncItem',
+  '2': [
+    {'1': 'kind', '3': 1, '4': 1, '5': 9, '10': 'kind'},
+    {'1': 'key', '3': 2, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'version', '3': 3, '4': 1, '5': 3, '10': 'version'},
+    {'1': 'modifiedAt', '3': 4, '4': 1, '5': 3, '10': 'modifiedAt'},
+    {'1': 'payload', '3': 5, '4': 1, '5': 12, '10': 'payload'},
+  ],
+};
+
+/// Descriptor for `BackupSyncItem`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupSyncItemDescriptor =
+    $convert.base64Decode('Cg5CYWNrdXBTeW5jSXRlbRISCgRraW5kGAEgASgJUgRraW5kEhAKA2tleRgCIAEoCVIDa2V5Eh'
+        'gKB3ZlcnNpb24YAyABKANSB3ZlcnNpb24SHgoKbW9kaWZpZWRBdBgEIAEoA1IKbW9kaWZpZWRB'
+        'dBIYCgdwYXlsb2FkGAUgASgMUgdwYXlsb2Fk');
 
 @$core.Deprecated('Use backupTrackingDescriptor instead')
 const BackupTracking$json = {
