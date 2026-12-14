@@ -23,7 +23,6 @@ import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
@@ -163,7 +162,6 @@ void main() {
   setUpAll(() async {
     // ignore: missing_provider_scope
     runApp(MaterialApp(navigatorKey: _navKey, home: const SizedBox.shrink()));
-    await SchedulerBinding.instance.endOfFrame;
     _server = await MobileBrowserTestServer.start();
   });
 
