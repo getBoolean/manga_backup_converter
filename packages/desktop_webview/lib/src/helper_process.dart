@@ -440,14 +440,23 @@ class HelperProcess {
     }
     final bool exited = await gone.then((_) => true).timeout(grace, onTimeout: () => false);
     if (!exited) {
-      _process.kill();
+      _forceKill();
       await gone;
     }
   }
 
   /// Terminates the helper abruptly.
   Future<void> kill() async {
-    _process.kill();
+    _forceKill();
     await gone;
+  }
+
+  void _forceKill() {
+    // When launched under a wrapper (e.g. `xvfb-run` on headless Linux),
+    // `_process.pid` is the wrapper while `info.pid` is the helper binary.
+    if (info.pid > 0 && info.pid != _process.pid) {
+      Process.killPid(info.pid, ProcessSignal.sigkill);
+    }
+    _process.kill(ProcessSignal.sigkill);
   }
 }
