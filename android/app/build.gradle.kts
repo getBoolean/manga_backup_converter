@@ -29,6 +29,11 @@ android {
         versionName = flutter.versionName
     }
 
+    androidResources {
+        // Default aapt2 pattern includes `<dir>_*`, which strips debug fixture `_shared_bodies/`.
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

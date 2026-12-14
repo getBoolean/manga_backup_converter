@@ -21,6 +21,9 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
@@ -40,6 +43,7 @@ PaperbackRuntimeLimits _limits({
 }) => paperbackLoopLimits(deadline);
 
 late MobileBrowserTestServer _server;
+final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
 /// The hosts the offline content rule list lets through: only this test's
 /// loopback server.
@@ -49,6 +53,7 @@ InAppWebViewBrowserPort _port({bool allowInteraction = false}) =>
     InAppWebViewBrowserPort(
       config: InAppWebViewBrowserConfig(
         allowInteraction: allowInteraction,
+        navigatorKey: _navKey,
         offlineAllowedHosts: _loopback,
         onLog: print,
       ),
@@ -156,6 +161,9 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    // ignore: missing_provider_scope
+    runApp(MaterialApp(navigatorKey: _navKey, home: const SizedBox.shrink()));
+    await SchedulerBinding.instance.endOfFrame;
     _server = await MobileBrowserTestServer.start();
   });
 

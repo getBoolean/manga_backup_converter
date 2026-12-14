@@ -31,6 +31,8 @@ File _resolveCaptureBody(Directory captureDir, String bodyFile) {
   if (sharedRoot.existsSync()) return sharedRoot;
   final sharedSibling = File(p.join(captureDir.parent.path, '_shared_bodies', name));
   if (sharedSibling.existsSync()) return sharedSibling;
+  final sharedGrandparent = File(p.join(captureDir.parent.parent.parent.path, '_shared_bodies', name));
+  if (sharedGrandparent.existsSync()) return sharedGrandparent;
   return local;
 }
 

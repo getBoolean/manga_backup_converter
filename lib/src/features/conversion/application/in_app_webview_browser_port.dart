@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -54,6 +55,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
 
   final Set<InAppWebViewBrowserSession> _sessions =
       <InAppWebViewBrowserSession>{};
+  SourceIdentity? _activeStorageSource;
   int _nextSession = 1;
   int _validFrom = 0;
   bool _backgrounded = false;
@@ -92,6 +94,15 @@ final class InAppWebViewBrowserPort implements BrowserPort {
 
   void _log(String message) => config.onLog?.call('[mobile_webview] $message');
 
+  Future<void> _ensureStorageOwner(SourceIdentity source) async {
+    if (_activeStorageSource == source) return;
+    if (_activeStorageSource != null) {
+      await CookieManager.instance().deleteAllCookies();
+      await _wipeWebStorage();
+    }
+    _activeStorageSource = source;
+  }
+
   @override
   Future<BrowserOutcome<void>> wipeAllSourceData() async {
     if (_disposed) {
@@ -99,8 +110,11 @@ final class InAppWebViewBrowserPort implements BrowserPort {
     }
     try {
       await CookieManager.instance().deleteAllCookies();
-      await WebStorageManager.instance().deleteAllData();
-      await InAppWebViewController.clearAllCache();
+      await _wipeWebStorage();
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await InAppWebViewController.clearAllCache();
+      }
+      _activeStorageSource = null;
       return const BrowserCompleted<void>(null);
     } on Object catch (e) {
       return BrowserCapabilityUnavailable<void>(
@@ -120,6 +134,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
       cancel,
     );
     if (dead != null) return dead;
+    await _ensureStorageOwner(request.source);
     final sessionId = 'wv-${_nextSession++}';
     final session = InAppWebViewBrowserSession._(
       this,
@@ -281,30 +296,36 @@ final class InAppWebViewBrowserSession implements BrowserSession {
 
   InAppWebViewSettings _buildSettings() {
     final Set<String>? allowed = _port.config.offlineAllowedHosts;
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
     final blockers = <ContentBlocker>[
-      if (allowed != null) ...<ContentBlocker>[
-        ContentBlocker(
-          trigger: ContentBlockerTrigger(urlFilter: '.*'),
-          action: ContentBlockerAction(type: ContentBlockerActionType.BLOCK),
-        ),
-        for (final String host in allowed)
+      // `ContentBlockerActionType.IGNORE_PREVIOUS_RULES` is iOS WKContentRuleList-only;
+      // Android enforces `offlineAllowedHosts` in `_onShouldOverrideUrlLoading`
+      // and `_onShouldInterceptRequest`.
+      if (allowed != null && isIOS) ...<ContentBlocker>[
+        for (final String scheme in const <String>['https?', 'wss?'])
           ContentBlocker(
-            trigger: ContentBlockerTrigger(
-              urlFilter: '^https?://${RegExp.escape(host)}([:/]|\\\$)',
-            ),
-            action: ContentBlockerAction(
-              type: ContentBlockerActionType.IGNORE_PREVIOUS_RULES,
-            ),
+            trigger: ContentBlockerTrigger(urlFilter: '^$scheme://'),
+            action: ContentBlockerAction(type: ContentBlockerActionType.BLOCK),
           ),
+        for (final String host in allowed)
+          for (final String scheme in const <String>['https?', 'wss?'])
+            ContentBlocker(
+              trigger: ContentBlockerTrigger(
+                urlFilter: '^$scheme://${RegExp.escape(host)}[:/]',
+              ),
+              action: ContentBlockerAction(
+                type: ContentBlockerActionType.IGNORE_PREVIOUS_RULES,
+              ),
+            ),
       ],
     ];
     return InAppWebViewSettings(
-      incognito: true,
       cacheEnabled: false,
       isInspectable: _port.config.inspectable,
       userAgent: initialUserAgent ?? '',
       useShouldOverrideUrlLoading: true,
       useShouldInterceptRequest: allowed != null,
+      useOnNavigationResponse: isIOS,
       contentBlockers: blockers,
     );
   }
@@ -312,7 +333,13 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   bool _isHostAllowed(Uri uri) {
     final Set<String>? allowed = _port.config.offlineAllowedHosts;
     if (allowed == null) return true;
-    if (BrowserUrlPolicy.isAboutBlank(uri)) return true;
+    final String scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' &&
+        scheme != 'https' &&
+        scheme != 'ws' &&
+        scheme != 'wss') {
+      return true;
+    }
     return allowed.contains(uri.host.toLowerCase());
   }
 
@@ -332,6 +359,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
               onWebViewCreated: _onCreated,
               shouldOverrideUrlLoading: _onShouldOverrideUrlLoading,
               shouldInterceptRequest: _onShouldInterceptRequest,
+              onNavigationResponse: _onNavigationResponse,
               onLoadStart: _onLoadStart,
               onLoadStop: _onLoadStop,
               onReceivedError: _onReceivedError,
@@ -347,6 +375,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
           onWebViewCreated: _onCreated,
           shouldOverrideUrlLoading: _onShouldOverrideUrlLoading,
           shouldInterceptRequest: _onShouldInterceptRequest,
+          onNavigationResponse: _onNavigationResponse,
           onLoadStart: _onLoadStart,
           onLoadStop: _onLoadStop,
           onReceivedError: _onReceivedError,
@@ -418,6 +447,13 @@ final class InAppWebViewBrowserSession implements BrowserSession {
       }
       return NavigationActionPolicy.CANCEL;
     }
+    final _PendingNav? nav = _nav;
+    if (action.isForMainFrame &&
+        nav != null &&
+        nav.isLoadData &&
+        uri == nav.target) {
+      return NavigationActionPolicy.ALLOW;
+    }
     if (!_isHostAllowed(uri)) {
       if (action.isForMainFrame) {
         _nav?.op.settle(
@@ -430,6 +466,16 @@ final class InAppWebViewBrowserSession implements BrowserSession {
       return NavigationActionPolicy.CANCEL;
     }
     return NavigationActionPolicy.ALLOW;
+  }
+
+  Future<NavigationResponseAction?> _onNavigationResponse(
+    InAppWebViewController controller,
+    NavigationResponse navigationResponse,
+  ) async {
+    if (navigationResponse.isForMainFrame) {
+      _nav?.httpStatus = navigationResponse.response?.statusCode;
+    }
+    return NavigationResponseAction.ALLOW;
   }
 
   Future<WebResourceResponse?> _onShouldInterceptRequest(
@@ -489,9 +535,20 @@ final class InAppWebViewBrowserSession implements BrowserSession {
       );
       return;
     }
+    final Uri failingUrl = request.url.uriValue;
+    if (error.type == WebResourceErrorType.NO_PERMISSIONS_TO_READ_FILE ||
+        (!nav.isLoadData && !BrowserUrlPolicy.isNavigable(failingUrl))) {
+      nav.op.settle(
+        const BrowserCapabilityUnavailable<BrowserPage>(
+          'navigation',
+          'WebView refused a local or disallowed scheme target (only http, https, about:blank)',
+        ),
+      );
+      return;
+    }
     nav.op.settle(
       BrowserNavigationFailed<BrowserPage>(
-        request.url.uriValue,
+        failingUrl,
         error.description,
       ),
     );
@@ -517,14 +574,19 @@ final class InAppWebViewBrowserSession implements BrowserSession {
     );
   }
 
-  _PendingNav _beginNav(Uri url, CancellationToken? cancel, String opName) {
+  _PendingNav _beginNav(
+    Uri url,
+    CancellationToken? cancel,
+    String opName, {
+    bool isLoadData = false,
+  }) {
     _nav?.op.cancel('Superseded by a new load');
     final BrowserPendingOp<BrowserPage> op = _ops.track<BrowserPage>(
       opName,
       cancel,
       onCancel: () => unawaited(_controller?.stopLoading()),
     );
-    final nav = _PendingNav(op, url);
+    final nav = _PendingNav(op, url, isLoadData: isLoadData);
     _nav = nav;
     unawaited(
       op.future.whenComplete(() {
@@ -553,6 +615,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
     }
     final _PendingNav nav = _beginNav(url, cancel, 'loadUrl');
     try {
+      await _port._ensureStorageOwner(source);
       await _controller!.loadUrl(
         urlRequest: URLRequest(
           url: WebUri.uri(url),
@@ -576,7 +639,12 @@ final class InAppWebViewBrowserSession implements BrowserSession {
     final BrowserCapabilityUnavailable<BrowserPage>? refused =
         BrowserUrlPolicy.checkBaseUrl<BrowserPage>(baseUrl, 'loadData');
     if (refused != null) return refused;
-    final _PendingNav nav = _beginNav(baseUrl, cancel, 'loadData');
+    final _PendingNav nav = _beginNav(
+      baseUrl,
+      cancel,
+      'loadData',
+      isLoadData: true,
+    );
     try {
       await _controller!.loadData(
         data: html,
@@ -721,6 +789,10 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     if (refused != null) return refused;
     final BrowserPendingOp<List<BrowserCookie>> op = _ops
         .track<List<BrowserCookie>>('getCookies', cancel);
+    if (_port._activeStorageSource != source) {
+      op.settle(const BrowserCompleted<List<BrowserCookie>>(<BrowserCookie>[]));
+      return op.future;
+    }
     unawaited(() async {
       try {
         final List<Cookie> raw = await CookieManager.instance().getCookies(
@@ -729,20 +801,21 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
         op.settle(
           BrowserCompleted<List<BrowserCookie>>(<BrowserCookie>[
             for (final Cookie c in raw)
-              BrowserCookie(
-                name: c.name,
-                value: c.value?.toString() ?? '',
-                domain: c.domain,
-                path: c.path,
-                expires: c.expiresDate == null
-                    ? null
-                    : DateTime.fromMillisecondsSinceEpoch(
-                        c.expiresDate!,
-                        isUtc: true,
-                      ),
-                secure: c.isSecure ?? false,
-                httpOnly: c.isHttpOnly ?? false,
-              ),
+              if (_cookieDomainMatches(url.host, c.domain))
+                BrowserCookie(
+                  name: c.name,
+                  value: c.value?.toString() ?? '',
+                  domain: c.domain,
+                  path: c.path,
+                  expires: c.expiresDate == null
+                      ? null
+                      : DateTime.fromMillisecondsSinceEpoch(
+                          c.expiresDate!,
+                          isUtc: true,
+                        ),
+                  secure: c.isSecure ?? false,
+                  httpOnly: c.isHttpOnly ?? false,
+                ),
           ]),
         );
       } on Object catch (e) {
@@ -786,6 +859,7 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     final BrowserPendingOp<void> op = _ops.track<void>('setCookie', cancel);
     unawaited(() async {
       try {
+        await _port._ensureStorageOwner(source);
         await CookieManager.instance().setCookie(
           url: WebUri.uri(url),
           name: cookie.name,
@@ -908,7 +982,10 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     _controller = null;
     try {
       await CookieManager.instance().deleteAllCookies();
-      await WebStorageManager.instance().deleteAllData();
+      await _wipeWebStorage();
+      if (_port._activeStorageSource == source) {
+        _port._activeStorageSource = null;
+      }
       return const BrowserCompleted<void>(null);
     } on Object catch (e) {
       return BrowserCapabilityUnavailable<void>(
@@ -922,11 +999,33 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
   Future<BrowserOutcome<void>> close() => _closeInternal('Session closed');
 }
 
+Future<void> _wipeWebStorage() async {
+  if (defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS) {
+    await WebStorageManager.instance().removeDataModifiedSince(
+      dataTypes: WebsiteDataType.ALL,
+      date: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  } else {
+    await WebStorageManager.instance().deleteAllData();
+  }
+}
+
+bool _cookieDomainMatches(String host, String? rawDomain) {
+  if (rawDomain == null || rawDomain.isEmpty) return true;
+  final String h = host.toLowerCase();
+  final String d = rawDomain.startsWith('.')
+      ? rawDomain.substring(1).toLowerCase()
+      : rawDomain.toLowerCase();
+  return h == d || h.endsWith('.$d');
+}
+
 final class _PendingNav {
-  _PendingNav(this.op, this.target);
+  _PendingNav(this.op, this.target, {this.isLoadData = false});
 
   final BrowserPendingOp<BrowserPage> op;
   final Uri target;
+  final bool isLoadData;
   Uri? refused;
   int? httpStatus;
 }

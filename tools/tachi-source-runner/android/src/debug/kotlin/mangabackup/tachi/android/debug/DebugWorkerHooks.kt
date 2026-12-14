@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class DebugWorkerHooks : AndroidWorkerRuntime.DebugHooks {
     override fun replayTransport(context: Context, captures: List<String>, challengePaths: List<String>): HostTransport {
+        copySharedBodies(context)
         val dirs = captures.map { copyCapture(context, it) }
         val sets = dirs.map { CaptureFormat.load(it) }
         val log = ReplayLog()
@@ -90,6 +91,18 @@ class DebugWorkerHooks : AndroidWorkerRuntime.DebugHooks {
             context.assets.open("$name/bodies/$body").use { input -> File(target, "bodies/$body").outputStream().use { input.copyTo(it) } }
         }
         return target
+    }
+
+    private fun copySharedBodies(context: Context) {
+        val shared = context.assets.list("_shared_bodies").orEmpty()
+        if (shared.isEmpty()) return
+        val target = File(context.cacheDir, "replay/_shared_bodies").apply { mkdirs() }
+        for (body in shared) {
+            val out = File(target, body)
+            if (!out.exists()) {
+                context.assets.open("_shared_bodies/$body").use { input -> out.outputStream().use { input.copyTo(it) } }
+            }
+        }
     }
 
     companion object {
