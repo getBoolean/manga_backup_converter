@@ -4,26 +4,26 @@
   },
   "groups": [
     {
-      "blur-material": 0.72,
+      "blur-material": 0.24,
       "layers": [
         {
           "fill": {
-            "solid": "extended-srgb:0.03500,0.04200,0.06200,1.00000"
+            "solid": "extended-srgb:0.04800,0.05800,0.08500,1.00000"
           },
           "glass": true,
-          "image-name": "glass_diagonal_mask.svg",
+          "image-name": "glass_liquid_swave.svg",
           "name": "LiquidGlassDiagonal"
         }
       ],
       "lighting": "individual",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.75
+        "opacity": 0.62
       },
       "specular": true,
       "translucency": {
         "enabled": true,
-        "value": 0.45
+        "value": 0.72
       }
     },
     {
