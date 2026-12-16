@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Propose before implementing unapproved scope:** When the user raises a new requirement, problem, or side idea during a task, propose the options and tradeoffs first and wait for approval. Only implement the specific changes the user approved.
 - **Keep user-facing docs and tables clear:** In `README.md` and other user-facing tables, prefer explicit columns with plain `:white_check_mark:` / `:x:` values over footnotes or internal jargon (e.g. "Headless").
+- **Show screenshots after UI changes:** After any UI or styling edit, always rebuild and capture updated screenshots (Desktop Light and Mobile Dark) and embed them directly in the reply for review.
 
 ## Project Overview
 
