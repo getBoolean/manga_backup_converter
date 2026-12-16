@@ -1,0 +1,54 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.00000,0.00000,0.00000,1.00000"
+  },
+  "groups": [
+    {
+      "blur-material": 0.72,
+      "layers": [
+        {
+          "fill": {
+            "solid": "extended-srgb:0.03500,0.04200,0.06200,1.00000"
+          },
+          "glass": true,
+          "image-name": "glass_diagonal_mask.svg",
+          "name": "LiquidGlassDiagonal"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.75
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.45
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "01_manga_base.png",
+          "name": "MangaBase"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
