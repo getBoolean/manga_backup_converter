@@ -757,7 +757,6 @@ Future<bool> _readAcceptPartial(TerminalContext context, ConversionReport report
 /// Non-interactive fallback: searches for each manga and accepts a match only
 /// when exactly one result across all plugins has the exact title (R8).
 /// Search failures are kept on each confirmation for the final report.
-@visibleForTesting
 Future<List<MangaMatchConfirmation>> autoAcceptMatches(
   List<String> pluginNames,
   List<SourceMangaData> manga,
