@@ -39,9 +39,10 @@ Convert manga backup files between formats. Available as a standalone CLI with a
 | **Desktop App** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
 | **Android** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
 | **iOS** | :white_check_mark: | :white_check_mark: | :white_check_mark:\* | :white_check_mark: |
-| **Web** (via Docker / `serve`) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Web** (via Docker / `serve`) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :warning:† |
 
 \* Pure Java/Kotlin Tachi extensions (standard Keiyoushi/Mihon extensions); native `.so` extensions are not supported on iOS.
+† Headless WebView works on the server, but interactive Cloudflare challenges require the native Desktop/Mobile app or CLI (which run on the user's own IP).
 
 ## CLI Usage
 
