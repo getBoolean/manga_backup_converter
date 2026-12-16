@@ -31,6 +31,12 @@ class ServeCommand extends Command<void> {
             'no --web-dir is given, or same-origin when --web-dir is set).',
       )
       ..addOption(
+        'vnc-url',
+        help:
+            'Optional live noVNC URL exposing the container Xvfb display for '
+            'interactive Cloudflare challenge completion.',
+      )
+      ..addOption(
         'data-dir',
         help: 'Directory for plugin caches and repository trust store.',
       )
@@ -82,6 +88,7 @@ class ServeCommand extends Command<void> {
         port: port,
         webDirectory: webDir,
         corsOrigin: corsOrigin,
+        vncUrl: argResults!.option('vnc-url') ?? Platform.environment['MBC_VNC_URL'],
         dataDirectory: dataDirPath == null ? null : Directory(dataDirPath),
         tachiRuntimeManifest: argResults!.option('tachi-runtime'),
         webviewHelperManifest: argResults!.option('webview-helper'),

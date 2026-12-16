@@ -10,11 +10,18 @@ import 'package:mangabackupconverter_cli/src/commands/convert_command.dart' show
 import 'package:mangabackupconverter_cli/src/commands/desktop_runtime.dart';
 import 'package:mangabackupconverter_cli/src/commands/file_stores.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
+import 'package:mangabackupconverter_cli/src/commands/server_challenge_browser_port.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:path/path.dart' as p;
+import 'package:relic/relic.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 import 'package:uuid/uuid.dart';
+import 'package:web_socket/web_socket.dart' show CloseReceived, TextDataReceived, WebSocketEvent;
+
+String _identityParam(String v) => v;
+const _jobIdParam = PathParam<String>(#jobId, _identityParam);
+const _challengeIdParam = PathParam<String>(#challengeId, _identityParam);
 
 /// Configuration for [ConversionWebServer].
 final class WebServerConfig {
@@ -23,6 +30,7 @@ final class WebServerConfig {
     this.port = 8080,
     this.webDirectory,
     this.corsOrigin,
+    this.vncUrl,
     this.tachiRuntimeManifest,
     this.webviewHelperManifest,
     this.dataDirectory,
@@ -39,6 +47,10 @@ final class WebServerConfig {
   /// Value for `Access-Control-Allow-Origin`, or `null` for same-origin only.
   final String? corsOrigin;
 
+  /// Optional live noVNC URL exposing the container's Xvfb WebKitGTK window
+  /// for interactive Cloudflare challenge solving.
+  final String? vncUrl;
+
   /// Explicit path to `tachi-runtime.json`, if overriding discovery.
   final String? tachiRuntimeManifest;
 
@@ -54,9 +66,10 @@ final class WebServerConfig {
   final void Function(String line)? onLog;
 }
 
-/// Self-hosted HTTP API (and optional static Flutter Web host) exposing the
-/// full desktop source-runner stack (Aidoku, Paperback, Tachi, WebView) to
-/// web clients without browser CORS limitations.
+/// Self-hosted Relic HTTP + WebSocket server (and optional static Flutter Web
+/// host) exposing the full desktop source-runner stack (Aidoku, Paperback,
+/// Tachi, WebView) and interactive Cloudflare challenge completion to browser
+/// clients.
 final class ConversionWebServer {
   ConversionWebServer._({
     required this.config,
@@ -66,23 +79,22 @@ final class ConversionWebServer {
     required this._developmentRoot,
     required this._browser,
     required this._browserUnavailable,
+    required this.address,
   });
 
   final WebServerConfig config;
-  final HttpServer _server;
+  final RelicServer _server;
   final FormatRegistry _formats;
   final Directory _dataRoot;
   final Directory? _developmentRoot;
   final DesktopBrowserPort? _browser;
   final String? _browserUnavailable;
+  final String address;
   final Map<String, _ServerJob> _jobs = <String, _ServerJob>{};
   final Uuid _uuid = const Uuid();
 
   /// Actual bound port (useful when [WebServerConfig.port] is `0`).
   int get port => _server.port;
-
-  /// Actual bound host address.
-  String get address => _server.address.address;
 
   /// Starts listening on [WebServerConfig.host]:[WebServerConfig.port].
   static Future<ConversionWebServer> start(WebServerConfig config) async {
@@ -90,7 +102,7 @@ final class ConversionWebServer {
       ..createSync(recursive: true);
     final Directory? devRoot = developmentRepositoryRoot();
     final (DesktopBrowserPort? browser, String? browserUnavailable) = createCliBrowserPort(
-      interactive: false,
+      interactive: config.vncUrl != null,
       dataRoot: Directory(p.join(dataRoot.path, 'cache', 'webview')),
       manifest: locateWebViewHelperManifest(
         explicit: config.webviewHelperManifest,
@@ -98,240 +110,203 @@ final class ConversionWebServer {
       ),
       onLog: config.onLog,
     );
-    final HttpServer httpServer = await HttpServer.bind(
-      config.host,
-      config.port,
+
+    final bindAddress = InternetAddress(config.host);
+    late final ConversionWebServer instance;
+    final RelicApp app = _buildApp(() => instance, config);
+    final RelicServer relicServer = await app.serve(
+      address: bindAddress,
+      port: config.port,
     );
-    final instance = ConversionWebServer._(
+    return instance = ConversionWebServer._(
       config: config,
-      server: httpServer,
+      server: relicServer,
       formats: cliFormatRegistry(),
       dataRoot: dataRoot,
       developmentRoot: devRoot,
       browser: browser,
       browserUnavailable: browserUnavailable,
+      address: bindAddress.address,
     );
-    unawaited(instance._serveLoop());
-    return instance;
   }
 
-  /// Stops accepting requests and disposes the desktop browser helper.
-  Future<void> close() async {
-    await _server.close(force: true);
-    await _browser?.dispose();
-    _jobs.clear();
-  }
-
-  Future<void> _serveLoop() async {
-    await for (final HttpRequest request in _server) {
-      unawaited(_handleRequest(request));
-    }
-  }
-
-  void _applyCors(HttpResponse response) {
-    final String? origin = config.corsOrigin;
-    if (origin == null || origin.isEmpty) return;
-    response.headers
-      ..set('access-control-allow-origin', origin)
-      ..set('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS')
-      ..set('access-control-allow-headers', 'content-type, authorization');
-  }
-
-  Future<void> _sendJson(
-    HttpResponse response,
-    int statusCode,
-    Map<String, Object?> body,
-  ) async {
-    response.statusCode = statusCode;
-    response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(body));
-    await response.close();
-  }
-
-  Future<void> _handleRequest(HttpRequest request) async {
-    final HttpResponse response = request.response;
-    _applyCors(response);
-    if (request.method == 'OPTIONS') {
-      response.statusCode = HttpStatus.noContent;
-      await response.close();
-      return;
+  static RelicApp _buildApp(
+    ConversionWebServer Function() getServer,
+    WebServerConfig config,
+  ) {
+    final app = RelicApp();
+    if (config.corsOrigin != null && config.corsOrigin!.isNotEmpty) {
+      app.use('/', _corsMiddleware(config.corsOrigin!));
     }
 
-    final List<String> segments = request.uri.pathSegments;
-    try {
-      if (segments.length >= 2 && segments[0] == 'api' && segments[1] == 'v1') {
-        await _handleApi(request, segments.sublist(2));
-        return;
-      }
-      if (config.webDirectory != null) {
-        await _serveStatic(request, config.webDirectory!);
-        return;
-      }
-      await _sendJson(response, HttpStatus.notFound, <String, Object?>{
+    app
+      ..get('/api/v1/health', (Request req) => getServer()._handleHealth(req))
+      ..post(
+        '/api/v1/conversions',
+        (Request req) => getServer()._handleStartConversion(req),
+      )
+      ..get(
+        '/api/v1/conversions/:jobId',
+        (Request req) => getServer()._handleGetJob(req),
+      )
+      ..delete(
+        '/api/v1/conversions/:jobId',
+        (Request req) => getServer()._handleDeleteJob(req),
+      )
+      ..get(
+        '/api/v1/conversions/:jobId/output',
+        (Request req) => getServer()._handleDownloadOutput(req),
+      )
+      ..post(
+        '/api/v1/conversions/:jobId/challenges/:challengeId',
+        (Request req) => getServer()._handleResolveChallenge(req),
+      )
+      ..get(
+        '/api/v1/conversions/:jobId/ws',
+        (Request req) => getServer()._handleJobWebSocket(req),
+      );
+
+    final Directory? webDir = config.webDirectory;
+    if (webDir != null) {
+      final indexFile = File(p.join(webDir.path, 'index.html'));
+      final Handler staticHandler = StaticHandler.directory(
+        webDir,
+        cacheControl: (_, _) => CacheControlHeader(noCache: true),
+        defaultHandler: (Request req) {
+          if (req.url.path.startsWith('/api/')) {
+            return _jsonResponse(404, <String, Object?>{
+              'error': 'Unknown API endpoint',
+            });
+          }
+          if (!indexFile.existsSync()) {
+            return Response.notFound();
+          }
+          return Response.ok(
+            body: Body.fromString(
+              indexFile.readAsStringSync(),
+              mimeType: MimeType.html,
+            ),
+          );
+        },
+      ).asHandler;
+      app.fallback = staticHandler;
+    } else {
+      app.fallback = (Request req) => _jsonResponse(404, <String, Object?>{
         'error': 'Not found',
       });
-    } on Object catch (e) {
-      config.onLog?.call('[serve] request error: $e');
-      try {
-        await _sendJson(
-          response,
-          HttpStatus.internalServerError,
-          <String, Object?>{'error': '$e'},
-        );
-      } on Object {
-        // Response already closed.
-      }
     }
+    return app;
   }
 
-  Future<void> _handleApi(HttpRequest request, List<String> rest) async {
-    final HttpResponse response = request.response;
-    if (rest.length == 1 && rest[0] == 'health' && request.method == 'GET') {
-      final DesktopTachiRuntime tachi = _newTachiRuntime(Redactor());
-      final SourceFailure? tachiErr = probeTachiWorker(tachi);
-      await _sendJson(response, HttpStatus.ok, <String, Object?>{
-        'ok': true,
-        'runtimes': <String, Object?>{
-          'aidoku': true,
-          'paperback': true,
-          'tachi': tachiErr == null,
-          if (tachiErr != null) 'tachiUnavailableReason': tachiErr.message,
-        },
-        'browser': _browser != null,
-        if (_browserUnavailable != null) 'browserUnavailableReason': _browserUnavailable,
-        'formats': <String, Object?>{
-          'inputs': <String>[
-            for (final BackupFormat f in BackupFormat.values)
-              if (_formats.codecFor(f) != null) f.alias,
-          ],
-          'outputs': <String>[
-            for (final BackupFormat f in _formats.outputFormats) f.alias,
-          ],
-        },
-      });
-      return;
-    }
-
-    if (rest.length == 1 && rest[0] == 'conversions' && request.method == 'POST') {
-      await _startConversion(request);
-      return;
-    }
-
-    if (rest.length == 2 && rest[0] == 'conversions') {
-      final String jobId = rest[1];
-      final _ServerJob? job = _jobs[jobId];
-      if (job == null) {
-        await _sendJson(response, HttpStatus.notFound, <String, Object?>{
-          'error': 'Unknown conversion job "$jobId"',
+  static Middleware _corsMiddleware(String origin) => (Handler next) {
+    final corsHeaders = <String, List<String>>{
+      'access-control-allow-origin': <String>[origin],
+      'access-control-allow-methods': <String>['GET, POST, DELETE, OPTIONS'],
+      'access-control-allow-headers': <String>['content-type, authorization'],
+    };
+    return (Request req) async {
+      if (req.method == Method.options) {
+        return Response.noContent(headers: Headers.fromMap(corsHeaders));
+      }
+      final Result result = await next(req);
+      if (result is Response) {
+        final merged = <String, List<String>>{};
+        result.headers.forEach((HeaderName k, String v) {
+          merged.putIfAbsent(k.lower, () => <String>[]).add(v);
         });
-        return;
+        merged.addAll(corsHeaders);
+        return result.copyWith(headers: Headers.fromMap(merged));
       }
-      if (request.method == 'GET') {
-        await _sendJson(response, HttpStatus.ok, job.toJson());
-        return;
-      }
-      if (request.method == 'DELETE') {
-        _jobs.remove(jobId);
-        await _sendJson(response, HttpStatus.ok, <String, Object?>{
-          'deleted': true,
-        });
-        return;
-      }
-    }
+      return result;
+    };
+  };
 
-    if (rest.length == 3 && rest[0] == 'conversions' && rest[2] == 'output' && request.method == 'GET') {
-      final _ServerJob? job = _jobs[rest[1]];
-      if (job == null) {
-        await _sendJson(response, HttpStatus.notFound, <String, Object?>{
-          'error': 'Unknown conversion job "${rest[1]}"',
-        });
-        return;
-      }
-      final Uint8List? bytes = job.outputBytes;
-      if (bytes == null) {
-        await _sendJson(response, HttpStatus.conflict, <String, Object?>{
-          'error': 'Job "${job.id}" has no output yet (status: ${job.status})',
-        });
-        return;
-      }
-      response.statusCode = HttpStatus.ok;
-      response.headers.contentType = ContentType.binary;
-      response.headers.set(
-        'content-disposition',
-        'attachment; filename="${job.outputName}"',
-      );
-      response.add(bytes);
-      await response.close();
-      return;
+  /// Stops accepting requests, cancels pending challenges, and disposes the
+  /// desktop browser helper.
+  Future<void> close() async {
+    for (final _ServerJob job in _jobs.values) {
+      job.close('Server shutting down');
     }
+    _jobs.clear();
+    await _server.close(force: true);
+    await _browser?.dispose();
+  }
 
-    await _sendJson(response, HttpStatus.notFound, <String, Object?>{
-      'error': 'Unknown API endpoint',
+  Response _handleHealth(Request req) {
+    final DesktopTachiRuntime tachi = _newTachiRuntime(Redactor(), null);
+    final SourceFailure? tachiErr = probeTachiWorker(tachi);
+    return _jsonResponse(200, <String, Object?>{
+      'ok': true,
+      'runtimes': <String, Object?>{
+        'aidoku': true,
+        'paperback': true,
+        'tachi': tachiErr == null,
+        if (tachiErr != null) 'tachiUnavailableReason': tachiErr.message,
+      },
+      'browser': _browser != null,
+      'interactiveChallenges': _browser != null,
+      if (config.vncUrl != null) 'vncUrl': config.vncUrl,
+      if (_browserUnavailable != null) 'browserUnavailableReason': _browserUnavailable,
+      'formats': <String, Object?>{
+        'inputs': <String>[
+          for (final BackupFormat f in BackupFormat.values)
+            if (_formats.codecFor(f) != null) f.alias,
+        ],
+        'outputs': <String>[
+          for (final BackupFormat f in _formats.outputFormats) f.alias,
+        ],
+      },
     });
   }
 
-  Future<void> _startConversion(HttpRequest request) async {
-    final HttpResponse response = request.response;
-    final builder = BytesBuilder(copy: false);
-    var totalBytes = 0;
-    await for (final List<int> chunk in request) {
-      totalBytes += chunk.length;
-      if (totalBytes > config.maxUploadBytes) {
-        await _sendJson(
-          response,
-          HttpStatus.requestEntityTooLarge,
-          <String, Object?>{
-            'error': 'Payload exceeds ${config.maxUploadBytes} bytes limit',
-          },
-        );
-        return;
-      }
-      builder.add(chunk);
+  Future<Response> _handleStartConversion(Request req) async {
+    final String rawBody;
+    try {
+      rawBody = await req.readAsString(maxLength: config.maxUploadBytes);
+    } on MaxBodySizeExceeded {
+      return _jsonResponse(413, <String, Object?>{
+        'error': 'Payload exceeds ${config.maxUploadBytes} bytes limit',
+      });
     }
 
     final Object? decoded;
     try {
-      decoded = jsonDecode(utf8.decode(builder.takeBytes()));
+      decoded = jsonDecode(rawBody);
     } on FormatException catch (e) {
-      await _sendJson(response, HttpStatus.badRequest, <String, Object?>{
+      return _jsonResponse(400, <String, Object?>{
         'error': 'Invalid JSON body: ${e.message}',
       });
-      return;
     }
     if (decoded is! Map<String, Object?>) {
-      await _sendJson(response, HttpStatus.badRequest, <String, Object?>{
+      return _jsonResponse(400, <String, Object?>{
         'error': 'Expected a JSON object body',
       });
-      return;
     }
 
     final Object? rawB64 = decoded['inputBase64'];
     final Object? rawSource = decoded['sourceFormat'];
     final Object? rawTarget = decoded['targetFormat'];
     if (rawB64 is! String || rawSource is! String || rawTarget is! String) {
-      await _sendJson(response, HttpStatus.badRequest, <String, Object?>{
+      return _jsonResponse(400, <String, Object?>{
         'error': 'Required fields: inputBase64 (string), sourceFormat (string), targetFormat (string)',
       });
-      return;
     }
 
     final Uint8List inputBytes;
     try {
       inputBytes = base64Decode(rawB64);
     } on FormatException catch (e) {
-      await _sendJson(response, HttpStatus.badRequest, <String, Object?>{
+      return _jsonResponse(400, <String, Object?>{
         'error': 'Invalid base64 in inputBase64: ${e.message}',
       });
-      return;
     }
 
     final BackupFormat? sourceFormat = _findFormat(rawSource);
     final BackupFormat? targetFormat = _findFormat(rawTarget);
     if (sourceFormat == null || targetFormat == null) {
-      await _sendJson(response, HttpStatus.badRequest, <String, Object?>{
+      return _jsonResponse(400, <String, Object?>{
         'error': 'Unsupported format(s): sourceFormat="$rawSource", targetFormat="$rawTarget"',
       });
-      return;
     }
 
     final String inputName = (decoded['inputName'] as String?) ?? 'backup';
@@ -367,10 +342,149 @@ final class ConversionWebServer {
       ),
     );
 
-    await _sendJson(response, HttpStatus.accepted, <String, Object?>{
+    return _jsonResponse(202, <String, Object?>{
       'jobId': jobId,
       'status': job.status,
     });
+  }
+
+  Response _handleGetJob(Request req) {
+    final String? jobId = req.pathParameters[_jobIdParam];
+    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
+    if (job == null) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown conversion job "$jobId"',
+      });
+    }
+    return _jsonResponse(200, job.toJson());
+  }
+
+  Response _handleDeleteJob(Request req) {
+    final String? jobId = req.pathParameters[_jobIdParam];
+    final _ServerJob? job = jobId == null ? null : _jobs.remove(jobId);
+    if (job == null) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown conversion job "$jobId"',
+      });
+    }
+    job.close('Deleted by client');
+    return _jsonResponse(200, <String, Object?>{'deleted': true});
+  }
+
+  Response _handleDownloadOutput(Request req) {
+    final String? jobId = req.pathParameters[_jobIdParam];
+    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
+    if (job == null) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown conversion job "$jobId"',
+      });
+    }
+    final Uint8List? bytes = job.outputBytes;
+    if (bytes == null) {
+      return _jsonResponse(409, <String, Object?>{
+        'error': 'Job "${job.id}" has no output yet (status: ${job.status})',
+      });
+    }
+    return Response.ok(
+      body: Body.fromData(bytes, mimeType: MimeType.octetStream),
+      headers: Headers.fromMap(<String, List<String>>{
+        'content-disposition': <String>[
+          'attachment; filename="${job.outputName}"',
+        ],
+      }),
+    );
+  }
+
+  Future<Response> _handleResolveChallenge(Request req) async {
+    final String? jobId = req.pathParameters[_jobIdParam];
+    final String? challengeId = req.pathParameters[_challengeIdParam];
+    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
+    if (job == null || challengeId == null) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown conversion job "$jobId"',
+      });
+    }
+    final ServerChallengeBrowserPort? bridge = job.challengePort;
+    if (bridge == null) {
+      return _jsonResponse(409, <String, Object?>{
+        'error': 'Job "$jobId" has no active browser challenge bridge',
+      });
+    }
+
+    final Object? decoded;
+    try {
+      final String raw = await req.readAsString(maxLength: 256 * 1024);
+      decoded = raw.trim().isEmpty ? <String, Object?>{} : jsonDecode(raw);
+    } on Object catch (e) {
+      return _jsonResponse(400, <String, Object?>{
+        'error': 'Invalid challenge payload: $e',
+      });
+    }
+    if (decoded is! Map<String, Object?>) {
+      return _jsonResponse(400, <String, Object?>{
+        'error': 'Expected a JSON object body',
+      });
+    }
+
+    final ChallengeResolution resolution = _parseChallengeResolution(decoded);
+    final bool resolved = await bridge.resolveChallenge(
+      challengeId,
+      resolution,
+    );
+    if (!resolved) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown or already-resolved challenge "$challengeId"',
+      });
+    }
+    return _jsonResponse(200, <String, Object?>{'resolved': true});
+  }
+
+  Result _handleJobWebSocket(Request req) {
+    final String? jobId = req.pathParameters[_jobIdParam];
+    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
+    if (job == null) {
+      return _jsonResponse(404, <String, Object?>{
+        'error': 'Unknown conversion job "$jobId"',
+      });
+    }
+    return WebSocketUpgrade((RelicWebSocket ws) async {
+      ws.sendText(
+        jsonEncode(<String, Object?>{
+          'type': 'snapshot',
+          'job': job.toJson(),
+        }),
+      );
+      final StreamSubscription<String> sub = job.events.listen(ws.sendText);
+      try {
+        await for (final WebSocketEvent event in ws.events) {
+          if (event is TextDataReceived) {
+            await _handleWsCommand(job, event.text);
+          } else if (event is CloseReceived) {
+            break;
+          }
+        }
+      } finally {
+        await sub.cancel();
+      }
+    });
+  }
+
+  Future<void> _handleWsCommand(_ServerJob job, String raw) async {
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, Object?>) return;
+      if (decoded['type'] == 'resolve_challenge') {
+        final Object? cid = decoded['challengeId'];
+        if (cid is String && job.challengePort != null) {
+          await job.challengePort!.resolveChallenge(
+            cid,
+            _parseChallengeResolution(decoded),
+          );
+        }
+      }
+    } on FormatException {
+      // Ignore malformed client messages.
+    }
   }
 
   Future<void> _runJob({
@@ -382,7 +496,17 @@ final class ConversionWebServer {
     required Map<Uri, String> trustPins,
   }) async {
     final redactor = Redactor();
-    final DesktopTachiRuntime tachi = _newTachiRuntime(redactor);
+    final ServerChallengeBrowserPort? challengePort = _browser == null
+        ? null
+        : ServerChallengeBrowserPort(
+            inner: _browser,
+            vncUrl: config.vncUrl,
+            onChallengeOpened: job.addChallenge,
+            onChallengeClosed: job.removeChallenge,
+          );
+    job.challengePort = challengePort;
+
+    final DesktopTachiRuntime tachi = _newTachiRuntime(redactor, challengePort);
     final RuntimeRegistry runtimes = cliRuntimeRegistry(
       cache: PluginCache(
         cacheDir: Directory(p.join(_dataRoot.path, 'cache', 'plugins')),
@@ -392,7 +516,7 @@ final class ConversionWebServer {
       interactionTimeout: CliBrowserPolicy.interactionTimeout,
       onSettings: (SettingsSnapshot s) => s.allSecretValues.forEach(redactor.addSecret),
       onLog: (String line) => config.onLog?.call(redactor.redact(line)),
-      browserPort: _browser,
+      browserPort: challengePort,
       redactor: redactor,
     );
 
@@ -438,26 +562,28 @@ final class ConversionWebServer {
         output,
         ConversionSession(
           selection: selection,
-          onProgress: (int current, int total, String message) {
-            job.current = current;
-            job.total = total;
-            job.message = message;
-          },
+          onProgress: job.updateProgress,
         ),
       );
-      job.outputBytes = output.bytes;
-      job.reportJson = result.report.toJson();
-      job.partialAccepted = result.partialAccepted;
-      job.status = 'completed';
+      job
+        ..outputBytes = output.bytes
+        ..reportJson = result.report.toJson()
+        ..partialAccepted = result.partialAccepted
+        ..markCompleted();
     } on Object catch (e) {
-      job.error = redactor.redact('$e');
-      job.status = 'failed';
+      job.markFailed(redactor.redact('$e'));
+    } finally {
+      challengePort?.cancelAll('Conversion finished');
     }
   }
 
-  DesktopTachiRuntime _newTachiRuntime(Redactor redactor) => DesktopTachiRuntime(
-    browserPort: _browser,
+  DesktopTachiRuntime _newTachiRuntime(
+    Redactor redactor,
+    BrowserPort? browserPort,
+  ) => DesktopTachiRuntime(
+    browserPort: browserPort,
     interactionTimeout: CliBrowserPolicy.interactionTimeout,
+    interactiveChallenges: browserPort != null,
     locate: () => TachiWorkerLocation.resolve(
       manifestPath: config.tachiRuntimeManifest ?? packagedTachiManifest(),
       developmentRoot: _developmentRoot,
@@ -468,37 +594,43 @@ final class ConversionWebServer {
     redactor: redactor,
   );
 
-  Future<void> _serveStatic(HttpRequest request, Directory webDir) async {
-    final HttpResponse response = request.response;
-    if (request.method != 'GET' && request.method != 'HEAD') {
-      response.statusCode = HttpStatus.methodNotAllowed;
-      await response.close();
-      return;
-    }
-    final String root = p.canonicalize(webDir.path);
-    final String rel = request.uri.path == '/' ? 'index.html' : request.uri.path.replaceFirst(RegExp('^/+'), '');
-    final String candidate = p.canonicalize(p.join(root, rel));
-    if (!p.isWithin(root, candidate) && candidate != root) {
-      response.statusCode = HttpStatus.forbidden;
-      await response.close();
-      return;
-    }
-    var file = File(candidate);
-    if (!file.existsSync()) {
-      // SPA fallback for Flutter client-side routes.
-      file = File(p.join(root, 'index.html'));
-      if (!file.existsSync()) {
-        response.statusCode = HttpStatus.notFound;
-        await response.close();
-        return;
+  static Response _jsonResponse(int statusCode, Map<String, Object?> body) => Response(
+    statusCode,
+    body: Body.fromString(jsonEncode(body), mimeType: MimeType.json),
+  );
+
+  static ChallengeResolution _parseChallengeResolution(
+    Map<String, Object?> decoded,
+  ) {
+    final bool cancelled = decoded['action'] == 'cancel' || decoded['cancelled'] == true;
+    final userAgent = decoded['userAgent'] as String?;
+    final cookies = <BrowserCookie>[];
+    final Object? rawCookies = decoded['cookies'];
+    if (rawCookies is List<Object?>) {
+      for (final Object? item in rawCookies) {
+        if (item is Map<String, Object?>) {
+          final Object? name = item['name'];
+          final Object? value = item['value'];
+          if (name is String && value is String) {
+            cookies.add(
+              BrowserCookie(
+                name: name,
+                value: value,
+                domain: item['domain'] as String?,
+                path: item['path'] as String?,
+                secure: item['secure'] == true,
+                httpOnly: item['httpOnly'] == true,
+              ),
+            );
+          }
+        }
       }
     }
-    response.statusCode = HttpStatus.ok;
-    response.headers.set('content-type', _mimeType(file.path));
-    if (request.method == 'GET') {
-      await response.addStream(file.openRead());
-    }
-    await response.close();
+    return ChallengeResolution(
+      cookies: cookies,
+      userAgent: userAgent,
+      cancelled: cancelled,
+    );
   }
 
   static BackupFormat? _findFormat(String alias) {
@@ -527,21 +659,6 @@ final class ConversionWebServer {
     }
     return pins;
   }
-
-  static String _mimeType(String filePath) => switch (p.extension(filePath)) {
-    '.html' => 'text/html; charset=utf-8',
-    '.js' || '.mjs' => 'application/javascript; charset=utf-8',
-    '.css' => 'text/css; charset=utf-8',
-    '.json' => 'application/json; charset=utf-8',
-    '.wasm' => 'application/wasm',
-    '.png' => 'image/png',
-    '.jpg' || '.jpeg' => 'image/jpeg',
-    '.svg' => 'image/svg+xml',
-    '.ico' => 'image/x-icon',
-    '.woff2' => 'font/woff2',
-    '.ttf' => 'font/ttf',
-    _ => 'application/octet-stream',
-  };
 }
 
 final class _ServerJob {
@@ -549,6 +666,10 @@ final class _ServerJob {
 
   final String id;
   final String outputName;
+  final StreamController<String> _events = StreamController<String>.broadcast();
+  final Map<String, PendingBrowserChallenge> _challenges = <String, PendingBrowserChallenge>{};
+
+  ServerChallengeBrowserPort? challengePort;
   String status = 'running';
   int current = 0;
   int total = 0;
@@ -558,6 +679,57 @@ final class _ServerJob {
   bool partialAccepted = false;
   String? error;
 
+  Stream<String> get events => _events.stream;
+
+  void _emit(Map<String, Object?> event) {
+    if (!_events.isClosed) _events.add(jsonEncode(event));
+  }
+
+  void updateProgress(int c, int t, String m) {
+    current = c;
+    total = t;
+    message = m;
+    _emit(<String, Object?>{
+      'type': 'progress',
+      'current': c,
+      'total': t,
+      'message': m,
+    });
+  }
+
+  void addChallenge(PendingBrowserChallenge challenge) {
+    _challenges[challenge.id] = challenge;
+    _emit(<String, Object?>{
+      'type': 'challenge',
+      'challenge': challenge.toJson(),
+    });
+  }
+
+  void removeChallenge(String challengeId) {
+    if (_challenges.remove(challengeId) != null) {
+      _emit(<String, Object?>{
+        'type': 'challenge_resolved',
+        'challengeId': challengeId,
+      });
+    }
+  }
+
+  void markCompleted() {
+    status = 'completed';
+    _emit(<String, Object?>{'type': 'completed', 'job': toJson()});
+  }
+
+  void markFailed(String err) {
+    error = err;
+    status = 'failed';
+    _emit(<String, Object?>{'type': 'failed', 'error': err});
+  }
+
+  void close(String reason) {
+    challengePort?.cancelAll(reason);
+    if (!_events.isClosed) unawaited(_events.close());
+  }
+
   Map<String, Object?> toJson() => <String, Object?>{
     'jobId': id,
     'status': status,
@@ -566,6 +738,9 @@ final class _ServerJob {
       'total': total,
       'message': message,
     },
+    'pendingChallenges': <Map<String, Object?>>[
+      for (final PendingBrowserChallenge c in _challenges.values) c.toJson(),
+    ],
     if (status == 'completed') 'outputName': outputName,
     if (status == 'completed') 'partialAccepted': partialAccepted,
     if (reportJson != null) 'report': reportJson,

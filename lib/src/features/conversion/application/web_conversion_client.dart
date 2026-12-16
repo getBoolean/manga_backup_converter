@@ -13,6 +13,8 @@ final class ServerHealth {
     required this.paperbackAvailable,
     required this.tachiAvailable,
     required this.browserAvailable,
+    this.interactiveChallenges = false,
+    this.vncUrl,
     this.tachiUnavailableReason,
     this.browserUnavailableReason,
   });
@@ -26,6 +28,8 @@ final class ServerHealth {
       paperbackAvailable: runtimes['paperback'] == true,
       tachiAvailable: runtimes['tachi'] == true,
       browserAvailable: json['browser'] == true,
+      interactiveChallenges: json['interactiveChallenges'] == true,
+      vncUrl: json['vncUrl'] as String?,
       tachiUnavailableReason: runtimes['tachiUnavailableReason'] as String?,
       browserUnavailableReason: json['browserUnavailableReason'] as String?,
     );
@@ -36,8 +40,38 @@ final class ServerHealth {
   final bool paperbackAvailable;
   final bool tachiAvailable;
   final bool browserAvailable;
+  final bool interactiveChallenges;
+  final String? vncUrl;
   final String? tachiUnavailableReason;
   final String? browserUnavailableReason;
+}
+
+/// Pending Cloudflare / browser verification challenge reported by the server.
+final class ServerPendingChallenge {
+  const ServerPendingChallenge({
+    required this.id,
+    required this.sourceId,
+    this.url,
+    this.userAgent,
+    this.vncUrl,
+  });
+
+  factory ServerPendingChallenge.fromJson(Map<String, Object?> json) =>
+      ServerPendingChallenge(
+        id: json['id']! as String,
+        sourceId: json['sourceId']! as String,
+        url: json['url'] as String?,
+        userAgent: json['userAgent'] as String?,
+        vncUrl: json['vncUrl'] as String?,
+      );
+
+  final String id;
+  final String sourceId;
+  final String? url;
+  final String? userAgent;
+
+  /// Optional live noVNC URL exposing the container's Xvfb WebKitGTK window.
+  final String? vncUrl;
 }
 
 /// Snapshot of one server-side conversion job (`GET /api/v1/conversions/:id`).
@@ -48,6 +82,7 @@ final class ServerConversionJob {
     required this.current,
     required this.total,
     required this.message,
+    this.pendingChallenges = const <ServerPendingChallenge>[],
     this.outputName,
     this.partialAccepted = false,
     this.report,
@@ -57,12 +92,20 @@ final class ServerConversionJob {
   factory ServerConversionJob.fromJson(Map<String, Object?> json) {
     final Map<String, Object?> progress =
         json['progress'] as Map<String, Object?>? ?? const <String, Object?>{};
+    final Object? rawChallenges = json['pendingChallenges'];
+    final challenges = <ServerPendingChallenge>[
+      if (rawChallenges is List<Object?>)
+        for (final Object? item in rawChallenges)
+          if (item is Map<String, Object?>)
+            ServerPendingChallenge.fromJson(item),
+    ];
     return ServerConversionJob(
       jobId: json['jobId']! as String,
       status: json['status']! as String,
       current: (progress['current'] as num?)?.toInt() ?? 0,
       total: (progress['total'] as num?)?.toInt() ?? 0,
       message: progress['message'] as String? ?? '',
+      pendingChallenges: challenges,
       outputName: json['outputName'] as String?,
       partialAccepted: json['partialAccepted'] == true,
       report: json['report'] as Map<String, Object?>?,
@@ -75,6 +118,7 @@ final class ServerConversionJob {
   final int current;
   final int total;
   final String message;
+  final List<ServerPendingChallenge> pendingChallenges;
   final String? outputName;
   final bool partialAccepted;
   final Map<String, Object?>? report;
@@ -165,6 +209,39 @@ final class WebConversionClient {
       throw StateError('Failed to download output ($jobId): ${res.statusCode}');
     }
     return res.bodyBytes;
+  }
+
+  /// WebSocket URL for live progress & Cloudflare challenge events on [jobId].
+  Uri jobWebSocketUri(String jobId) {
+    final Uri httpUri = _uri('/api/v1/conversions/$jobId/ws');
+    if (httpUri.scheme == 'https') return httpUri.replace(scheme: 'wss');
+    if (httpUri.scheme == 'http') return httpUri.replace(scheme: 'ws');
+    return httpUri;
+  }
+
+  /// Submits solved Cloudflare cookies and User-Agent (or cancels) a pending
+  /// challenge on [jobId].
+  Future<void> resolveChallenge({
+    required String jobId,
+    required String challengeId,
+    List<Map<String, Object?>> cookies = const <Map<String, Object?>>[],
+    String? userAgent,
+    bool cancel = false,
+  }) async {
+    final http.Response res = await _client.post(
+      _uri('/api/v1/conversions/$jobId/challenges/$challengeId'),
+      headers: const <String, String>{'content-type': 'application/json'},
+      body: jsonEncode(<String, Object?>{
+        if (cancel) 'action': 'cancel',
+        if (userAgent != null) 'userAgent': userAgent,
+        if (cookies.isNotEmpty) 'cookies': cookies,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw StateError(
+        'Failed to resolve challenge ($challengeId): ${res.statusCode} ${res.body}',
+      );
+    }
   }
 
   Future<void> deleteJob(String jobId) async {

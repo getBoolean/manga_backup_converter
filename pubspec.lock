@@ -1277,6 +1277,38 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.2"
+  relic:
+    dependency: transitive
+    description:
+      name: relic
+      sha256: "979db51c809c363fa6c66dff1bcbd8e4bdd371e27fbf93a1dc1c8f577783437a"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  relic_core:
+    dependency: transitive
+    description:
+      name: relic_core
+      sha256: "013f0bb2a3c6695f022c47af5f6c1562d5d63d750c73bff0193288ec4f445a3b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  relic_headers:
+    dependency: transitive
+    description:
+      name: relic_headers
+      sha256: "42fc20aa42b1236e097349ba52d5534691205e24ad45631d426facf476fcfb45"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  relic_io:
+    dependency: transitive
+    description:
+      name: relic_io
+      sha256: "671831c80a23c8e977145ca8be4350950de7497591b66986942bf0ebf6e40a47"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
   riverpod:
     dependency: "direct main"
     description:
