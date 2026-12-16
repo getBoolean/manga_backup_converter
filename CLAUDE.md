@@ -2,6 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Working Rules
+
+- **Propose before implementing unapproved scope:** When the user raises a new requirement, problem, or side idea during a task, propose the options and tradeoffs first and wait for approval. Only implement the specific changes the user approved.
+- **Keep user-facing docs and tables clear:** In `README.md` and other user-facing tables, prefer explicit columns with plain `:white_check_mark:` / `:x:` values over footnotes or internal jargon (e.g. "Headless").
+
 ## Project Overview
 
 Manga Backup Converter — a Flutter/Dart monorepo that converts manga backup files between formats: Aidoku (.aib), Paperback (.pas4), Tachi (.tachibk, .proto.gz), Tachimanga (.tmb), and Mangayomi (.backup). Currently a standalone CLI; Flutter app is planned but not yet functional.
