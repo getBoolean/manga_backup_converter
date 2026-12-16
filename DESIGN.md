@@ -16,7 +16,7 @@ Design brief for the Flutter app (`lib/`). Read it before any UI work. The CLI T
 - Spacing: 4/8 scale via `packages/constants` (`gap4`…`gap48`, `p4`…`p48`, `ph*`). No literal `EdgeInsets` numbers off that scale.
 - Radius: 4–6 on controls (buttons, fields, chips), 8–10 on cards and sheets. No stadium/pill shapes unless asked. M3 defaults to pill buttons, so set radii in `FlexSubThemesData`, not per widget.
 - Type: max 2 weights per family, and hierarchy by extremes (200 vs 800), never 400 vs 600.
-- Typefaces: no Inter, Roboto, Arial, Geist or Space Grotesk as a default. Pairing: **Fraunces** (display serif: screen titles, manga titles in detail views) + **JetBrains Mono** (format aliases, source IDs, file paths, counts). Noto Sans stays as the body/fallback face because manga titles need CJK coverage.
+- Typefaces: **Noto Sans** for UI titles and body copy (preserving CJK coverage for manga titles) + **JetBrains Mono** for format aliases, source IDs, file paths, and counts.
 
 ## Bans (the AI default tells)
 

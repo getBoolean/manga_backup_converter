@@ -20,7 +20,7 @@ enum ConversionStep {
 }
 
 /// Shared layout shell for the 4 routed conversion step pages (Option 1):
-/// - AppBar with Fraunces display title and quiet Settings action
+/// - AppBar with app title and quiet Settings action
 /// - Responsive top step indicator (horizontal steps on wide screens,
 ///   compact `Step N of M` header on phones)
 /// - Centered single-task body (`maxWidth: 680`)
@@ -68,8 +68,7 @@ class ConversionStepScaffold extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         title: Text(
           'Manga Backup Converter',
-          style: GoogleFonts.fraunces(
-            fontSize: 18,
+          style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
             color: colors.onSurface,
           ),
@@ -172,8 +171,7 @@ class ConversionStepScaffold extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           title,
-                          style: GoogleFonts.fraunces(
-                            fontSize: 26,
+                          style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colors.onSurface,
                           ),
