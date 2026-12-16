@@ -33,13 +33,13 @@ Convert manga backup files between formats. Available as a standalone CLI with a
 
 ## Platform Support
 
-| Platform | Aidoku | Paperback (0.8 & 0.9) | Tachi / Mihon | WebView & Cloudflare |
-|----------|:------:|:---------------------:|:-------------:|:--------------------:|
-| **CLI** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| **Desktop App** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| **Android** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| **iOS** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| **Web** (via Docker / `serve`) | :white_check_mark: | :white_check_mark: | :white_check_mark: | Headless |
+| Platform | Aidoku | Paperback (0.8 & 0.9) | Tachi / Mihon | WebView | Cloudflare |
+|----------|:------:|:---------------------:|:-------------:|:-------:|:----------:|
+| **CLI** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Desktop App** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Android** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **iOS** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Web** (via Docker / `serve`) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :x: |
 
 ## CLI Usage
 
