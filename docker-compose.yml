@@ -5,11 +5,6 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:8080"
-      - "6080:6080"
-    environment:
-      # Set to 1 to expose a live noVNC WebKitGTK view on port 6080 for
-      # clicking through Cloudflare checks from the container's own IP.
-      MBC_ENABLE_NOVNC: "1"
     volumes:
       - mbc_data:/data
     restart: unless-stopped

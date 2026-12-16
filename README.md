@@ -106,7 +106,7 @@ Run the self-hosted HTTP/WebSocket conversion server (and optional Flutter Web U
 mangabackuputil serve --host 0.0.0.0 --port 8080 --web-dir build/web
 ```
 
-Or launch everything in Docker (includes live noVNC on port `6080` for solving Cloudflare checks from the container):
+Or launch everything in Docker:
 
 ```sh
 docker compose up --build

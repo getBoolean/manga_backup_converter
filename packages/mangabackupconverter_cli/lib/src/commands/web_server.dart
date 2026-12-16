@@ -10,18 +10,15 @@ import 'package:mangabackupconverter_cli/src/commands/convert_command.dart' show
 import 'package:mangabackupconverter_cli/src/commands/desktop_runtime.dart';
 import 'package:mangabackupconverter_cli/src/commands/file_stores.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
-import 'package:mangabackupconverter_cli/src/commands/server_challenge_browser_port.dart';
 import 'package:mangabackupconverter_cli/src/pipeline/plugin_source_tachi.dart';
 import 'package:path/path.dart' as p;
 import 'package:relic/relic.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 import 'package:uuid/uuid.dart';
-import 'package:web_socket/web_socket.dart' show CloseReceived, TextDataReceived, WebSocketEvent;
 
 String _identityParam(String v) => v;
 const _jobIdParam = PathParam<String>(#jobId, _identityParam);
-const _challengeIdParam = PathParam<String>(#challengeId, _identityParam);
 
 /// Configuration for [ConversionWebServer].
 final class WebServerConfig {
@@ -30,7 +27,6 @@ final class WebServerConfig {
     this.port = 8080,
     this.webDirectory,
     this.corsOrigin,
-    this.vncUrl,
     this.tachiRuntimeManifest,
     this.webviewHelperManifest,
     this.dataDirectory,
@@ -47,10 +43,6 @@ final class WebServerConfig {
   /// Value for `Access-Control-Allow-Origin`, or `null` for same-origin only.
   final String? corsOrigin;
 
-  /// Optional live noVNC URL exposing the container's Xvfb WebKitGTK window
-  /// for interactive Cloudflare challenge solving.
-  final String? vncUrl;
-
   /// Explicit path to `tachi-runtime.json`, if overriding discovery.
   final String? tachiRuntimeManifest;
 
@@ -66,10 +58,9 @@ final class WebServerConfig {
   final void Function(String line)? onLog;
 }
 
-/// Self-hosted Relic HTTP + WebSocket server (and optional static Flutter Web
-/// host) exposing the full desktop source-runner stack (Aidoku, Paperback,
-/// Tachi, WebView) and interactive Cloudflare challenge completion to browser
-/// clients.
+/// Self-hosted Relic HTTP server (and optional static Flutter Web host)
+/// exposing the desktop source-runner stack (Aidoku, Paperback, Tachi, WebView)
+/// to browser clients without CORS restrictions.
 final class ConversionWebServer {
   ConversionWebServer._({
     required this.config,
@@ -102,7 +93,7 @@ final class ConversionWebServer {
       ..createSync(recursive: true);
     final Directory? devRoot = developmentRepositoryRoot();
     final (DesktopBrowserPort? browser, String? browserUnavailable) = createCliBrowserPort(
-      interactive: config.vncUrl != null,
+      interactive: false,
       dataRoot: Directory(p.join(dataRoot.path, 'cache', 'webview')),
       manifest: locateWebViewHelperManifest(
         explicit: config.webviewHelperManifest,
@@ -156,14 +147,6 @@ final class ConversionWebServer {
       ..get(
         '/api/v1/conversions/:jobId/output',
         (Request req) => getServer()._handleDownloadOutput(req),
-      )
-      ..post(
-        '/api/v1/conversions/:jobId/challenges/:challengeId',
-        (Request req) => getServer()._handleResolveChallenge(req),
-      )
-      ..get(
-        '/api/v1/conversions/:jobId/ws',
-        (Request req) => getServer()._handleJobWebSocket(req),
       );
 
     final Directory? webDir = config.webDirectory;
@@ -221,19 +204,15 @@ final class ConversionWebServer {
     };
   };
 
-  /// Stops accepting requests, cancels pending challenges, and disposes the
-  /// desktop browser helper.
+  /// Stops accepting requests and disposes the desktop browser helper.
   Future<void> close() async {
-    for (final _ServerJob job in _jobs.values) {
-      job.close('Server shutting down');
-    }
     _jobs.clear();
     await _server.close(force: true);
     await _browser?.dispose();
   }
 
   Response _handleHealth(Request req) {
-    final DesktopTachiRuntime tachi = _newTachiRuntime(Redactor(), null);
+    final DesktopTachiRuntime tachi = _newTachiRuntime(Redactor());
     final SourceFailure? tachiErr = probeTachiWorker(tachi);
     return _jsonResponse(200, <String, Object?>{
       'ok': true,
@@ -244,8 +223,6 @@ final class ConversionWebServer {
         if (tachiErr != null) 'tachiUnavailableReason': tachiErr.message,
       },
       'browser': _browser != null,
-      'interactiveChallenges': _browser != null,
-      if (config.vncUrl != null) 'vncUrl': config.vncUrl,
       if (_browserUnavailable != null) 'browserUnavailableReason': _browserUnavailable,
       'formats': <String, Object?>{
         'inputs': <String>[
@@ -367,7 +344,6 @@ final class ConversionWebServer {
         'error': 'Unknown conversion job "$jobId"',
       });
     }
-    job.close('Deleted by client');
     return _jsonResponse(200, <String, Object?>{'deleted': true});
   }
 
@@ -395,98 +371,6 @@ final class ConversionWebServer {
     );
   }
 
-  Future<Response> _handleResolveChallenge(Request req) async {
-    final String? jobId = req.pathParameters[_jobIdParam];
-    final String? challengeId = req.pathParameters[_challengeIdParam];
-    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
-    if (job == null || challengeId == null) {
-      return _jsonResponse(404, <String, Object?>{
-        'error': 'Unknown conversion job "$jobId"',
-      });
-    }
-    final ServerChallengeBrowserPort? bridge = job.challengePort;
-    if (bridge == null) {
-      return _jsonResponse(409, <String, Object?>{
-        'error': 'Job "$jobId" has no active browser challenge bridge',
-      });
-    }
-
-    final Object? decoded;
-    try {
-      final String raw = await req.readAsString(maxLength: 256 * 1024);
-      decoded = raw.trim().isEmpty ? <String, Object?>{} : jsonDecode(raw);
-    } on Object catch (e) {
-      return _jsonResponse(400, <String, Object?>{
-        'error': 'Invalid challenge payload: $e',
-      });
-    }
-    if (decoded is! Map<String, Object?>) {
-      return _jsonResponse(400, <String, Object?>{
-        'error': 'Expected a JSON object body',
-      });
-    }
-
-    final ChallengeResolution resolution = _parseChallengeResolution(decoded);
-    final bool resolved = await bridge.resolveChallenge(
-      challengeId,
-      resolution,
-    );
-    if (!resolved) {
-      return _jsonResponse(404, <String, Object?>{
-        'error': 'Unknown or already-resolved challenge "$challengeId"',
-      });
-    }
-    return _jsonResponse(200, <String, Object?>{'resolved': true});
-  }
-
-  Result _handleJobWebSocket(Request req) {
-    final String? jobId = req.pathParameters[_jobIdParam];
-    final _ServerJob? job = jobId == null ? null : _jobs[jobId];
-    if (job == null) {
-      return _jsonResponse(404, <String, Object?>{
-        'error': 'Unknown conversion job "$jobId"',
-      });
-    }
-    return WebSocketUpgrade((RelicWebSocket ws) async {
-      ws.sendText(
-        jsonEncode(<String, Object?>{
-          'type': 'snapshot',
-          'job': job.toJson(),
-        }),
-      );
-      final StreamSubscription<String> sub = job.events.listen(ws.sendText);
-      try {
-        await for (final WebSocketEvent event in ws.events) {
-          if (event is TextDataReceived) {
-            await _handleWsCommand(job, event.text);
-          } else if (event is CloseReceived) {
-            break;
-          }
-        }
-      } finally {
-        await sub.cancel();
-      }
-    });
-  }
-
-  Future<void> _handleWsCommand(_ServerJob job, String raw) async {
-    try {
-      final Object? decoded = jsonDecode(raw);
-      if (decoded is! Map<String, Object?>) return;
-      if (decoded['type'] == 'resolve_challenge') {
-        final Object? cid = decoded['challengeId'];
-        if (cid is String && job.challengePort != null) {
-          await job.challengePort!.resolveChallenge(
-            cid,
-            _parseChallengeResolution(decoded),
-          );
-        }
-      }
-    } on FormatException {
-      // Ignore malformed client messages.
-    }
-  }
-
   Future<void> _runJob({
     required _ServerJob job,
     required ConversionRequest request,
@@ -496,17 +380,7 @@ final class ConversionWebServer {
     required Map<Uri, String> trustPins,
   }) async {
     final redactor = Redactor();
-    final ServerChallengeBrowserPort? challengePort = _browser == null
-        ? null
-        : ServerChallengeBrowserPort(
-            inner: _browser,
-            vncUrl: config.vncUrl,
-            onChallengeOpened: job.addChallenge,
-            onChallengeClosed: job.removeChallenge,
-          );
-    job.challengePort = challengePort;
-
-    final DesktopTachiRuntime tachi = _newTachiRuntime(redactor, challengePort);
+    final DesktopTachiRuntime tachi = _newTachiRuntime(redactor);
     final RuntimeRegistry runtimes = cliRuntimeRegistry(
       cache: PluginCache(
         cacheDir: Directory(p.join(_dataRoot.path, 'cache', 'plugins')),
@@ -516,7 +390,7 @@ final class ConversionWebServer {
       interactionTimeout: CliBrowserPolicy.interactionTimeout,
       onSettings: (SettingsSnapshot s) => s.allSecretValues.forEach(redactor.addSecret),
       onLog: (String line) => config.onLog?.call(redactor.redact(line)),
-      browserPort: challengePort,
+      browserPort: _browser,
       redactor: redactor,
     );
 
@@ -562,28 +436,27 @@ final class ConversionWebServer {
         output,
         ConversionSession(
           selection: selection,
-          onProgress: job.updateProgress,
+          onProgress: (int current, int total, String message) {
+            job.current = current;
+            job.total = total;
+            job.message = message;
+          },
         ),
       );
       job
         ..outputBytes = output.bytes
         ..reportJson = result.report.toJson()
         ..partialAccepted = result.partialAccepted
-        ..markCompleted();
+        ..status = 'completed';
     } on Object catch (e) {
-      job.markFailed(redactor.redact('$e'));
-    } finally {
-      challengePort?.cancelAll('Conversion finished');
+      job.error = redactor.redact('$e');
+      job.status = 'failed';
     }
   }
 
-  DesktopTachiRuntime _newTachiRuntime(
-    Redactor redactor,
-    BrowserPort? browserPort,
-  ) => DesktopTachiRuntime(
-    browserPort: browserPort,
+  DesktopTachiRuntime _newTachiRuntime(Redactor redactor) => DesktopTachiRuntime(
+    browserPort: _browser,
     interactionTimeout: CliBrowserPolicy.interactionTimeout,
-    interactiveChallenges: browserPort != null,
     locate: () => TachiWorkerLocation.resolve(
       manifestPath: config.tachiRuntimeManifest ?? packagedTachiManifest(),
       developmentRoot: _developmentRoot,
@@ -598,40 +471,6 @@ final class ConversionWebServer {
     statusCode,
     body: Body.fromString(jsonEncode(body), mimeType: MimeType.json),
   );
-
-  static ChallengeResolution _parseChallengeResolution(
-    Map<String, Object?> decoded,
-  ) {
-    final bool cancelled = decoded['action'] == 'cancel' || decoded['cancelled'] == true;
-    final userAgent = decoded['userAgent'] as String?;
-    final cookies = <BrowserCookie>[];
-    final Object? rawCookies = decoded['cookies'];
-    if (rawCookies is List<Object?>) {
-      for (final Object? item in rawCookies) {
-        if (item is Map<String, Object?>) {
-          final Object? name = item['name'];
-          final Object? value = item['value'];
-          if (name is String && value is String) {
-            cookies.add(
-              BrowserCookie(
-                name: name,
-                value: value,
-                domain: item['domain'] as String?,
-                path: item['path'] as String?,
-                secure: item['secure'] == true,
-                httpOnly: item['httpOnly'] == true,
-              ),
-            );
-          }
-        }
-      }
-    }
-    return ChallengeResolution(
-      cookies: cookies,
-      userAgent: userAgent,
-      cancelled: cancelled,
-    );
-  }
 
   static BackupFormat? _findFormat(String alias) {
     final String lower = alias.toLowerCase();
@@ -666,10 +505,6 @@ final class _ServerJob {
 
   final String id;
   final String outputName;
-  final StreamController<String> _events = StreamController<String>.broadcast();
-  final Map<String, PendingBrowserChallenge> _challenges = <String, PendingBrowserChallenge>{};
-
-  ServerChallengeBrowserPort? challengePort;
   String status = 'running';
   int current = 0;
   int total = 0;
@@ -679,57 +514,6 @@ final class _ServerJob {
   bool partialAccepted = false;
   String? error;
 
-  Stream<String> get events => _events.stream;
-
-  void _emit(Map<String, Object?> event) {
-    if (!_events.isClosed) _events.add(jsonEncode(event));
-  }
-
-  void updateProgress(int c, int t, String m) {
-    current = c;
-    total = t;
-    message = m;
-    _emit(<String, Object?>{
-      'type': 'progress',
-      'current': c,
-      'total': t,
-      'message': m,
-    });
-  }
-
-  void addChallenge(PendingBrowserChallenge challenge) {
-    _challenges[challenge.id] = challenge;
-    _emit(<String, Object?>{
-      'type': 'challenge',
-      'challenge': challenge.toJson(),
-    });
-  }
-
-  void removeChallenge(String challengeId) {
-    if (_challenges.remove(challengeId) != null) {
-      _emit(<String, Object?>{
-        'type': 'challenge_resolved',
-        'challengeId': challengeId,
-      });
-    }
-  }
-
-  void markCompleted() {
-    status = 'completed';
-    _emit(<String, Object?>{'type': 'completed', 'job': toJson()});
-  }
-
-  void markFailed(String err) {
-    error = err;
-    status = 'failed';
-    _emit(<String, Object?>{'type': 'failed', 'error': err});
-  }
-
-  void close(String reason) {
-    challengePort?.cancelAll(reason);
-    if (!_events.isClosed) unawaited(_events.close());
-  }
-
   Map<String, Object?> toJson() => <String, Object?>{
     'jobId': id,
     'status': status,
@@ -738,9 +522,6 @@ final class _ServerJob {
       'total': total,
       'message': message,
     },
-    'pendingChallenges': <Map<String, Object?>>[
-      for (final PendingBrowserChallenge c in _challenges.values) c.toJson(),
-    ],
     if (status == 'completed') 'outputName': outputName,
     if (status == 'completed') 'partialAccepted': partialAccepted,
     if (reportJson != null) 'report': reportJson,

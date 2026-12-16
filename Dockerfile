@@ -47,7 +47,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     XDG_CACHE_HOME=/data/cache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl xvfb xauth x11vnc novnc websockify \
+      ca-certificates curl xvfb xauth \
       libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 app \
@@ -56,15 +56,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=builder --chown=app:app /out/cli /app/cli
 COPY --from=builder --chown=app:app /src/build/web /app/web
-COPY --chown=app:app scripts/docker-entrypoint.sh /app/docker-entrypoint.sh
-RUN chmod +x /app/docker-entrypoint.sh
 
 USER app
 WORKDIR /app
 VOLUME ["/data"]
-EXPOSE 8080 6080
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || exit 1
 
-ENTRYPOINT ["/app/docker-entrypoint.sh"]
+ENTRYPOINT ["/app/cli/bin/mangabackupconverter_cli", "serve", "--host", "0.0.0.0", "--port", "8080", "--web-dir", "/app/web", "--data-dir", "/data"]
