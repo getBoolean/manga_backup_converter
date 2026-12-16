@@ -1,0 +1,380 @@
+// AE4 / U6 real-artifact evidence: the original pinned Paperback bundles of
+// both API families run search and details-with-chapters through their own
+// asynchronous host requests, across the network bridge, replaying the
+// committed captures (no server is contacted). The path is the real
+// PaperbackSourceProvider -> killable QuickJS isolate path.
+@TestOn('vm')
+@Timeout(Duration(minutes: 45))
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:checks/checks.dart';
+import 'package:http/http.dart' as http;
+import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
+import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_testing/capture.dart';
+import 'package:test/scaffolding.dart';
+
+import 'support/host_harness.dart';
+import 'support/paperback_scenarios.dart';
+import 'support/scripted_browser_port.dart';
+
+/// Runs [site]'s scenario against its committed capture. [port] serves
+/// browser calls when given.
+Future<(List<BundleRun>, MultiReplayHttpClient)> _replay(
+  String site, {
+  BrowserPort? port,
+  http.Client Function(MultiReplayHttpClient replay)? wrap,
+}) async {
+  final client = MultiReplayHttpClient.load(<Directory>[Directory('${paperbackFixtures().path}/$site')]);
+  final repos = <PinnedRepository>[for (final PinnedBundle b in captureSites[site]!) PinnedRepository.load(b.repoDir)];
+  final Directory cache = Directory.systemTemp.createTempSync('paperback_exec');
+  final provider = PaperbackSourceProvider(
+    client: client,
+    siteClient: wrap == null ? client : wrap(client),
+    cache: ArtifactCache(cache),
+    trust: PinnedRepository.pinnedTrust(repos),
+    browserPort: port,
+    interactionTimeout: const Duration(seconds: 5),
+    limits: testLimits(deadline: const Duration(minutes: 5)),
+    cloudflareAutoSolveWait: Duration.zero,
+  );
+  try {
+    return (await runSiteScenario(provider, site), client);
+  } finally {
+    cache.deleteSync(recursive: true);
+  }
+}
+
+MangaSnapshot _snapshot(BundleRun run) => (run.details! as SourceSuccess<MangaSnapshot>).value;
+
+SearchPage _page(BundleRun run) => (run.page1! as SourceSuccess<SearchPage>).value;
+
+void _checkChapters(MangaSnapshot s) {
+  check(s.chapters).isNotEmpty();
+  final int count = s.chapters.length;
+  final ids = <String>{for (final NativeChapter c in s.chapters) c.chapterId};
+  check(ids).length.equals(count);
+  check(<int>[for (final NativeChapter c in s.chapters) c.sourceOrder])
+      .deepEquals(List<int>.generate(count, (int i) => i));
+  check(s.chapters.every((NativeChapter c) => c.chapterId.isNotEmpty)).isTrue();
+}
+
+void main() {
+  test('WeebCentral: 0.9 and 0.8 bundles search, fetch details and chapters (Cheerio, HTML)', () async {
+    final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('weebcentral');
+    check(client.misses).isEmpty();
+    check(runs.map((BundleRun r) => r.family).toList()).deepEquals(<PaperbackApiFamily>[
+      PaperbackApiFamily.v09,
+      PaperbackApiFamily.v08,
+    ]);
+    for (final run in runs) {
+      final SearchPage page = _page(run);
+      check(page.hits.first.ref.mangaId).isNotEmpty();
+      check(page.hits.first.title).isNotEmpty();
+      check(page.hits.first.ref.context['apiFamily']).equals(run.family.wire);
+      final MangaSnapshot s = _snapshot(run);
+      check(s.ref.mangaId).equals(run.detailsRef!.mangaId);
+      check(s.metadata.title).isNotEmpty();
+      // The source's own tag IDs travel with the display names, so a .pas4
+      // can keep them (Paperback 0.9 refuses other IDs on refresh).
+      // The 0.9 bundle replaces spaces with `_`; the 0.8 bundles
+      // percent-encode them (which 0.9's pattern refuses, so the writer
+      // derives those).
+      final MangaTagGroup group = s.metadata.tagGroups.single;
+      check((group.id, group.title))
+          .equals(run.family == PaperbackApiFamily.v09 ? ('included_tag', 'Genres') : ('0', 'genres'));
+      check(<String>[for (final MangaTag t in group.tags) t.title]).deepEquals(s.metadata.tags);
+      check(<String>[for (final MangaTag t in group.tags) t.id]).deepEquals(
+        run.family == PaperbackApiFamily.v09
+            ? <String>['Comedy', 'Gender_Bender', 'Sci-fi', 'Seinen', 'Slice_of_Life']
+            : <String>['Comedy', 'Gender%20Bender', 'Sci-fi', 'Seinen', 'Slice%20of%20Life'],
+      );
+
+      _checkChapters(s);
+      check(s.chapters.first.chapterId).isNotEmpty();
+
+      check(s.chapters.first.context['apiFamily']).equals(run.family.wire);
+    }
+  });
+
+  test('MangaDex: the 0.9 bundle searches, fetches details and the complete chapter feed (JSON API)', () async {
+    final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('mangadex');
+    check(client.misses).isEmpty();
+    final BundleRun inkdex = runs.firstWhere((BundleRun r) => r.family == PaperbackApiFamily.v09);
+    final SearchPage page = _page(inkdex);
+    check(page.hits).isNotEmpty();
+    check(page.hits.first.ref.mangaId).isNotEmpty();
+    check(page.nextCursor).isNull();
+    final MangaSnapshot s = _snapshot(inkdex);
+    check(s.ref.mangaId).equals(inkdex.detailsRef!.mangaId);
+    check(s.metadata.title).isNotEmpty();
+
+    _checkChapters(s);
+  });
+
+  test('MangaDex 0.8 (community 3.0.6) sets only a referer, and the host adds Paperback-iOS', () async {
+    // Replay keys ignore headers, so this pins what the capture sent.
+    final repo = PinnedRepository.load('community-0.8');
+    final HostUnderTest h = await HostUnderTest.load(
+      repo.bundle('MangaDex'),
+      PaperbackApiFamily.v08,
+      handler: (http.Request r) async => http.Response('{"result":"ok","data":[],"total":0}', 200),
+    );
+    try {
+      await h.search(qualificationQuery);
+      check(h.requests).isNotEmpty();
+      for (final http.Request r in h.requests) {
+        check(r.url.host).equals('api.mangadex.org');
+        check(r.headers['user-agent']).equals('Paperback-iOS');
+        check(r.headers['referer']).equals('https://mangadex.org/');
+      }
+    } finally {
+      h.dispose();
+    }
+  });
+
+  test('MangaDex 0.8 (community 3.0.6) searches, pages, fetches details and the complete chapter feed', () async {
+    final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('mangadex');
+    check(client.misses).isEmpty();
+    check(client.served.map((CaptureKey k) => k.url).where((String u) => u.contains('/edge/challenge'))).isEmpty();
+    final BundleRun community = runs.firstWhere((BundleRun r) => r.family == PaperbackApiFamily.v08);
+    final SearchPage page = _page(community);
+    check(page.hits).isNotEmpty();
+    check(page.hits.first.ref.mangaId).isNotEmpty();
+    check(page.hits.first.title).isNotEmpty();
+    check(page.nextCursor).isNotNull();
+    check(community.page2).isA<SourceSuccess<SearchPage>>();
+    final MangaSnapshot s = _snapshot(community);
+    check(s.ref.mangaId).equals(community.detailsRef!.mangaId);
+
+    _checkChapters(s);
+    check(s.chapters.first.chapterId).isNotEmpty();
+
+    check(s.chapters.first.context['apiFamily']).equals('paperback-0.8');
+    // Chapter identities are MangaDex's own, identical to the 0.9 bundle's.
+    final MangaSnapshot inkdex = _snapshot(runs.firstWhere((BundleRun r) => r.family == PaperbackApiFamily.v09));
+    check(<String>{for (final NativeChapter c in s.chapters) c.chapterId})
+        .deepEquals(<String>{for (final NativeChapter c in inkdex.chapters) c.chapterId});
+  });
+
+  group('Mangahub 0.8 (kittycatgit 4.0.0, CLOUDFLARE_BYPASS_REQUIRED)', () {
+    final repo = PinnedRepository.load('kittycatgit-0.8');
+    MultiReplayHttpClient replay() =>
+        MultiReplayHttpClient.load(<Directory>[Directory('${paperbackFixtures().path}/mangahub')]);
+
+    test('searches, fetches details and chapters from the recorded (unchallenged) session', () async {
+      final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('mangahub');
+      check(client.misses).isEmpty();
+      final BundleRun run = runs.single;
+      final SearchPage page = _page(run);
+      check(page.hits).isNotEmpty();
+      check(page.nextCursor).isNull();
+      // The first hit is another title; the scenario selects the Onimai hit by ID.
+      check(page.hits.first.ref.mangaId).isNotEmpty();
+      check(page.hits.map((SearchHit h) => h.ref.mangaId)).contains(run.detailsRef!.mangaId);
+
+      final MangaSnapshot s = _snapshot(run);
+      check(s.ref.mangaId).equals(run.detailsRef!.mangaId);
+      check(s.metadata.title).isNotEmpty();
+
+      _checkChapters(s);
+      check(s.chapters.first.chapterId).isNotEmpty();
+    });
+
+    test('the access token: header and cookie agree, and the site-issued token replaces the minted one', () async {
+      // The committed capture predates `setCookieAllowList` and holds no
+      // `Set-Cookie`, and which answer set `mhub_access` was not recorded, so
+      // the cookie is added to the first replayed answer here. The scenario
+      // now allow-lists it (redacted) for the next recording.
+      check(captureSetCookies['mangahub']).isNotNull().deepEquals(<String, CapturedCookieValue>{
+        'mhub_access': CapturedCookieValue.redact,
+      });
+      const issued = 'issuedtoken0123456789abcdef01234';
+      final client = _Gate(replay(), issueToken: issued);
+      final HostUnderTest h = await HostUnderTest.load(repo.bundle('Mangahub'), PaperbackApiFamily.v08, client: client);
+      try {
+        check((await h.search('Oshimai')).items).length.equals(11);
+        await h.details('onii-chan-wa-oshimai');
+        check(client.seen).length.equals(3);
+        final tokens = <String>[];
+        for (final http.BaseRequest r in client.seen) {
+          final List<String> cookies = _cookies(r, 'mhub_access');
+          check(cookies).length.equals(1);
+          check(r.headers['x-mhub-access']).equals(cookies.single);
+          tokens.add(cookies.single);
+          // No clearance yet: the echoed default user agent is not sent.
+          check(r.headers['user-agent']).isNull();
+        }
+        check(tokens.first).not((Subject<String> it) => it.equals(issued));
+        check(tokens.skip(1).toSet()).deepEquals(<String>{issued});
+      } finally {
+        h.dispose();
+      }
+    });
+
+    test('a challenged search without a browser is interaction-required and stops the scenario', () async {
+      _Gate? gate;
+      final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay(
+        'mangahub',
+        wrap: (MultiReplayHttpClient replay) => gate = _Gate(replay, challengeUntilCleared: true),
+      );
+      check(client.misses).isEmpty();
+      final BundleRun run = runs.single;
+      check(run.page1)
+          .isA<SourceFailed<SearchPage>>()
+          .has((SourceFailed<SearchPage> f) => f.failure, 'failure')
+          .isA<InteractionRequiredFailure>();
+      check(run.details).isNull();
+      check(gate!.seen).length.equals(1);
+    });
+
+    test('a challenge is bypassed through the browser port; search, details and chapters then replay', () async {
+      const browserUa = 'ScriptedBrowser/1.0';
+      final port = ScriptedBrowserPort(
+        probe: (ScriptedPage page) => <String, Object?>{
+          'challenged': page.state['solved'] != true,
+          'userAgent': page.userAgent ?? browserUa,
+        },
+        onShow: (ScriptedPage page) {
+          page.state['solved'] = true;
+          page.cookies['cf_clearance'] = const BrowserCookie(name: 'cf_clearance', value: 'ok', domain: '.mangahub.io');
+          // The browser's page visit got a token of its own.
+          page.cookies['mhub_access'] = const BrowserCookie(
+            name: 'mhub_access',
+            value: 'browser',
+            domain: 'mangahub.io',
+          );
+          return const BrowserCompleted<void>(null);
+        },
+      );
+      _Gate? gate;
+      final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay(
+        'mangahub',
+        port: port,
+        wrap: (MultiReplayHttpClient replay) =>
+            gate = _Gate(replay, challengeUntilCleared: true, browserUserAgent: browserUa),
+      );
+      check(client.misses).isEmpty();
+      final BundleRun run = runs.single;
+      check(_page(run).hits).isNotEmpty();
+      _checkChapters(_snapshot(run));
+      final ScriptedPage browser = port.pages.single;
+      check(browser.loads.single.$1).equals(Uri.parse('https://mangahub.io'));
+      check(browser.loads.single.$2).deepEquals(<String, String>{'referer': 'https://mangahub.io/'});
+      check(browser.userAgent).isNull();
+      check(browser.shown).equals(1);
+      check(port.closed).length.equals(1);
+      check(gate!.challenged).equals(1);
+      for (final http.BaseRequest r in gate!.seen.skip(1)) {
+        check(r.headers['user-agent']).equals(browserUa);
+        check(_cookies(r, 'cf_clearance')).deepEquals(<String>['ok']);
+        // One token, the request's own (matching its header), not the browser's.
+        check(r.headers['x-mhub-access']).equals(_cookies(r, 'mhub_access').single);
+        check(_cookies(r, 'mhub_access').single).not((Subject<String> it) => it.equals('browser'));
+      }
+    });
+  });
+
+  test('MangaFire 0.9 without a browser port: a named capability failure, not an empty result', () async {
+    final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('mangafire');
+    check(client.misses).isEmpty();
+    final BundleRun run = runs.single;
+    check(run.page1)
+        .isA<SourceFailed<SearchPage>>()
+        .has((SourceFailed<SearchPage> f) => f.failure, 'failure')
+        .isA<CapabilityUnavailableFailure>()
+        .has((CapabilityUnavailableFailure f) => f.operation, 'operation')
+        .equals('executeInWebView');
+    // The source's own redirect (/home -> /) went through the host hop by
+    // hop; the source caches the page in its own state for later operations.
+    check(client.served.map((CaptureKey k) => k.url).toList()).deepEquals(<String>[
+      'https://mangafire.to/home',
+      'https://mangafire.to',
+    ]);
+    check(run.details)
+        .isA<SourceFailed<MangaSnapshot>>()
+        .has((SourceFailed<MangaSnapshot> f) => f.failure, 'failure')
+        .isA<CapabilityUnavailableFailure>();
+  });
+
+  test('MangaFire 0.9 executeInWebView completes through a BrowserPort', () async {
+    // The fake page answers the source's VRF capture with "no match", so the
+    // source reports its own timeout: the browser call completed and its
+    // result reached the source. Signing against the real site needs U2's
+    // helper (U8 join).
+    final port = ScriptedBrowserPort(respond: (ScriptedPage page) => '{"matched":"","all":[]}');
+    final (List<BundleRun> runs, MultiReplayHttpClient client) = await _replay('mangafire', port: port);
+    check(client.misses).isEmpty();
+    final BundleRun run = runs.single;
+    check(run.page1)
+        .isA<SourceFailed<SearchPage>>()
+        .has((SourceFailed<SearchPage> f) => f.failure, 'failure')
+        .isA<SourceErrorFailure>()
+        .has((SourceErrorFailure f) => f.message, 'message')
+        .contains('VRF capture timed out');
+    check(port.pages).isNotEmpty();
+    final ScriptedPage page = port.pages.first;
+    check(page.baseUrl.toString()).startsWith('https://mangafire.to');
+    check(page.html!).contains('__vrfCapture');
+    check(page.userAgent).equals(paperbackDefaultUserAgent);
+    // Every session the source opened was closed (its storage deleted).
+    check(port.closed).length.equals(port.pages.length);
+  });
+}
+
+/// The values of cookie [name] in [r]'s `cookie` header.
+List<String> _cookies(http.BaseRequest r, String name) => <String>[
+  for (final String pair in (r.headers['cookie'] ?? '').split(';'))
+    if (pair.trim().startsWith('$name=')) pair.trim().substring(name.length + 1),
+];
+
+/// Serves a committed capture, optionally as a Cloudflare-fronted site would:
+/// with [challengeUntilCleared], every request is answered with a challenge
+/// page until it carries the `cf_clearance` cookie and [browserUserAgent]
+/// (the clearance is bound to the user agent that earned it). With
+/// [issueToken], the first answer sets the `mhub_access` cookie, which a
+/// capture cannot hold.
+final class _Gate extends http.BaseClient {
+  _Gate(this._inner, {this.challengeUntilCleared = false, this.browserUserAgent, this.issueToken});
+
+  final http.Client _inner;
+  final bool challengeUntilCleared;
+  final String? browserUserAgent;
+  final String? issueToken;
+  final List<http.BaseRequest> seen = <http.BaseRequest>[];
+  int challenged = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    seen.add(request);
+    final bool cleared =
+        _cookies(request, 'cf_clearance').isNotEmpty &&
+        browserUserAgent != null &&
+        request.headers['user-agent'] == browserUserAgent;
+    if (challengeUntilCleared && !cleared) {
+      challenged++;
+      return http.StreamedResponse(
+        Stream<List<int>>.value(
+          utf8.encode(
+            '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body> '
+            '<script src="/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1"></script></body></html>',
+          ),
+        ),
+        403,
+        request: request,
+        headers: <String, String>{'content-type': 'text/html', 'cf-mitigated': 'challenge'},
+      );
+    }
+    final http.StreamedResponse r = await _inner.send(request);
+    if (issueToken == null || seen.length != 1) return r;
+    return http.StreamedResponse(
+      r.stream,
+      r.statusCode,
+      request: request,
+      headers: <String, String>{...r.headers, 'set-cookie': 'mhub_access=$issueToken; Path=/; Domain=mangahub.io'},
+    );
+  }
+}

@@ -1,0 +1,17 @@
+.git
+.github
+.dart_tool
+.claude
+.agents
+build
+**/build
+**/.dart_tool
+.gradle
+**/.gradle
+.idea
+*.iml
+fixtures
+docs/validation
+integration_test
+test
+**/test

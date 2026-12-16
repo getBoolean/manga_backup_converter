@@ -1,0 +1,112 @@
+package mangabackup.tachi.webkit
+
+import mangabackup.tachi.host.CapabilityUnavailableException
+import mangabackup.tachi.host.PackageEnvironment
+import mangabackup.tachi.protocol.ErrorCode
+import mangabackup.tachi.protocol.HostBrowserEndInteraction
+import mangabackup.tachi.protocol.HostBrowserMessage
+import mangabackup.tachi.protocol.HostBrowserRequest
+import mangabackup.tachi.protocol.Wire
+import mangabackup.tachi.protocol.Worker
+import mangabackup.tachi.protocol.WorkerError
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Worker side of the KTD20 browser translation: turns WebView shim calls into
+ * `host.browser.*` reverse requests for the package's in-flight operation, and
+ * routes `host.browser.message` and (1.2) `host.browser.request` events back to
+ * the WebView that owns the session. Sessions are closed before their operation
+ * replies, because no reverse request may follow the reply.
+ */
+class BrowserBridge(private val worker: Worker) : mangabackup.tachi.protocol.WorkerBrowser {
+    private val sessionsByOperation = ConcurrentHashMap<String, MutableSet<WebViewTranslation>>()
+    private val bySession = ConcurrentHashMap<String, WebViewTranslation>()
+
+    /** Allowed navigation targets (KTD20): http(s) and about:blank. */
+    fun isNavigable(url: String): Boolean = url == "about:blank" || isWebUrl(url)
+
+    fun isWebUrl(url: String): Boolean {
+        val uri = try {
+            java.net.URI(url)
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return (scheme == "http" || scheme == "https") && !uri.host.isNullOrEmpty()
+    }
+
+    /** Sends [request] for the package's in-flight operation and returns its `ok` reply. */
+    fun request(environment: PackageEnvironment, request: HostBrowserRequest): CompletableFuture<ByteArray> {
+        val operation = environment.currentOperation
+            ?: return CompletableFuture.failedFuture(
+                CapabilityUnavailableException("${request.op.wire} outside an operation: no request can carry it", request.op.wire),
+            )
+        return worker.reverseRequest(operation.requestId, request)
+    }
+
+    fun register(operationId: String, view: WebViewTranslation) {
+        sessionsByOperation.computeIfAbsent(operationId) { ConcurrentHashMap.newKeySet() } += view
+    }
+
+    fun bindSession(session: String, view: WebViewTranslation) {
+        bySession[session] = view
+    }
+
+    fun unbindSession(session: String) {
+        bySession.remove(session)
+    }
+
+    /** A `host.browser.message` event. A malformed one (for example a non-string message) is dropped, never fatal. */
+    override fun onMessage(payload: ByteArray) {
+        val event = Wire.decodeOrNull<HostBrowserMessage>(payload) ?: return
+        bySession[event.session]?.deliverMessage(event.name, event.message)
+    }
+
+    /**
+     * Sends `host.browser.endInteraction` (protocol 1.3) without waiting for its `rres`: the
+     * operation's `host.browser.show` is still pending, and the reader that delivers replies may
+     * be the thread sending this. Not sent when no operation of the package is in flight.
+     */
+    fun endInteraction(environment: PackageEnvironment, session: String) {
+        if (environment.currentOperation == null) return
+        request(environment, HostBrowserEndInteraction(session)).exceptionally { null }
+    }
+
+    /**
+     * How long closing an operation's sessions may hold its reply, shared by all of its closes (they run
+     * concurrently): the worker's measured [Worker.browserCloseWaitMs].
+     */
+    val closeWaitMs: Long get() = worker.browserCloseWaitMs
+
+    /** Closes every session an operation opened, within [closeWaitMs] in all, so a stuck port cannot hold the reply. */
+    override fun closeSessionsOf(operationId: String) {
+        val views = sessionsByOperation.remove(operationId) ?: return
+        val closes = views.mapNotNull { it.closeSession() }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(closeWaitMs)
+        for (c in closes) {
+            try {
+                c.get(maxOf(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+            } catch (_: Exception) {
+                // The supervisor deletes the session's storage when it fences or closes it.
+            }
+        }
+    }
+
+    override fun cancelOperation(operationId: String) {
+        sessionsByOperation[operationId]?.forEach { it.cancelPending() }
+    }
+
+    override fun operationFinished(operationId: String) {
+        sessionsByOperation.remove(operationId)?.forEach { it.cancelPending() }
+    }
+
+    companion object {
+        fun isCapabilityFailure(t: Throwable): Boolean {
+            val e = generateSequence(t) { it.cause }.firstOrNull { it is WorkerError } as? WorkerError ?: return false
+            return e.code == ErrorCode.CAPABILITY_UNAVAILABLE || e.code == ErrorCode.INTERACTION_REQUIRED
+        }
+    }
+}
+

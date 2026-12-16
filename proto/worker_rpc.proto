@@ -1,0 +1,331 @@
+syntax = "proto3";
+
+package mangabackup.rpc.v1;
+
+// Framing on byte streams (stdio, in-VM channel, pipes):
+//   [4-byte big-endian uint32 length][length bytes of serialized RpcFrame]
+// Maximum serialized frame size is 16 MiB (16,777,216 bytes).
+
+enum FrameType {
+  FRAME_TYPE_UNSPECIFIED = 0;
+  FRAME_TYPE_REQ = 1;
+  FRAME_TYPE_RES = 2;
+  FRAME_TYPE_CANCEL = 3;
+  FRAME_TYPE_RREQ = 4;
+  FRAME_TYPE_RRES = 5;
+  FRAME_TYPE_EVENT = 6;
+}
+
+message RpcError {
+  string code = 1;
+  string message = 2;
+  optional string operation = 3;
+  optional string trust = 4;
+}
+
+message RpcFrame {
+  int32 version = 1;
+  FrameType type = 2;
+  string id = 3;
+  int64 gen = 4;
+  optional string op = 5;
+  optional string pkg = 6;
+  optional string of = 7;
+  optional bytes payload = 8;
+  optional bytes ok = 9;
+  optional RpcError err = 10;
+}
+
+// --- Shared contract types ---
+
+message ArtifactBinding {
+  string sha256 = 1;
+  string kind = 2;
+  string version = 3;
+}
+
+message SourceIdentity {
+  string ecosystem = 1;
+  string package_id = 2;
+  string source_id = 3;
+  ArtifactBinding artifact = 4;
+}
+
+message NativeMangaRef {
+  SourceIdentity source = 1;
+  string manga_id = 2;
+  string settings_revision = 3;
+  string context_json = 4;
+}
+
+message StringList {
+  repeated string values = 1;
+}
+
+message SettingValue {
+  optional string string_val = 1;
+  optional bool bool_val = 2;
+  optional int64 int_val = 3;
+  optional StringList string_list = 4;
+}
+
+message SourceSettingsScope {
+  map<string, SettingValue> values = 1;
+  map<string, string> secrets = 2;
+}
+
+message SettingsPayload {
+  map<string, SettingValue> values = 1;
+  map<string, string> secrets = 2;
+  string revision = 3;
+  map<string, SourceSettingsScope> sources = 4;
+}
+
+message SourceCapabilities {
+  repeated string operations = 1;
+  repeated string api_families = 2;
+  bool requires_browser = 3;
+}
+
+// --- Supervisor -> worker requests and responses ---
+
+message HandshakeRequest {
+  repeated int32 protocol_versions = 1 [packed = false];
+  int64 max_frame_bytes = 2;
+}
+
+message WorkerCapabilities {
+  repeated string api_families = 1;
+  bool browser = 2;
+}
+
+message WorkerReportedLimits {
+  optional int32 pool_size = 1;
+  optional int64 operation_deadline_ms = 2;
+  optional int64 cancel_grace_ms = 3;
+  optional int64 interaction_timeout_ms = 4;
+  optional int64 shutdown_grace_ms = 5;
+}
+
+message HandshakeResponse {
+  int32 protocol_version = 1;
+  string worker = 2;
+  optional string worker_version = 3;
+  optional int64 pid = 4;
+  WorkerCapabilities capabilities = 5;
+  optional WorkerReportedLimits limits = 6;
+  optional string host_compatibility = 7;
+  optional string platform = 8;
+  optional string network_mode = 9;
+}
+
+message ArtifactPrepareRequest {
+  ArtifactBinding artifact = 1;
+  string input_path = 2;
+  string output_path = 3;
+  repeated string trusted_signers = 4;
+}
+
+message ArtifactPrepareResponse {
+  ArtifactBinding artifact = 1;
+  string producer = 2;
+  string converter_version = 3;
+}
+
+message PackageLoadRequest {
+  ArtifactBinding artifact = 1;
+  string path = 2;
+  SettingsPayload settings = 3;
+}
+
+message LoadedSource {
+  string source_id = 1;
+  string name = 2;
+  optional string language = 3;
+  SourceCapabilities capabilities = 4;
+}
+
+message PackageLoadResponse {
+  repeated LoadedSource sources = 1;
+}
+
+message SettingsUpdateRequest {
+  SettingsPayload settings = 1;
+}
+
+message SearchRequest {
+  SourceIdentity source = 1;
+  string settings_revision = 2;
+  string query = 3;
+  optional string cursor = 4;
+}
+
+message SearchHit {
+  NativeMangaRef ref = 1;
+  string title = 2;
+  optional string cover_url = 3;
+  repeated string authors = 4;
+  optional string handle = 5;
+}
+
+message SearchResponse {
+  repeated SearchHit hits = 1;
+  optional string next_cursor = 2;
+  repeated string warnings = 3;
+}
+
+message DetailsRequest {
+  SourceIdentity source = 1;
+  string settings_revision = 2;
+  NativeMangaRef ref = 3;
+  optional string handle = 4;
+}
+
+message MangaTag {
+  string id = 1;
+  string title = 2;
+}
+
+message MangaTagGroup {
+  string id = 1;
+  string title = 2;
+  repeated MangaTag tags = 3;
+}
+
+message MangaMetadata {
+  string title = 1;
+  repeated string alt_titles = 2;
+  repeated string authors = 3;
+  repeated string artists = 4;
+  optional string description = 5;
+  repeated string tags = 6;
+  repeated MangaTagGroup tag_groups = 7;
+  string status = 8;
+  string content_rating = 9;
+  optional string url = 10;
+  optional string cover_url = 11;
+}
+
+message NativeChapter {
+  string chapter_id = 1;
+  int32 source_order = 2;
+  string context_json = 3;
+  optional string title = 4;
+  optional double chapter_number = 5;
+  optional double volume_number = 6;
+  repeated string scanlators = 7;
+  optional string language = 8;
+  optional string date_uploaded = 9;
+  optional string url = 10;
+}
+
+message DetailsResponse {
+  MangaMetadata metadata = 1;
+  repeated NativeChapter chapters = 2;
+}
+
+message DisposeRequest {
+  SourceIdentity source = 1;
+  repeated string handles = 2;
+  bool has_handles = 3;
+}
+
+// --- Worker -> supervisor reverse requests (host.browser.*) ---
+
+message BrowserCookie {
+  string name = 1;
+  string value = 2;
+  optional string domain = 3;
+  optional string path = 4;
+  optional string expires = 5;
+  bool secure = 6;
+  bool http_only = 7;
+}
+
+message HostBrowserOpenRequest {
+  string source_id = 1;
+  optional string user_agent = 2;
+}
+
+message HostBrowserOpenResponse {
+  string session = 1;
+}
+
+message HostBrowserLoadRequest {
+  string session = 1;
+  string url = 2;
+  map<string, string> headers = 3;
+}
+
+message HostBrowserLoadDataRequest {
+  string session = 1;
+  string html = 2;
+  string base_url = 3;
+}
+
+message HostBrowserPageResponse {
+  string final_url = 1;
+  optional int32 status = 2;
+}
+
+message HostBrowserEvaluateRequest {
+  string session = 1;
+  string script = 2;
+}
+
+message HostBrowserEvaluateResponse {
+  string result = 1;
+  optional string script_error = 2;
+}
+
+message HostBrowserSetMessageHandlerRequest {
+  string session = 1;
+  string name = 2;
+  bool enabled = 3;
+}
+
+message HostBrowserGetCookiesRequest {
+  string session = 1;
+  string url = 2;
+}
+
+message HostBrowserCookiesResponse {
+  repeated BrowserCookie cookies = 1;
+}
+
+message HostBrowserSetCookieRequest {
+  string session = 1;
+  string url = 2;
+  BrowserCookie cookie = 3;
+}
+
+message HostBrowserSetUserAgentRequest {
+  string session = 1;
+  string user_agent = 2;
+}
+
+message HostBrowserSessionRequest {
+  string session = 1;
+}
+
+message HostBrowserShowResponse {
+  optional string outcome = 1;
+}
+
+// --- Supervisor -> worker events ---
+
+message HostBrowserMessageEvent {
+  string session = 1;
+  string name = 2;
+  string message = 3;
+}
+
+message InteractionStartedEvent {
+  string of = 1;
+  optional int64 timeout_ms = 2;
+}
+
+message InteractionEndedEvent {
+  string of = 1;
+  optional int64 paused_ms = 2;
+}

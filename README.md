@@ -22,14 +22,24 @@ Convert manga backup files between formats. Available as a standalone CLI with a
 | Format | Import | Direct conversion | Export via plugin migration | Merge |
 |--------|:------:|:------------------:|:--------------------------:|:-----:|
 | Aidoku | :white_check_mark: | — | :white_check_mark: | :white_check_mark: |
-| Paperback | :white_check_mark: | — | :x: | :x: |
-| Tachi | :white_check_mark: | :arrow_right: Tachimanga | :x: | :x: |
+| Paperback | :white_check_mark: | — | :white_check_mark: | :x: |
+| Tachi | :white_check_mark: | :arrow_right: Tachimanga | :white_check_mark: | :x: |
 | Tachimanga | :white_check_mark: | :arrow_right: Tachi | :x: | :x: |
 | Mangayomi | :white_check_mark: | — | :x: | :x: |
 
 - **Direct conversion** preserves data 1:1 between Tachi and Tachimanga without needing plugins.
-- **Plugin migration** uses Aidoku source extensions to search and match manga, then builds a backup in the target format. Currently only Aidoku is supported as a target.
+- **Plugin migration** runs user-supplied Aidoku, Paperback (0.8 & 0.9), or Tachi/Mihon source extensions to search and match manga, then builds a validated backup in the target format.
 - **Merge** combines two Aidoku backups into one, deduplicating manga entries.
+
+## Platform Support
+
+| Platform | Aidoku | Paperback (0.8 & 0.9) | Tachi / Mihon | WebView | Cloudflare |
+|----------|:------:|:---------------------:|:-------------:|:-------:|:----------:|
+| **CLI** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Desktop App** (Windows, macOS, Linux) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Android** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **iOS** | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **Web** (via Docker / `serve`) | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :x: |
 
 ## CLI Usage
 
@@ -50,6 +60,26 @@ mangabackuputil convert -b <backup-file> -f <output-format> [-o <output-path>] [
 | `-o, --output` | Output file path (default: `<input>_converted.<ext>`) |
 | `-l, --log-file` | Log file path for interactive mode |
 | `-v, --verbose` | Show additional output |
+| `--webview-helper` | Desktop WebView helper manifest (defaults to the packaged runtime) |
+| `--tachi-runtime` | Tachi worker runtime manifest (defaults to the packaged runtime) |
+
+#### Desktop package and prerequisites
+
+Release packages (`mangabackupconverter-cli-windows.zip`, the Windows installer, and the Linux/macOS archives) carry
+everything the source runners need: the Tachi JVM worker with a bundled Amazon Corretto 21 runtime (at or above the
+21.0.13.1 security floor), the Paperback worker (the CLI executable itself), and the desktop WebView helper. No system
+Java, Dart, Gradle or Rust is needed. Keep the package's `bin/`, `lib/` and `runtime/` directories together.
+
+The WebView helper uses the platform's WebView, which is not bundled:
+
+- **Windows:** Microsoft Edge WebView2 Runtime (preinstalled on Windows 11).
+- **Linux:** WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`); headless runs automatically wrap with `xvfb-run`.
+- **macOS:** the system WKWebView.
+
+Interactive runs may open the helper's window when a source needs a person to solve a challenge; unattended runs
+never open a window and report the source as needing interaction. Repositories, extensions and settings are always
+your own: the CLI ships none. Build a package yourself with `dart run scripts/package_cli.dart` (see
+[docs/source-runners.md](docs/source-runners.md#desktop-packaging-u8)).
 
 ### Merge
 
@@ -66,10 +96,19 @@ mangabackuputil merge -f <backup-file> -m <other-backup> [-o <output-folder>]
 | `-o, --output` | Output folder (default: current directory) |
 | `-v, --verbose` | Show additional output |
 
-## Platforms
+### Serve (Web & Docker)
 
-- Windows, macOS, Linux (standalone CLI)
-- Flutter app planned (iOS, Android, macOS, Windows, Linux, Web)
+Run the self-hosted HTTP/WebSocket conversion server (and optional Flutter Web UI) backed by the desktop source runners:
+
+```sh
+mangabackuputil serve --host 0.0.0.0 --port 8080 --web-dir build/web
+```
+
+Or launch everything in Docker:
+
+```sh
+docker compose up --build
+```
 
 ## Contributing
 

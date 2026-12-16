@@ -2,6 +2,8 @@ library;
 
 import 'package:accessibility_tools/accessibility_tools.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
+// Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_flavor/flutter_flavor.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -59,6 +61,10 @@ class App extends ConsumerWidget {
                 useM2StyleDividerInM3: true,
                 alignedDropdown: true,
                 useInputDecoratorThemeInDialogs: true,
+                defaultRadius: 6,
+                cardRadius: 10,
+                dialogRadius: 10,
+                bottomSheetRadius: 10,
               ),
               visualDensity: FlexColorScheme.comfortablePlatformDensity,
               swapLegacyOnMaterial3: true,
@@ -75,6 +81,10 @@ class App extends ConsumerWidget {
                 useM2StyleDividerInM3: true,
                 alignedDropdown: true,
                 useInputDecoratorThemeInDialogs: true,
+                defaultRadius: 6,
+                cardRadius: 10,
+                dialogRadius: 10,
+                bottomSheetRadius: 10,
               ),
               visualDensity: FlexColorScheme.comfortablePlatformDensity,
               swapLegacyOnMaterial3: true,

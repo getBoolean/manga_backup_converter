@@ -1,0 +1,131 @@
+
+<div class="flex items-center" x-data="{ new_chapter: checkNewChapter('2024-09-07T17:04:15.717343Z') }" x-show="mark_chapters == 'null' || (mark_chapters == 'read' && 'False'.toLowerCase() === 'false') || (mark_chapters == 'unread' && 'False'.toLowerCase() === 'true')">
+    <a href="/chapters/01J76XZ3GF2AZVC5DGXF7CCJNT" class="hover:bg-base-300 flex-1 flex items-center p-2">
+        <span class="me-2">
+            
+            <img src="/static/images/chapter-badge-official.svg" alt="" width="16" height="16" class="w-4 h-4" decoding="async">
+            
+        </span>
+        <span class="grow flex items-center gap-2">
+            <span class="">Step 5</span>
+            <span class="flex gap-1 items-center link-info" x-show="last_read_chapter === '01J76XZ3GF2AZVC5DGXF7CCJNT'">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 384 512" aria-hidden="true">
+                    <path d="M215.7 499.2C267 435 384 279.4 384 192C384 86 298 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/>
+                </svg>
+                <span class="hidden md:inline">Last Read</span>
+            </span>
+            <span x-show="new_chapter">
+                <img src="/static/images/new-chapter.svg" alt="" width="20" height="20" class="w-5 h-5" decoding="async">
+            </span>
+        </span>
+        <time class="text-datetime opacity-50" datetime="2024-09-07T17:04:15.717Z">2024-09-07T17:04:15.717343Z</time>
+    </a>
+    <input type="checkbox" value="01J76XZ3GF2AZVC5DGXF7CCJNT" name="chapter_id" form="mark-as-read-form" class="checkbox ms-4" x-show="mark_chapters == 'read'">
+    <input type="checkbox" value="01J76XZ3GF2AZVC5DGXF7CCJNT" name="chapter_id" form="mark-as-unread-form" class="checkbox ms-4" x-show="mark_chapters == 'unread'">
+</div>
+
+<div class="flex items-center" x-data="{ new_chapter: checkNewChapter('2024-09-07T17:04:15.717343Z') }" x-show="mark_chapters == 'null' || (mark_chapters == 'read' && 'False'.toLowerCase() === 'false') || (mark_chapters == 'unread' && 'False'.toLowerCase() === 'true')">
+    <a href="/chapters/01J76XZ3GFJE9MC4RH0AMZKGAK" class="hover:bg-base-300 flex-1 flex items-center p-2">
+        <span class="me-2">
+            
+            <img src="/static/images/chapter-badge-official.svg" alt="" width="16" height="16" class="w-4 h-4" decoding="async">
+            
+        </span>
+        <span class="grow flex items-center gap-2">
+            <span class="">Step 4</span>
+            <span class="flex gap-1 items-center link-info" x-show="last_read_chapter === '01J76XZ3GFJE9MC4RH0AMZKGAK'">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 384 512" aria-hidden="true">
+                    <path d="M215.7 499.2C267 435 384 279.4 384 192C384 86 298 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/>
+                </svg>
+                <span class="hidden md:inline">Last Read</span>
+            </span>
+            <span x-show="new_chapter">
+                <img src="/static/images/new-chapter.svg" alt="" width="20" height="20" class="w-5 h-5" decoding="async">
+            </span>
+        </span>
+        <time class="text-datetime opacity-50" datetime="2024-09-07T17:04:15.717Z">2024-09-07T17:04:15.717343Z</time>
+    </a>
+    <input type="checkbox" value="01J76XZ3GFJE9MC4RH0AMZKGAK" name="chapter_id" form="mark-as-read-form" class="checkbox ms-4" x-show="mark_chapters == 'read'">
+    <input type="checkbox" value="01J76XZ3GFJE9MC4RH0AMZKGAK" name="chapter_id" form="mark-as-unread-form" class="checkbox ms-4" x-show="mark_chapters == 'unread'">
+</div>
+
+<div class="flex items-center" x-data="{ new_chapter: checkNewChapter('2024-09-07T17:04:15.717343Z') }" x-show="mark_chapters == 'null' || (mark_chapters == 'read' && 'False'.toLowerCase() === 'false') || (mark_chapters == 'unread' && 'False'.toLowerCase() === 'true')">
+    <a href="/chapters/01J76XZ3GFV0GJ5JY5RT5RR3MQ" class="hover:bg-base-300 flex-1 flex items-center p-2">
+        <span class="me-2">
+            
+            <img src="/static/images/chapter-badge-official.svg" alt="" width="16" height="16" class="w-4 h-4" decoding="async">
+            
+        </span>
+        <span class="grow flex items-center gap-2">
+            <span class="">Step 3</span>
+            <span class="flex gap-1 items-center link-info" x-show="last_read_chapter === '01J76XZ3GFV0GJ5JY5RT5RR3MQ'">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 384 512" aria-hidden="true">
+                    <path d="M215.7 499.2C267 435 384 279.4 384 192C384 86 298 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/>
+                </svg>
+                <span class="hidden md:inline">Last Read</span>
+            </span>
+            <span x-show="new_chapter">
+                <img src="/static/images/new-chapter.svg" alt="" width="20" height="20" class="w-5 h-5" decoding="async">
+            </span>
+        </span>
+        <time class="text-datetime opacity-50" datetime="2024-09-07T17:04:15.717Z">2024-09-07T17:04:15.717343Z</time>
+    </a>
+    <input type="checkbox" value="01J76XZ3GFV0GJ5JY5RT5RR3MQ" name="chapter_id" form="mark-as-read-form" class="checkbox ms-4" x-show="mark_chapters == 'read'">
+    <input type="checkbox" value="01J76XZ3GFV0GJ5JY5RT5RR3MQ" name="chapter_id" form="mark-as-unread-form" class="checkbox ms-4" x-show="mark_chapters == 'unread'">
+</div>
+
+<div class="flex items-center" x-data="{ new_chapter: checkNewChapter('2024-09-07T17:04:15.717343Z') }" x-show="mark_chapters == 'null' || (mark_chapters == 'read' && 'False'.toLowerCase() === 'false') || (mark_chapters == 'unread' && 'False'.toLowerCase() === 'true')">
+    <a href="/chapters/01J76XZ3GFXN9SNXZBKSAQ8KN1" class="hover:bg-base-300 flex-1 flex items-center p-2">
+        <span class="me-2">
+            
+            <img src="/static/images/chapter-badge-official.svg" alt="" width="16" height="16" class="w-4 h-4" decoding="async">
+            
+        </span>
+        <span class="grow flex items-center gap-2">
+            <span class="">Step 2</span>
+            <span class="flex gap-1 items-center link-info" x-show="last_read_chapter === '01J76XZ3GFXN9SNXZBKSAQ8KN1'">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 384 512" aria-hidden="true">
+                    <path d="M215.7 499.2C267 435 384 279.4 384 192C384 86 298 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/>
+                </svg>
+                <span class="hidden md:inline">Last Read</span>
+            </span>
+            <span x-show="new_chapter">
+                <img src="/static/images/new-chapter.svg" alt="" width="20" height="20" class="w-5 h-5" decoding="async">
+            </span>
+        </span>
+        <time class="text-datetime opacity-50" datetime="2024-09-07T17:04:15.717Z">2024-09-07T17:04:15.717343Z</time>
+    </a>
+    <input type="checkbox" value="01J76XZ3GFXN9SNXZBKSAQ8KN1" name="chapter_id" form="mark-as-read-form" class="checkbox ms-4" x-show="mark_chapters == 'read'">
+    <input type="checkbox" value="01J76XZ3GFXN9SNXZBKSAQ8KN1" name="chapter_id" form="mark-as-unread-form" class="checkbox ms-4" x-show="mark_chapters == 'unread'">
+</div>
+
+<div class="flex items-center" x-data="{ new_chapter: checkNewChapter('2024-09-07T17:04:15.717343Z') }" x-show="mark_chapters == 'null' || (mark_chapters == 'read' && 'False'.toLowerCase() === 'false') || (mark_chapters == 'unread' && 'False'.toLowerCase() === 'true')">
+    <a href="/chapters/01J76XZ3GFHQJXSJGKE9Q21CDE" class="hover:bg-base-300 flex-1 flex items-center p-2">
+        <span class="me-2">
+            
+            <img src="/static/images/chapter-badge-official.svg" alt="" width="16" height="16" class="w-4 h-4" decoding="async">
+            
+        </span>
+        <span class="grow flex items-center gap-2">
+            <span class="">Step 1</span>
+            <span class="flex gap-1 items-center link-info" x-show="last_read_chapter === '01J76XZ3GFHQJXSJGKE9Q21CDE'">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 384 512" aria-hidden="true">
+                    <path d="M215.7 499.2C267 435 384 279.4 384 192C384 86 298 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/>
+                </svg>
+                <span class="hidden md:inline">Last Read</span>
+            </span>
+            <span x-show="new_chapter">
+                <img src="/static/images/new-chapter.svg" alt="" width="20" height="20" class="w-5 h-5" decoding="async">
+            </span>
+        </span>
+        <time class="text-datetime opacity-50" datetime="2024-09-07T17:04:15.717Z">2024-09-07T17:04:15.717343Z</time>
+    </a>
+    <input type="checkbox" value="01J76XZ3GFHQJXSJGKE9Q21CDE" name="chapter_id" form="mark-as-read-form" class="checkbox ms-4" x-show="mark_chapters == 'read'">
+    <input type="checkbox" value="01J76XZ3GFHQJXSJGKE9Q21CDE" name="chapter_id" form="mark-as-unread-form" class="checkbox ms-4" x-show="mark_chapters == 'unread'">
+</div>
+
+<a href="#top" class="bg-secondary opacity-30 hover:opacity-70 fixed bottom-12 right-0 p-4" aria-label="back to top">
+    <svg class="w-4 h-4" fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <path d="M233.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L256 173.3 86.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z" />
+    </svg>
+</a>

@@ -1,0 +1,13 @@
+services:
+  manga-backup-converter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - mbc_data:/data
+    restart: unless-stopped
+
+volumes:
+  mbc_data:
