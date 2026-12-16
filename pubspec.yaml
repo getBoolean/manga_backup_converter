@@ -36,7 +36,7 @@ dependencies:
     path: packages/quickjs
   wasm3:
     path: packages/wasm3
-  awesome_flutter_extensions: ^1.2.0
+  awesome_flutter_extensions: ^3.0.0
   collection: ^1.18.0
   connectivity_plus: ^7.0.0
   constants:
