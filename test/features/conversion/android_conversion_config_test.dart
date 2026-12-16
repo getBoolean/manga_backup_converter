@@ -25,7 +25,7 @@ void main() {
       '30000',
     ]);
     check(config.browser.allowInteraction).isTrue();
-    check(config.browser.offline).isFalse();
+    check(config.browser.offlineAllowedHosts).isNull();
   });
 
   test('an unattended configuration shows nothing', () {

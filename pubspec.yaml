@@ -24,6 +24,8 @@ dependencies:
     path: packages/paperback_plugin_loader
   source_loaders:
     path: packages/source_loaders
+  desktop_webview:
+    path: packages/desktop_webview
   source_runtime_android:
     path: packages/source_runtime_android
   source_runtime_ios:

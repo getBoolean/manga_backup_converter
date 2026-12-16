@@ -6,9 +6,12 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:mangabackupconverter/app.dart';
+import 'package:mangabackupconverter/src/features/conversion/application/conversion_bootstrap_stub.dart'
+    if (dart.library.io) 'package:mangabackupconverter/src/features/conversion/application/conversion_bootstrap_io.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/source_runtime_licenses_stub.dart'
     if (dart.library.ffi) 'package:mangabackupconverter/src/features/conversion/application/source_runtime_licenses_ffi.dart';
 import 'package:mangabackupconverter/src/features/initialization/presentation/app_startup_widget.dart';
+import 'package:riverpod/misc.dart' show Override;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,9 +25,12 @@ void main() async {
   if (const String.fromEnvironment('USE_PATH_URL_STRATEGY') == 'true') {
     usePathUrlStrategy();
   }
+  final List<Override> conversionOverrides =
+      await startPlatformConversionOverrides();
 
   runApp(
     ProviderScope(
+      overrides: conversionOverrides,
       child: AppStartupWidget(onLoaded: (BuildContext context) => const App()),
     ),
   );
