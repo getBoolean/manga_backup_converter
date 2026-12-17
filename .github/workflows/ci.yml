@@ -781,7 +781,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y libwebkit2gtk-4.1-dev clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libwpewebkit-1.0-dev libwpebackend-fdo-1.0-dev clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
           sudo apt install -y libfuse2
           sudo apt-get -y install libsqlite3-0 libsqlite3-dev
 
@@ -976,7 +976,10 @@ jobs:
         uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
         with:
           path: packages/mangabackupconverter_cli/installer/windows_setup.iss
-          options: /DBundleDir=${{ github.workspace }}\build\package\windows-x64 /DAppVersion=${{ env.BRANCH_NAME }} /O${{ github.workspace }}\installer-output
+          options: |
+            /DBundleDir=${{ github.workspace }}\build\package\windows-x64
+            /DAppVersion=${{ env.BRANCH_NAME }}
+            /O${{ github.workspace }}\installer-output
 
       - name: Rename Installer
         run: |
@@ -1517,7 +1520,7 @@ jobs:
     permissions:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
-      contents: read # to find the issue number from the commit
+      contents: write # to push to gh-pages and find the PR number from the commit
       pull-requests: write # to find the issue number from the pr and leave a comment
       issues: write # to leave a comment on the issue
     env:
