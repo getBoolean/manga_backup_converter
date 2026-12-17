@@ -51,7 +51,7 @@ jobs:
           submodules: true
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -113,7 +113,7 @@ jobs:
             architecture: x64
           - os: windows-latest
             architecture: x64
-          - os: macos-14
+          - os: macos-15
             architecture: arm64
     steps:
       - name: Enable Git Long Paths
@@ -135,7 +135,7 @@ jobs:
         shell: bash
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -206,7 +206,7 @@ jobs:
           echo "FLAVOR=$flavor" >> $GITHUB_ENV
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -231,7 +231,7 @@ jobs:
     name: Build Flutter for iOS (Without Signing)
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -263,7 +263,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -343,7 +343,7 @@ jobs:
   # build_ios_with_signing:
   #   name: Build Flutter for iOS (Signed)
   #   needs: [flutter_test]
-  #   runs-on: macos-14
+  #   runs-on: macos-15
   #   steps:
   #     - name: Checkout repository
   #       uses: actions/checkout@v4
@@ -441,7 +441,7 @@ jobs:
     name: Build Flutter for Android
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -479,7 +479,7 @@ jobs:
           java-version: "21"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -664,7 +664,7 @@ jobs:
           Write-Output "Current Flavor: ${{ env.FLAVOR }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -766,7 +766,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -880,7 +880,7 @@ jobs:
         shell: pwsh
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1043,7 +1043,7 @@ jobs:
           sudo apt-get install -y libsqlite3-dev
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1165,7 +1165,7 @@ jobs:
     name: Build CLI for macOS arm64
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1193,7 +1193,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}" >> $GITHUB_ENV
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1311,7 +1311,7 @@ jobs:
     name: Build Flutter for MacOS
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1343,7 +1343,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1453,7 +1453,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1527,7 +1527,7 @@ jobs:
 
       - name: Install and set Flutter version
         if: github.actor != 'dependabot[bot]'
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
