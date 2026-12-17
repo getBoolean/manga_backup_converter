@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_mihon.proto
+//  source: schema_mihon.proto
 //
 // @dart = 2.12
 
@@ -298,6 +298,18 @@ class BackupChapter extends $pb.GeneratedMessage {
     $core.double? chapterNumber,
     $fixnum.Int64? sourceOrder,
     $core.List<$core.int>? memo,
+    $core.String? volume,
+    $core.String? number,
+    $core.Iterable<$core.String>? scanlators,
+    $core.String? language,
+    $core.int? contentAccess,
+    $core.String? note,
+    $fixnum.Int64? unlockAt,
+    $core.String? thumbnailUrl,
+    $core.double? thumbnailAspectRatio,
+    $fixnum.Int64? views,
+    $fixnum.Int64? likes,
+    $core.bool? hasMusic,
   }) {
     final $result = create();
     if (url != null) {
@@ -333,6 +345,42 @@ class BackupChapter extends $pb.GeneratedMessage {
     if (memo != null) {
       $result.memo = memo;
     }
+    if (volume != null) {
+      $result.volume = volume;
+    }
+    if (number != null) {
+      $result.number = number;
+    }
+    if (scanlators != null) {
+      $result.scanlators.addAll(scanlators);
+    }
+    if (language != null) {
+      $result.language = language;
+    }
+    if (contentAccess != null) {
+      $result.contentAccess = contentAccess;
+    }
+    if (note != null) {
+      $result.note = note;
+    }
+    if (unlockAt != null) {
+      $result.unlockAt = unlockAt;
+    }
+    if (thumbnailUrl != null) {
+      $result.thumbnailUrl = thumbnailUrl;
+    }
+    if (thumbnailAspectRatio != null) {
+      $result.thumbnailAspectRatio = thumbnailAspectRatio;
+    }
+    if (views != null) {
+      $result.views = views;
+    }
+    if (likes != null) {
+      $result.likes = likes;
+    }
+    if (hasMusic != null) {
+      $result.hasMusic = hasMusic;
+    }
     return $result;
   }
   BackupChapter._() : super();
@@ -353,7 +401,20 @@ class BackupChapter extends $pb.GeneratedMessage {
         ..aInt64(8, _omitFieldNames ? '' : 'dateUpload', protoName: 'dateUpload')
         ..a<$core.double>(9, _omitFieldNames ? '' : 'chapterNumber', $pb.PbFieldType.OF, protoName: 'chapterNumber')
         ..aInt64(10, _omitFieldNames ? '' : 'sourceOrder', protoName: 'sourceOrder')
-        ..a<$core.List<$core.int>>(13, _omitFieldNames ? '' : 'memo', $pb.PbFieldType.OY);
+        ..a<$core.List<$core.int>>(13, _omitFieldNames ? '' : 'memo', $pb.PbFieldType.OY)
+        ..aOS(14, _omitFieldNames ? '' : 'volume')
+        ..aOS(15, _omitFieldNames ? '' : 'number')
+        ..pPS(16, _omitFieldNames ? '' : 'scanlators')
+        ..aOS(17, _omitFieldNames ? '' : 'language')
+        ..a<$core.int>(18, _omitFieldNames ? '' : 'contentAccess', $pb.PbFieldType.O3, protoName: 'contentAccess')
+        ..aOS(19, _omitFieldNames ? '' : 'note')
+        ..aInt64(20, _omitFieldNames ? '' : 'unlockAt', protoName: 'unlockAt')
+        ..aOS(21, _omitFieldNames ? '' : 'thumbnailUrl', protoName: 'thumbnailUrl')
+        ..a<$core.double>(22, _omitFieldNames ? '' : 'thumbnailAspectRatio', $pb.PbFieldType.OD,
+            protoName: 'thumbnailAspectRatio')
+        ..aInt64(23, _omitFieldNames ? '' : 'views')
+        ..aInt64(24, _omitFieldNames ? '' : 'likes')
+        ..aOB(25, _omitFieldNames ? '' : 'hasMusic', protoName: 'hasMusic');
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
       'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
@@ -506,6 +567,141 @@ class BackupChapter extends $pb.GeneratedMessage {
   $core.bool hasMemo() => $_has(10);
   @$pb.TagNumber(13)
   void clearMemo() => clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get volume => $_getSZ(11);
+  @$pb.TagNumber(14)
+  set volume($core.String v) {
+    $_setString(11, v);
+  }
+
+  @$pb.TagNumber(14)
+  $core.bool hasVolume() => $_has(11);
+  @$pb.TagNumber(14)
+  void clearVolume() => clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.String get number => $_getSZ(12);
+  @$pb.TagNumber(15)
+  set number($core.String v) {
+    $_setString(12, v);
+  }
+
+  @$pb.TagNumber(15)
+  $core.bool hasNumber() => $_has(12);
+  @$pb.TagNumber(15)
+  void clearNumber() => clearField(15);
+
+  @$pb.TagNumber(16)
+  $core.List<$core.String> get scanlators => $_getList(13);
+
+  @$pb.TagNumber(17)
+  $core.String get language => $_getSZ(14);
+  @$pb.TagNumber(17)
+  set language($core.String v) {
+    $_setString(14, v);
+  }
+
+  @$pb.TagNumber(17)
+  $core.bool hasLanguage() => $_has(14);
+  @$pb.TagNumber(17)
+  void clearLanguage() => clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.int get contentAccess => $_getIZ(15);
+  @$pb.TagNumber(18)
+  set contentAccess($core.int v) {
+    $_setSignedInt32(15, v);
+  }
+
+  @$pb.TagNumber(18)
+  $core.bool hasContentAccess() => $_has(15);
+  @$pb.TagNumber(18)
+  void clearContentAccess() => clearField(18);
+
+  @$pb.TagNumber(19)
+  $core.String get note => $_getSZ(16);
+  @$pb.TagNumber(19)
+  set note($core.String v) {
+    $_setString(16, v);
+  }
+
+  @$pb.TagNumber(19)
+  $core.bool hasNote() => $_has(16);
+  @$pb.TagNumber(19)
+  void clearNote() => clearField(19);
+
+  @$pb.TagNumber(20)
+  $fixnum.Int64 get unlockAt => $_getI64(17);
+  @$pb.TagNumber(20)
+  set unlockAt($fixnum.Int64 v) {
+    $_setInt64(17, v);
+  }
+
+  @$pb.TagNumber(20)
+  $core.bool hasUnlockAt() => $_has(17);
+  @$pb.TagNumber(20)
+  void clearUnlockAt() => clearField(20);
+
+  @$pb.TagNumber(21)
+  $core.String get thumbnailUrl => $_getSZ(18);
+  @$pb.TagNumber(21)
+  set thumbnailUrl($core.String v) {
+    $_setString(18, v);
+  }
+
+  @$pb.TagNumber(21)
+  $core.bool hasThumbnailUrl() => $_has(18);
+  @$pb.TagNumber(21)
+  void clearThumbnailUrl() => clearField(21);
+
+  @$pb.TagNumber(22)
+  $core.double get thumbnailAspectRatio => $_getN(19);
+  @$pb.TagNumber(22)
+  set thumbnailAspectRatio($core.double v) {
+    $_setDouble(19, v);
+  }
+
+  @$pb.TagNumber(22)
+  $core.bool hasThumbnailAspectRatio() => $_has(19);
+  @$pb.TagNumber(22)
+  void clearThumbnailAspectRatio() => clearField(22);
+
+  @$pb.TagNumber(23)
+  $fixnum.Int64 get views => $_getI64(20);
+  @$pb.TagNumber(23)
+  set views($fixnum.Int64 v) {
+    $_setInt64(20, v);
+  }
+
+  @$pb.TagNumber(23)
+  $core.bool hasViews() => $_has(20);
+  @$pb.TagNumber(23)
+  void clearViews() => clearField(23);
+
+  @$pb.TagNumber(24)
+  $fixnum.Int64 get likes => $_getI64(21);
+  @$pb.TagNumber(24)
+  set likes($fixnum.Int64 v) {
+    $_setInt64(21, v);
+  }
+
+  @$pb.TagNumber(24)
+  $core.bool hasLikes() => $_has(21);
+  @$pb.TagNumber(24)
+  void clearLikes() => clearField(24);
+
+  @$pb.TagNumber(25)
+  $core.bool get hasMusic => $_getBF(22);
+  @$pb.TagNumber(25)
+  set hasMusic($core.bool v) {
+    $_setBool(22, v);
+  }
+
+  @$pb.TagNumber(25)
+  $core.bool hasHasMusic() => $_has(22);
+  @$pb.TagNumber(25)
+  void clearHasMusic() => clearField(25);
 }
 
 /// BackupExtensionStore.kt
@@ -700,6 +896,169 @@ class BackupExtensionStore extends $pb.GeneratedMessage {
   void clearIconUrl() => clearField(9);
 }
 
+/// BackupExternalLink.kt
+class BackupExternalLink extends $pb.GeneratedMessage {
+  factory BackupExternalLink({
+    $core.String? label,
+    $core.String? url,
+    $core.String? language,
+  }) {
+    final $result = create();
+    if (label != null) {
+      $result.label = label;
+    }
+    if (url != null) {
+      $result.url = url;
+    }
+    if (language != null) {
+      $result.language = language;
+    }
+    return $result;
+  }
+  BackupExternalLink._() : super();
+  factory BackupExternalLink.fromBuffer($core.List<$core.int> i,
+          [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupExternalLink.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupExternalLink', createEmptyInstance: create)
+        ..aQS(1, _omitFieldNames ? '' : 'label')
+        ..aQS(2, _omitFieldNames ? '' : 'url')
+        ..aOS(3, _omitFieldNames ? '' : 'language');
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupExternalLink clone() => BackupExternalLink()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupExternalLink copyWith(void Function(BackupExternalLink) updates) =>
+      super.copyWith((message) => updates(message as BackupExternalLink)) as BackupExternalLink;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupExternalLink create() => BackupExternalLink._();
+  BackupExternalLink createEmptyInstance() => create();
+  static $pb.PbList<BackupExternalLink> createRepeated() => $pb.PbList<BackupExternalLink>();
+  @$core.pragma('dart2js:noInline')
+  static BackupExternalLink getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupExternalLink>(create);
+  static BackupExternalLink? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get label => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set label($core.String v) {
+    $_setString(0, v);
+  }
+
+  @$pb.TagNumber(1)
+  $core.bool hasLabel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLabel() => clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get url => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set url($core.String v) {
+    $_setString(1, v);
+  }
+
+  @$pb.TagNumber(2)
+  $core.bool hasUrl() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUrl() => clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get language => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set language($core.String v) {
+    $_setString(2, v);
+  }
+
+  @$pb.TagNumber(3)
+  $core.bool hasLanguage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLanguage() => clearField(3);
+}
+
+/// BackupExtraInfo.kt
+class BackupExtraInfo extends $pb.GeneratedMessage {
+  factory BackupExtraInfo({
+    $core.String? label,
+    $core.String? value,
+  }) {
+    final $result = create();
+    if (label != null) {
+      $result.label = label;
+    }
+    if (value != null) {
+      $result.value = value;
+    }
+    return $result;
+  }
+  BackupExtraInfo._() : super();
+  factory BackupExtraInfo.fromBuffer($core.List<$core.int> i,
+          [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(i, r);
+  factory BackupExtraInfo.fromJson($core.String i, [$pb.ExtensionRegistry r = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(i, r);
+
+  static final $pb.BuilderInfo _i =
+      $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupExtraInfo', createEmptyInstance: create)
+        ..aQS(1, _omitFieldNames ? '' : 'label')
+        ..aQS(2, _omitFieldNames ? '' : 'value');
+
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
+      'Will be removed in next major version')
+  BackupExtraInfo clone() => BackupExtraInfo()..mergeFromMessage(this);
+  @$core.Deprecated('Using this can add significant overhead to your binary. '
+      'Use [GeneratedMessageGenericExtensions.rebuild] instead. '
+      'Will be removed in next major version')
+  BackupExtraInfo copyWith(void Function(BackupExtraInfo) updates) =>
+      super.copyWith((message) => updates(message as BackupExtraInfo)) as BackupExtraInfo;
+
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BackupExtraInfo create() => BackupExtraInfo._();
+  BackupExtraInfo createEmptyInstance() => create();
+  static $pb.PbList<BackupExtraInfo> createRepeated() => $pb.PbList<BackupExtraInfo>();
+  @$core.pragma('dart2js:noInline')
+  static BackupExtraInfo getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BackupExtraInfo>(create);
+  static BackupExtraInfo? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get label => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set label($core.String v) {
+    $_setString(0, v);
+  }
+
+  @$pb.TagNumber(1)
+  $core.bool hasLabel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLabel() => clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get value => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set value($core.String v) {
+    $_setString(1, v);
+  }
+
+  @$pb.TagNumber(2)
+  $core.bool hasValue() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearValue() => clearField(2);
+}
+
 /// BackupHistory.kt
 class BackupHistory extends $pb.GeneratedMessage {
   factory BackupHistory({
@@ -817,6 +1176,20 @@ class BackupManga extends $pb.GeneratedMessage {
     $core.bool? initialized,
     $core.List<$core.int>? memo,
     $fixnum.Int64? nextUpdate,
+    $core.Iterable<$core.String>? altTitles,
+    $core.String? banner,
+    $core.String? language,
+    $core.int? contentRating,
+    $core.int? score,
+    $core.int? readingMode,
+    $core.int? votes,
+    $core.String? originalLanguage,
+    $core.Iterable<BackupExternalLink>? externalLinks,
+    $core.Map<$core.String, $core.String>? trackers,
+    $fixnum.Int64? views,
+    $fixnum.Int64? likes,
+    $fixnum.Int64? followers,
+    $core.Iterable<BackupExtraInfo>? extraInfo,
   }) {
     final $result = create();
     if (source != null) {
@@ -894,6 +1267,48 @@ class BackupManga extends $pb.GeneratedMessage {
     if (nextUpdate != null) {
       $result.nextUpdate = nextUpdate;
     }
+    if (altTitles != null) {
+      $result.altTitles.addAll(altTitles);
+    }
+    if (banner != null) {
+      $result.banner = banner;
+    }
+    if (language != null) {
+      $result.language = language;
+    }
+    if (contentRating != null) {
+      $result.contentRating = contentRating;
+    }
+    if (score != null) {
+      $result.score = score;
+    }
+    if (readingMode != null) {
+      $result.readingMode = readingMode;
+    }
+    if (votes != null) {
+      $result.votes = votes;
+    }
+    if (originalLanguage != null) {
+      $result.originalLanguage = originalLanguage;
+    }
+    if (externalLinks != null) {
+      $result.externalLinks.addAll(externalLinks);
+    }
+    if (trackers != null) {
+      $result.trackers.addAll(trackers);
+    }
+    if (views != null) {
+      $result.views = views;
+    }
+    if (likes != null) {
+      $result.likes = likes;
+    }
+    if (followers != null) {
+      $result.followers = followers;
+    }
+    if (extraInfo != null) {
+      $result.extraInfo.addAll(extraInfo);
+    }
     return $result;
   }
   BackupManga._() : super();
@@ -931,7 +1346,26 @@ class BackupManga extends $pb.GeneratedMessage {
     ..aOS(110, _omitFieldNames ? '' : 'notes')
     ..aOB(111, _omitFieldNames ? '' : 'initialized')
     ..a<$core.List<$core.int>>(112, _omitFieldNames ? '' : 'memo', $pb.PbFieldType.OY)
-    ..aInt64(113, _omitFieldNames ? '' : 'nextUpdate', protoName: 'nextUpdate');
+    ..aInt64(113, _omitFieldNames ? '' : 'nextUpdate', protoName: 'nextUpdate')
+    ..pPS(114, _omitFieldNames ? '' : 'altTitles', protoName: 'altTitles')
+    ..aOS(115, _omitFieldNames ? '' : 'banner')
+    ..aOS(116, _omitFieldNames ? '' : 'language')
+    ..a<$core.int>(117, _omitFieldNames ? '' : 'contentRating', $pb.PbFieldType.O3, protoName: 'contentRating')
+    ..a<$core.int>(118, _omitFieldNames ? '' : 'score', $pb.PbFieldType.O3)
+    ..a<$core.int>(119, _omitFieldNames ? '' : 'readingMode', $pb.PbFieldType.O3, protoName: 'readingMode')
+    ..a<$core.int>(120, _omitFieldNames ? '' : 'votes', $pb.PbFieldType.O3)
+    ..aOS(121, _omitFieldNames ? '' : 'originalLanguage', protoName: 'originalLanguage')
+    ..pc<BackupExternalLink>(122, _omitFieldNames ? '' : 'externalLinks', $pb.PbFieldType.PM,
+        protoName: 'externalLinks', subBuilder: BackupExternalLink.create)
+    ..m<$core.String, $core.String>(123, _omitFieldNames ? '' : 'trackers',
+        entryClassName: 'BackupManga.TrackersEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OS)
+    ..aInt64(124, _omitFieldNames ? '' : 'views')
+    ..aInt64(125, _omitFieldNames ? '' : 'likes')
+    ..aInt64(126, _omitFieldNames ? '' : 'followers')
+    ..pc<BackupExtraInfo>(127, _omitFieldNames ? '' : 'extraInfo', $pb.PbFieldType.PM,
+        protoName: 'extraInfo', subBuilder: BackupExtraInfo.create);
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
       'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
@@ -1198,6 +1632,138 @@ class BackupManga extends $pb.GeneratedMessage {
   $core.bool hasNextUpdate() => $_has(24);
   @$pb.TagNumber(113)
   void clearNextUpdate() => clearField(113);
+
+  @$pb.TagNumber(114)
+  $core.List<$core.String> get altTitles => $_getList(25);
+
+  @$pb.TagNumber(115)
+  $core.String get banner => $_getSZ(26);
+  @$pb.TagNumber(115)
+  set banner($core.String v) {
+    $_setString(26, v);
+  }
+
+  @$pb.TagNumber(115)
+  $core.bool hasBanner() => $_has(26);
+  @$pb.TagNumber(115)
+  void clearBanner() => clearField(115);
+
+  @$pb.TagNumber(116)
+  $core.String get language => $_getSZ(27);
+  @$pb.TagNumber(116)
+  set language($core.String v) {
+    $_setString(27, v);
+  }
+
+  @$pb.TagNumber(116)
+  $core.bool hasLanguage() => $_has(27);
+  @$pb.TagNumber(116)
+  void clearLanguage() => clearField(116);
+
+  @$pb.TagNumber(117)
+  $core.int get contentRating => $_getIZ(28);
+  @$pb.TagNumber(117)
+  set contentRating($core.int v) {
+    $_setSignedInt32(28, v);
+  }
+
+  @$pb.TagNumber(117)
+  $core.bool hasContentRating() => $_has(28);
+  @$pb.TagNumber(117)
+  void clearContentRating() => clearField(117);
+
+  @$pb.TagNumber(118)
+  $core.int get score => $_getIZ(29);
+  @$pb.TagNumber(118)
+  set score($core.int v) {
+    $_setSignedInt32(29, v);
+  }
+
+  @$pb.TagNumber(118)
+  $core.bool hasScore() => $_has(29);
+  @$pb.TagNumber(118)
+  void clearScore() => clearField(118);
+
+  @$pb.TagNumber(119)
+  $core.int get readingMode => $_getIZ(30);
+  @$pb.TagNumber(119)
+  set readingMode($core.int v) {
+    $_setSignedInt32(30, v);
+  }
+
+  @$pb.TagNumber(119)
+  $core.bool hasReadingMode() => $_has(30);
+  @$pb.TagNumber(119)
+  void clearReadingMode() => clearField(119);
+
+  @$pb.TagNumber(120)
+  $core.int get votes => $_getIZ(31);
+  @$pb.TagNumber(120)
+  set votes($core.int v) {
+    $_setSignedInt32(31, v);
+  }
+
+  @$pb.TagNumber(120)
+  $core.bool hasVotes() => $_has(31);
+  @$pb.TagNumber(120)
+  void clearVotes() => clearField(120);
+
+  @$pb.TagNumber(121)
+  $core.String get originalLanguage => $_getSZ(32);
+  @$pb.TagNumber(121)
+  set originalLanguage($core.String v) {
+    $_setString(32, v);
+  }
+
+  @$pb.TagNumber(121)
+  $core.bool hasOriginalLanguage() => $_has(32);
+  @$pb.TagNumber(121)
+  void clearOriginalLanguage() => clearField(121);
+
+  @$pb.TagNumber(122)
+  $core.List<BackupExternalLink> get externalLinks => $_getList(33);
+
+  @$pb.TagNumber(123)
+  $core.Map<$core.String, $core.String> get trackers => $_getMap(34);
+
+  @$pb.TagNumber(124)
+  $fixnum.Int64 get views => $_getI64(35);
+  @$pb.TagNumber(124)
+  set views($fixnum.Int64 v) {
+    $_setInt64(35, v);
+  }
+
+  @$pb.TagNumber(124)
+  $core.bool hasViews() => $_has(35);
+  @$pb.TagNumber(124)
+  void clearViews() => clearField(124);
+
+  @$pb.TagNumber(125)
+  $fixnum.Int64 get likes => $_getI64(36);
+  @$pb.TagNumber(125)
+  set likes($fixnum.Int64 v) {
+    $_setInt64(36, v);
+  }
+
+  @$pb.TagNumber(125)
+  $core.bool hasLikes() => $_has(36);
+  @$pb.TagNumber(125)
+  void clearLikes() => clearField(125);
+
+  @$pb.TagNumber(126)
+  $fixnum.Int64 get followers => $_getI64(37);
+  @$pb.TagNumber(126)
+  set followers($fixnum.Int64 v) {
+    $_setInt64(37, v);
+  }
+
+  @$pb.TagNumber(126)
+  $core.bool hasFollowers() => $_has(37);
+  @$pb.TagNumber(126)
+  void clearFollowers() => clearField(126);
+
+  @$pb.TagNumber(127)
+  $core.List<BackupExtraInfo> get extraInfo => $_getList(38);
 }
 
 /// BackupPreference.kt
@@ -1665,6 +2231,7 @@ class BackupSource extends $pb.GeneratedMessage {
   factory BackupSource({
     $core.String? name,
     $fixnum.Int64? sourceId,
+    $core.String? language,
   }) {
     final $result = create();
     if (name != null) {
@@ -1672,6 +2239,9 @@ class BackupSource extends $pb.GeneratedMessage {
     }
     if (sourceId != null) {
       $result.sourceId = sourceId;
+    }
+    if (language != null) {
+      $result.language = language;
     }
     return $result;
   }
@@ -1685,7 +2255,8 @@ class BackupSource extends $pb.GeneratedMessage {
       $pb.BuilderInfo(_omitMessageNames ? '' : 'BackupSource', createEmptyInstance: create)
         ..aOS(1, _omitFieldNames ? '' : 'name')
         ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'sourceId', $pb.PbFieldType.Q6,
-            protoName: 'sourceId', defaultOrMaker: $fixnum.Int64.ZERO);
+            protoName: 'sourceId', defaultOrMaker: $fixnum.Int64.ZERO)
+        ..aOS(3, _omitFieldNames ? '' : 'language');
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
       'Use [GeneratedMessageGenericExtensions.deepCopy] instead. '
@@ -1730,6 +2301,18 @@ class BackupSource extends $pb.GeneratedMessage {
   $core.bool hasSourceId() => $_has(1);
   @$pb.TagNumber(2)
   void clearSourceId() => clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get language => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set language($core.String v) {
+    $_setString(2, v);
+  }
+
+  @$pb.TagNumber(3)
+  $core.bool hasLanguage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLanguage() => clearField(3);
 }
 
 /// BackupTracking.kt

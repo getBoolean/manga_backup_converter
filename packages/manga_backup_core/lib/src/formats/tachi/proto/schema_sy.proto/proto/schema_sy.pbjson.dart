@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_sy.proto
+//  source: schema_sy.proto
 //
 // @dart = 2.12
 
@@ -338,6 +338,7 @@ const BackupMergeSettings$json = {
     {'1': 'chapterSortMode', '3': 1, '4': 1, '5': 5, '10': 'chapterSortMode'},
     {'1': 'infoMangaUrl', '3': 2, '4': 1, '5': 9, '10': 'infoMangaUrl'},
     {'1': 'infoMangaSourceId', '3': 3, '4': 1, '5': 3, '10': 'infoMangaSourceId'},
+    {'1': 'copyReadState', '3': 4, '4': 1, '5': 8, '10': 'copyReadState'},
   ],
 };
 
@@ -345,7 +346,8 @@ const BackupMergeSettings$json = {
 final $typed_data.Uint8List backupMergeSettingsDescriptor =
     $convert.base64Decode('ChNCYWNrdXBNZXJnZVNldHRpbmdzEigKD2NoYXB0ZXJTb3J0TW9kZRgBIAEoBVIPY2hhcHRlcl'
         'NvcnRNb2RlEiIKDGluZm9NYW5nYVVybBgCIAEoCVIMaW5mb01hbmdhVXJsEiwKEWluZm9NYW5n'
-        'YVNvdXJjZUlkGAMgASgDUhFpbmZvTWFuZ2FTb3VyY2VJZA==');
+        'YVNvdXJjZUlkGAMgASgDUhFpbmZvTWFuZ2FTb3VyY2VJZBIkCg1jb3B5UmVhZFN0YXRlGAQgAS'
+        'gIUg1jb3B5UmVhZFN0YXRl');
 
 @$core.Deprecated('Use backupPreferenceDescriptor instead')
 const BackupPreference$json = {
@@ -455,6 +457,7 @@ const BackupSavedSearch$json = {
     {'1': 'query', '3': 2, '4': 1, '5': 9, '10': 'query'},
     {'1': 'filterList', '3': 3, '4': 1, '5': 9, '10': 'filterList'},
     {'1': 'source', '3': 4, '4': 1, '5': 3, '10': 'source'},
+    {'1': 'order', '3': 5, '4': 1, '5': 3, '10': 'order'},
   ],
 };
 
@@ -462,7 +465,7 @@ const BackupSavedSearch$json = {
 final $typed_data.Uint8List backupSavedSearchDescriptor =
     $convert.base64Decode('ChFCYWNrdXBTYXZlZFNlYXJjaBISCgRuYW1lGAEgASgJUgRuYW1lEhQKBXF1ZXJ5GAIgASgJUg'
         'VxdWVyeRIeCgpmaWx0ZXJMaXN0GAMgASgJUgpmaWx0ZXJMaXN0EhYKBnNvdXJjZRgEIAEoA1IG'
-        'c291cmNl');
+        'c291cmNlEhQKBW9yZGVyGAUgASgDUgVvcmRlcg==');
 
 @$core.Deprecated('Use backupSourceDescriptor instead')
 const BackupSource$json = {

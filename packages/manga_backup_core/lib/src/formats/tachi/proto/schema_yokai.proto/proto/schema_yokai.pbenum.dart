@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_yokai.proto
+//  source: schema_yokai.proto
 //
 // @dart = 2.12
 

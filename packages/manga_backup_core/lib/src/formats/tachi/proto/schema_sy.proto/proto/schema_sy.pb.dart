@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_sy.proto
+//  source: schema_sy.proto
 //
 // @dart = 2.12
 
@@ -1964,6 +1964,7 @@ class BackupMergeSettings extends $pb.GeneratedMessage {
     $core.int? chapterSortMode,
     $core.String? infoMangaUrl,
     $fixnum.Int64? infoMangaSourceId,
+    $core.bool? copyReadState,
   }) {
     final $result = create();
     if (chapterSortMode != null) {
@@ -1974,6 +1975,9 @@ class BackupMergeSettings extends $pb.GeneratedMessage {
     }
     if (infoMangaSourceId != null) {
       $result.infoMangaSourceId = infoMangaSourceId;
+    }
+    if (copyReadState != null) {
+      $result.copyReadState = copyReadState;
     }
     return $result;
   }
@@ -1989,6 +1993,7 @@ class BackupMergeSettings extends $pb.GeneratedMessage {
         ..a<$core.int>(1, _omitFieldNames ? '' : 'chapterSortMode', $pb.PbFieldType.O3, protoName: 'chapterSortMode')
         ..aOS(2, _omitFieldNames ? '' : 'infoMangaUrl', protoName: 'infoMangaUrl')
         ..aInt64(3, _omitFieldNames ? '' : 'infoMangaSourceId', protoName: 'infoMangaSourceId')
+        ..aOB(4, _omitFieldNames ? '' : 'copyReadState', protoName: 'copyReadState')
         ..hasRequiredFields = false;
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
@@ -2047,6 +2052,18 @@ class BackupMergeSettings extends $pb.GeneratedMessage {
   $core.bool hasInfoMangaSourceId() => $_has(2);
   @$pb.TagNumber(3)
   void clearInfoMangaSourceId() => clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get copyReadState => $_getBF(3);
+  @$pb.TagNumber(4)
+  set copyReadState($core.bool v) {
+    $_setBool(3, v);
+  }
+
+  @$pb.TagNumber(4)
+  $core.bool hasCopyReadState() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCopyReadState() => clearField(4);
 }
 
 /// BackupPreference.kt
@@ -2521,6 +2538,7 @@ class BackupSavedSearch extends $pb.GeneratedMessage {
     $core.String? query,
     $core.String? filterList,
     $fixnum.Int64? source,
+    $fixnum.Int64? order,
   }) {
     final $result = create();
     if (name != null) {
@@ -2534,6 +2552,9 @@ class BackupSavedSearch extends $pb.GeneratedMessage {
     }
     if (source != null) {
       $result.source = source;
+    }
+    if (order != null) {
+      $result.order = order;
     }
     return $result;
   }
@@ -2550,6 +2571,7 @@ class BackupSavedSearch extends $pb.GeneratedMessage {
         ..aOS(2, _omitFieldNames ? '' : 'query')
         ..aOS(3, _omitFieldNames ? '' : 'filterList', protoName: 'filterList')
         ..aInt64(4, _omitFieldNames ? '' : 'source')
+        ..aInt64(5, _omitFieldNames ? '' : 'order')
         ..hasRequiredFields = false;
 
   @$core.Deprecated('Using this can add significant overhead to your binary. '
@@ -2620,6 +2642,18 @@ class BackupSavedSearch extends $pb.GeneratedMessage {
   $core.bool hasSource() => $_has(3);
   @$pb.TagNumber(4)
   void clearSource() => clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get order => $_getI64(4);
+  @$pb.TagNumber(5)
+  set order($fixnum.Int64 v) {
+    $_setInt64(4, v);
+  }
+
+  @$pb.TagNumber(5)
+  $core.bool hasOrder() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOrder() => clearField(5);
 }
 
 /// BackupSource.kt

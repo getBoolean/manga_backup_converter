@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_sy.proto
+//  source: schema_sy.proto
 //
 // @dart = 2.12
 
