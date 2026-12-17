@@ -1,0 +1,3 @@
+# Serialise helper-spawning test suites so WebKitGTK/Xvfb helpers do not contend
+# for the same display or exhaust CI resources during concurrent test startup.
+concurrency: 1
