@@ -63,11 +63,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -152,11 +147,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -228,11 +218,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -289,14 +274,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -514,14 +491,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -707,14 +676,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -822,14 +783,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -1402,14 +1355,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -1519,14 +1464,6 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
 
@@ -1601,20 +1538,11 @@ jobs:
       - name: Get branch name
         id: branch-name
         if: github.actor != 'dependabot[bot]'
-        uses: tj-actions/branch-names@dde14ac574a8b9b1cedc59a1cf312788af43d8d8 # v8
+        run: echo "current_branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Check Flutter Version
         if: github.actor != 'dependabot[bot]'
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        if: github.actor != 'dependabot[bot]'
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Get Dependencies
         if: github.actor != 'dependabot[bot]'
