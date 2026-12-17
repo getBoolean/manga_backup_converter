@@ -352,6 +352,9 @@ melos:
         dirExists: test
         dependsOn: flutter_test
         noDependsOn: jni
+        ignore:
+          - source_runtime_ios
+          - source_runtime_android
 
     dart_web_test:pkg:
       run: dart test --reporter expanded --platform chrome
