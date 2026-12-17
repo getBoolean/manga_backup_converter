@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_mihon.proto
+//  source: schema_mihon.proto
 //
 // @dart = 2.12
 
@@ -110,6 +110,18 @@ const BackupChapter$json = {
     {'1': 'chapterNumber', '3': 9, '4': 1, '5': 2, '10': 'chapterNumber'},
     {'1': 'sourceOrder', '3': 10, '4': 1, '5': 3, '10': 'sourceOrder'},
     {'1': 'memo', '3': 13, '4': 1, '5': 12, '10': 'memo'},
+    {'1': 'volume', '3': 14, '4': 1, '5': 9, '10': 'volume'},
+    {'1': 'number', '3': 15, '4': 1, '5': 9, '10': 'number'},
+    {'1': 'scanlators', '3': 16, '4': 3, '5': 9, '10': 'scanlators'},
+    {'1': 'language', '3': 17, '4': 1, '5': 9, '10': 'language'},
+    {'1': 'contentAccess', '3': 18, '4': 1, '5': 5, '10': 'contentAccess'},
+    {'1': 'note', '3': 19, '4': 1, '5': 9, '10': 'note'},
+    {'1': 'unlockAt', '3': 20, '4': 1, '5': 3, '10': 'unlockAt'},
+    {'1': 'thumbnailUrl', '3': 21, '4': 1, '5': 9, '10': 'thumbnailUrl'},
+    {'1': 'thumbnailAspectRatio', '3': 22, '4': 1, '5': 1, '10': 'thumbnailAspectRatio'},
+    {'1': 'views', '3': 23, '4': 1, '5': 3, '10': 'views'},
+    {'1': 'likes', '3': 24, '4': 1, '5': 3, '10': 'likes'},
+    {'1': 'hasMusic', '3': 25, '4': 1, '5': 8, '10': 'hasMusic'},
   ],
 };
 
@@ -120,7 +132,14 @@ final $typed_data.Uint8List backupChapterDescriptor =
         'bWFyaxgFIAEoCFIIYm9va21hcmsSIgoMbGFzdFBhZ2VSZWFkGAYgASgDUgxsYXN0UGFnZVJlYW'
         'QSHAoJZGF0ZUZldGNoGAcgASgDUglkYXRlRmV0Y2gSHgoKZGF0ZVVwbG9hZBgIIAEoA1IKZGF0'
         'ZVVwbG9hZBIkCg1jaGFwdGVyTnVtYmVyGAkgASgCUg1jaGFwdGVyTnVtYmVyEiAKC3NvdXJjZU'
-        '9yZGVyGAogASgDUgtzb3VyY2VPcmRlchISCgRtZW1vGA0gASgMUgRtZW1v');
+        '9yZGVyGAogASgDUgtzb3VyY2VPcmRlchISCgRtZW1vGA0gASgMUgRtZW1vEhYKBnZvbHVtZRgO'
+        'IAEoCVIGdm9sdW1lEhYKBm51bWJlchgPIAEoCVIGbnVtYmVyEh4KCnNjYW5sYXRvcnMYECADKA'
+        'lSCnNjYW5sYXRvcnMSGgoIbGFuZ3VhZ2UYESABKAlSCGxhbmd1YWdlEiQKDWNvbnRlbnRBY2Nl'
+        'c3MYEiABKAVSDWNvbnRlbnRBY2Nlc3MSEgoEbm90ZRgTIAEoCVIEbm90ZRIaCgh1bmxvY2tBdB'
+        'gUIAEoA1IIdW5sb2NrQXQSIgoMdGh1bWJuYWlsVXJsGBUgASgJUgx0aHVtYm5haWxVcmwSMgoU'
+        'dGh1bWJuYWlsQXNwZWN0UmF0aW8YFiABKAFSFHRodW1ibmFpbEFzcGVjdFJhdGlvEhQKBXZpZX'
+        'dzGBcgASgDUgV2aWV3cxIUCgVsaWtlcxgYIAEoA1IFbGlrZXMSGgoIaGFzTXVzaWMYGSABKAhS'
+        'CGhhc011c2lj');
 
 @$core.Deprecated('Use backupExtensionStoreDescriptor instead')
 const BackupExtensionStore$json = {
@@ -146,6 +165,35 @@ final $typed_data.Uint8List backupExtensionStoreDescriptor =
         'RXZWJzaXRlEiYKDmNvbnRhY3REaXNjb3JkGAYgASgJUg5jb250YWN0RGlzY29yZBIaCghpc0xl'
         'Z2FjeRgHIAEoCFIIaXNMZWdhY3kSKgoQZXh0ZW5zaW9uTGlzdFVybBgIIAEoCVIQZXh0ZW5zaW'
         '9uTGlzdFVybBIYCgdpY29uVXJsGAkgASgJUgdpY29uVXJs');
+
+@$core.Deprecated('Use backupExternalLinkDescriptor instead')
+const BackupExternalLink$json = {
+  '1': 'BackupExternalLink',
+  '2': [
+    {'1': 'label', '3': 1, '4': 2, '5': 9, '10': 'label'},
+    {'1': 'url', '3': 2, '4': 2, '5': 9, '10': 'url'},
+    {'1': 'language', '3': 3, '4': 1, '5': 9, '10': 'language'},
+  ],
+};
+
+/// Descriptor for `BackupExternalLink`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupExternalLinkDescriptor =
+    $convert.base64Decode('ChJCYWNrdXBFeHRlcm5hbExpbmsSFAoFbGFiZWwYASACKAlSBWxhYmVsEhAKA3VybBgCIAIoCV'
+        'IDdXJsEhoKCGxhbmd1YWdlGAMgASgJUghsYW5ndWFnZQ==');
+
+@$core.Deprecated('Use backupExtraInfoDescriptor instead')
+const BackupExtraInfo$json = {
+  '1': 'BackupExtraInfo',
+  '2': [
+    {'1': 'label', '3': 1, '4': 2, '5': 9, '10': 'label'},
+    {'1': 'value', '3': 2, '4': 2, '5': 9, '10': 'value'},
+  ],
+};
+
+/// Descriptor for `BackupExtraInfo`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List backupExtraInfoDescriptor =
+    $convert.base64Decode('Cg9CYWNrdXBFeHRyYUluZm8SFAoFbGFiZWwYASACKAlSBWxhYmVsEhQKBXZhbHVlGAIgAigJUg'
+        'V2YWx1ZQ==');
 
 @$core.Deprecated('Use backupHistoryDescriptor instead')
 const BackupHistory$json = {
@@ -191,7 +239,32 @@ const BackupManga$json = {
     {'1': 'initialized', '3': 111, '4': 1, '5': 8, '10': 'initialized'},
     {'1': 'memo', '3': 112, '4': 1, '5': 12, '10': 'memo'},
     {'1': 'nextUpdate', '3': 113, '4': 1, '5': 3, '10': 'nextUpdate'},
+    {'1': 'altTitles', '3': 114, '4': 3, '5': 9, '10': 'altTitles'},
+    {'1': 'banner', '3': 115, '4': 1, '5': 9, '10': 'banner'},
+    {'1': 'language', '3': 116, '4': 1, '5': 9, '10': 'language'},
+    {'1': 'contentRating', '3': 117, '4': 1, '5': 5, '10': 'contentRating'},
+    {'1': 'score', '3': 118, '4': 1, '5': 5, '10': 'score'},
+    {'1': 'readingMode', '3': 119, '4': 1, '5': 5, '10': 'readingMode'},
+    {'1': 'votes', '3': 120, '4': 1, '5': 5, '10': 'votes'},
+    {'1': 'originalLanguage', '3': 121, '4': 1, '5': 9, '10': 'originalLanguage'},
+    {'1': 'externalLinks', '3': 122, '4': 3, '5': 11, '6': '.BackupExternalLink', '10': 'externalLinks'},
+    {'1': 'trackers', '3': 123, '4': 3, '5': 11, '6': '.BackupManga.TrackersEntry', '10': 'trackers'},
+    {'1': 'views', '3': 124, '4': 1, '5': 3, '10': 'views'},
+    {'1': 'likes', '3': 125, '4': 1, '5': 3, '10': 'likes'},
+    {'1': 'followers', '3': 126, '4': 1, '5': 3, '10': 'followers'},
+    {'1': 'extraInfo', '3': 127, '4': 3, '5': 11, '6': '.BackupExtraInfo', '10': 'extraInfo'},
   ],
+  '3': [BackupManga_TrackersEntry$json],
+};
+
+@$core.Deprecated('Use backupMangaDescriptor instead')
+const BackupManga_TrackersEntry$json = {
+  '1': 'TrackersEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'value', '3': 2, '4': 1, '5': 9, '10': 'value'},
+  ],
+  '7': {'7': true},
 };
 
 /// Descriptor for `BackupManga`. Decode as a `google.protobuf.DescriptorProto`.
@@ -210,7 +283,17 @@ final $typed_data.Uint8List backupMangaDescriptor =
         'RlZ3kSLgoSZmF2b3JpdGVNb2RpZmllZEF0GGsgASgDUhJmYXZvcml0ZU1vZGlmaWVkQXQSLgoS'
         'ZXhjbHVkZWRTY2FubGF0b3JzGGwgAygJUhJleGNsdWRlZFNjYW5sYXRvcnMSFAoFbm90ZXMYbi'
         'ABKAlSBW5vdGVzEiAKC2luaXRpYWxpemVkGG8gASgIUgtpbml0aWFsaXplZBISCgRtZW1vGHAg'
-        'ASgMUgRtZW1vEh4KCm5leHRVcGRhdGUYcSABKANSCm5leHRVcGRhdGU=');
+        'ASgMUgRtZW1vEh4KCm5leHRVcGRhdGUYcSABKANSCm5leHRVcGRhdGUSHAoJYWx0VGl0bGVzGH'
+        'IgAygJUglhbHRUaXRsZXMSFgoGYmFubmVyGHMgASgJUgZiYW5uZXISGgoIbGFuZ3VhZ2UYdCAB'
+        'KAlSCGxhbmd1YWdlEiQKDWNvbnRlbnRSYXRpbmcYdSABKAVSDWNvbnRlbnRSYXRpbmcSFAoFc2'
+        'NvcmUYdiABKAVSBXNjb3JlEiAKC3JlYWRpbmdNb2RlGHcgASgFUgtyZWFkaW5nTW9kZRIUCgV2'
+        'b3Rlcxh4IAEoBVIFdm90ZXMSKgoQb3JpZ2luYWxMYW5ndWFnZRh5IAEoCVIQb3JpZ2luYWxMYW'
+        '5ndWFnZRI5Cg1leHRlcm5hbExpbmtzGHogAygLMhMuQmFja3VwRXh0ZXJuYWxMaW5rUg1leHRl'
+        'cm5hbExpbmtzEjYKCHRyYWNrZXJzGHsgAygLMhouQmFja3VwTWFuZ2EuVHJhY2tlcnNFbnRyeV'
+        'IIdHJhY2tlcnMSFAoFdmlld3MYfCABKANSBXZpZXdzEhQKBWxpa2VzGH0gASgDUgVsaWtlcxIc'
+        'Cglmb2xsb3dlcnMYfiABKANSCWZvbGxvd2VycxIuCglleHRyYUluZm8YfyADKAsyEC5CYWNrdX'
+        'BFeHRyYUluZm9SCWV4dHJhSW5mbxo7Cg1UcmFja2Vyc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5'
+        'EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use backupPreferenceDescriptor instead')
 const BackupPreference$json = {
@@ -318,13 +401,14 @@ const BackupSource$json = {
   '2': [
     {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
     {'1': 'sourceId', '3': 2, '4': 2, '5': 3, '10': 'sourceId'},
+    {'1': 'language', '3': 3, '4': 1, '5': 9, '10': 'language'},
   ],
 };
 
 /// Descriptor for `BackupSource`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List backupSourceDescriptor =
     $convert.base64Decode('CgxCYWNrdXBTb3VyY2USEgoEbmFtZRgBIAEoCVIEbmFtZRIaCghzb3VyY2VJZBgCIAIoA1IIc2'
-        '91cmNlSWQ=');
+        '91cmNlSWQSGgoIbGFuZ3VhZ2UYAyABKAlSCGxhbmd1YWdl');
 
 @$core.Deprecated('Use backupTrackingDescriptor instead')
 const BackupTracking$json = {

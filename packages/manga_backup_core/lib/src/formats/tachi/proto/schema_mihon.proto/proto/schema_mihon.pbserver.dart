@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_mihon.proto
+//  source: schema_mihon.proto
 //
 // @dart = 2.12
 

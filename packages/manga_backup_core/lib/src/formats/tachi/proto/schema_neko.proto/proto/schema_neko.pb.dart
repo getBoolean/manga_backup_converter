@@ -1,6 +1,6 @@
 //
 //  Generated code. Do not modify.
-//  source: proto/schema_neko.proto
+//  source: schema_neko.proto
 //
 // @dart = 2.12
 
