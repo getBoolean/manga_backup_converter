@@ -12,7 +12,7 @@ dependencies:
   collection: ^1.19.0
   ffi: ^2.2.0
   http: ^1.2.0
-  image: ^4.5.3
+  image: ^4.13.1
   intl: ^0.20.0
   jsoup:
     path: ../jsoup
