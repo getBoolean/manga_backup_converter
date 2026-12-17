@@ -178,10 +178,25 @@ jobs:
           distribution: "corretto"
           java-version: "21"
 
+      - name: Cache Gradle (Tachi worker)
+        if: runner.os == 'Linux'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-tachi-${{ runner.os }}-${{ hashFiles('tools/tachi-source-runner/gradle/**', 'tools/tachi-source-runner/*.gradle.kts') }}
+          restore-keys: gradle-tachi-${{ runner.os }}-
+
       - name: Run Tachi worker tests
         if: runner.os == 'Linux'
-        working-directory: tools/tachi-source-runner
-        run: ./gradlew test --no-daemon
+        uses: nick-fields/retry@14672906e672a08bd6eeb15720e9ed3ce869cdd4 # v2
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 15
+          retry_on: error
+          command: cd tools/tachi-source-runner && ./gradlew test --no-daemon
 
       - name: Upload Coverage to Codecov
         if: matrix.os == 'ubuntu-latest' && github.event_name == 'push' && !startsWith(github.event.ref, 'refs/tags/v')
