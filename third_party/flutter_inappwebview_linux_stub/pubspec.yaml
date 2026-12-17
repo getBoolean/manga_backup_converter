@@ -1,0 +1,19 @@
+name: flutter_inappwebview_linux
+description: No-op Linux stub for flutter_inappwebview (desktop uses packages/desktop_webview).
+version: 0.1.0-beta.1
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: flutter_inappwebview
+    platforms:
+      linux:
+        dartPluginClass: LinuxInAppWebViewPlatform

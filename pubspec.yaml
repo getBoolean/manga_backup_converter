@@ -51,7 +51,7 @@ dependencies:
   flutter_adaptive_scaffold: ^0.3.3
   flutter_flavor: ^3.1.1
   flutter_hooks: ^0.21.2
-  flutter_inappwebview: ">=6.1.5 <6.2.0-0"
+  flutter_inappwebview: ^6.2.0-beta.3
   flutter_native_splash: ^2.4.0
   flutter_settings_ui: ^3.0.1
   flutter_web_plugins:
@@ -83,6 +83,8 @@ dependencies:
   wolt_modal_sheet: ^0.11.0
 
 dependency_overrides:
+  flutter_inappwebview_linux:
+    path: third_party/flutter_inappwebview_linux_stub
   propertylistserialization:
     git:
       url: https://github.com/getBoolean/dart-propertylistserialization.git
