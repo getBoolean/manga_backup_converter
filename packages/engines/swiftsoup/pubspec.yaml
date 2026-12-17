@@ -3,6 +3,8 @@ description: >-
   SwiftSoup FFI bindings for HTML parsing and CSS selectors on iOS/macOS.
   Wraps SwiftSoup's API via an @objc bridge compiled from Swift.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

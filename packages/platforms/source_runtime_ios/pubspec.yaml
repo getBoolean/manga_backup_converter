@@ -6,6 +6,8 @@ description: >-
   worker inside it (U9), and FFIgen WebKit bindings for the WKWebView browser
   port (KTD11, KTD12, KTD23).
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

@@ -5,6 +5,8 @@ description: >-
   builders and conversion orchestration. Pure Dart; depends only on the
   public source_runtime contracts (KTD14).
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

@@ -1,6 +1,8 @@
 name: wasm_runner
 description: Abstract WASM runner interface for pluggable runtimes.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

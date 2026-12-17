@@ -1,6 +1,8 @@
 name: wasm3
 description: Dart FFI bindings for the wasm3 WebAssembly interpreter.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

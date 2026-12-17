@@ -5,4 +5,5 @@ library;
 
 export 'src/artifact_manifest.dart';
 export 'src/desktop_browser_port.dart';
+export 'src/desktop_runtime_locator.dart';
 export 'src/helper_process.dart';

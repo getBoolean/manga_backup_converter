@@ -1,6 +1,8 @@
 name: aidoku_plugin_loader
 description: WASM plugin loader for Aidoku source plugins. Enables manga ID resolution during backup conversion.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

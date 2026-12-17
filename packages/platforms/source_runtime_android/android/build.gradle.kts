@@ -63,10 +63,16 @@ android {
         }
         // Debug-only fixture asset folder: the pinned extension APKs and their
         // replay captures (fixtures/source_captures/tachi/<package>/) reach the
-        // device only in debug builds (integration tests); release builds
+        // device only in debug builds (integration tests) when the monorepo
+        // fixtures directory is present; release builds and external consumers
         // never carry them.
-        getByName("debug") {
-            assets.srcDirs("../../../../fixtures/source_captures/tachi", "../../../../fixtures/source_captures/tachi-android")
+        val tachiFixturesDir = file("../../../../fixtures/source_captures/tachi")
+        val tachiAndroidFixturesDir = file("../../../../fixtures/source_captures/tachi-android")
+        val includeFixtures = (project.findProperty("sourceRuntimeIncludeFixtures")?.toString()?.toBoolean() ?: true)
+        if (includeFixtures && (tachiFixturesDir.exists() || tachiAndroidFixturesDir.exists())) {
+            getByName("debug") {
+                assets.srcDirs(tachiFixturesDir, tachiAndroidFixturesDir)
+            }
         }
     }
 
@@ -127,17 +133,26 @@ abstract class PaperbackFixtureAssets : DefaultTask() {
     }
 }
 
-val paperbackFixtureAssets = tasks.register<PaperbackFixtureAssets>("paperbackFixtureAssets") {
-    fixtures.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/paperback"))
-    sharedBodies.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/_shared_bodies"))
-    aidokuCaptures.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/aidoku"))
-    aidokuAix.set(layout.projectDirectory.dir("../../../../packages/sources/aidoku_plugin_loader/test/aidoku/fixtures"))
-    outputDir.set(layout.buildDirectory.dir("generated/srtPaperbackFixtures"))
-}
+val includeMonorepoFixtures =
+    (project.findProperty("sourceRuntimeIncludeFixtures")?.toString()?.toBoolean() ?: true) &&
+        file("../../../../fixtures/source_captures/paperback").exists() &&
+        file("../../../../fixtures/source_captures/_shared_bodies").exists() &&
+        file("../../../../fixtures/source_captures/aidoku").exists() &&
+        file("../../../../packages/sources/aidoku_plugin_loader/test/aidoku/fixtures").exists()
 
-androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(paperbackFixtureAssets, PaperbackFixtureAssets::outputDir)
+if (includeMonorepoFixtures) {
+    val paperbackFixtureAssets = tasks.register<PaperbackFixtureAssets>("paperbackFixtureAssets") {
+        fixtures.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/paperback"))
+        sharedBodies.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/_shared_bodies"))
+        aidokuCaptures.set(layout.projectDirectory.dir("../../../../fixtures/source_captures/aidoku"))
+        aidokuAix.set(layout.projectDirectory.dir("../../../../packages/sources/aidoku_plugin_loader/test/aidoku/fixtures"))
+        outputDir.set(layout.buildDirectory.dir("generated/srtPaperbackFixtures"))
+    }
+
+    androidComponents {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(paperbackFixtureAssets, PaperbackFixtureAssets::outputDir)
+        }
     }
 }
 

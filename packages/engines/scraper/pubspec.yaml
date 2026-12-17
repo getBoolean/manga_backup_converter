@@ -3,6 +3,8 @@ description: >-
   Rust scraper crate FFI bindings for HTML parsing and CSS selectors.
   Wraps html5ever/Servo's selector engine via a C ABI bridge.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

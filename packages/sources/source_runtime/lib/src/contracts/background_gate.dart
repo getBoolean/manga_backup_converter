@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:source_runtime/src/contracts/cancellation.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';
+import 'package:source_runtime/src/contracts/reader.dart';
 import 'package:source_runtime/src/contracts/source.dart';
 
 /// Cancellation reason while the app is backgrounded (KTD12, KTD18).
@@ -136,7 +137,7 @@ final class _GatedPackage implements SourcePackage {
   Future<void> close() => _inner.close();
 }
 
-final class _GatedSession implements SourceSession {
+final class _GatedSession implements ReaderSourceSession {
   _GatedSession(this._inner, this._gate);
 
   final SourceSession _inner;
@@ -161,6 +162,41 @@ final class _GatedSession implements SourceSession {
   @override
   Future<SourceOutcome<MangaSnapshot>> fetchManga(NativeMangaRef ref, {CancellationToken? cancel}) =>
       _gate.run(cancel, (CancellationToken c) => _inner.fetchManga(ref, cancel: c));
+
+  @override
+  Future<SourceOutcome<SearchPage>> browse(BrowseRequest request, {CancellationToken? cancel}) =>
+      _inner is ReaderSourceSession
+      ? _gate.run(cancel, (CancellationToken c) => _inner.browse(request, cancel: c))
+      : Future<SourceOutcome<SearchPage>>.value(
+          SourceFailed<SearchPage>(capabilities.unavailable(SourceOperation.browse)),
+        );
+
+  @override
+  Future<SourceOutcome<List<CatalogListing>>> fetchListings({CancellationToken? cancel}) =>
+      _inner is ReaderSourceSession
+      ? _gate.run(cancel, (CancellationToken c) => _inner.fetchListings(cancel: c))
+      : Future<SourceOutcome<List<CatalogListing>>>.value(
+          SourceFailed<List<CatalogListing>>(capabilities.unavailable(SourceOperation.browse)),
+        );
+
+  @override
+  Future<SourceOutcome<List<SourceFilterDescriptor>>> fetchFilters({CancellationToken? cancel}) =>
+      _inner is ReaderSourceSession
+      ? _gate.run(cancel, (CancellationToken c) => _inner.fetchFilters(cancel: c))
+      : Future<SourceOutcome<List<SourceFilterDescriptor>>>.value(
+          SourceFailed<List<SourceFilterDescriptor>>(capabilities.unavailable(SourceOperation.filters)),
+        );
+
+  @override
+  Future<SourceOutcome<ChapterPageList>> fetchChapterPages(
+    NativeMangaRef manga,
+    NativeChapter chapter, {
+    CancellationToken? cancel,
+  }) => _inner is ReaderSourceSession
+      ? _gate.run(cancel, (CancellationToken c) => _inner.fetchChapterPages(manga, chapter, cancel: c))
+      : Future<SourceOutcome<ChapterPageList>>.value(
+          SourceFailed<ChapterPageList>(capabilities.unavailable(SourceOperation.chapterPages)),
+        );
 
   @override
   Future<void> close() => _inner.close();

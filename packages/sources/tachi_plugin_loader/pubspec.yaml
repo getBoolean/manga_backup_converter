@@ -4,6 +4,8 @@ description: >-
   source loading over the shared desktop JVM worker (U4; KTD3, KTD5).
   Pure Dart; no Flutter dependency.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

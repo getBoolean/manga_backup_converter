@@ -3,6 +3,8 @@ description: >-
   Android source runtime integration: a private `:source_runtime` service
   process for Tachi APK sources, driven from Dart through JNIgen bindings.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

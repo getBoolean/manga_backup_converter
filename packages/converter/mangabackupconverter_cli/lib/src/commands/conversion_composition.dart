@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:manga_backup_core/manga_backup_core.dart';
-import 'package:mangabackupconverter_cli/src/commands/file_stores.dart';
 import 'package:mangabackupconverter_cli/src/commands/plugin_cache.dart';
 import 'package:mangabackupconverter_cli/src/formats/mangayomi/mangayomi_backup.dart';
 import 'package:mangabackupconverter_cli/src/formats/tachimanga/tachi_to_tachimanga.dart';
@@ -73,14 +72,3 @@ RuntimeRegistry cliRuntimeRegistry({
     probe: tachiProbe ?? () => probeTachiWorker(tachi),
   ),
 ]);
-
-/// Publishes to a file through a temporary sibling and an atomic rename;
-/// an existing destination is untouched unless the rename succeeds.
-final class FileConversionOutput implements ConversionOutput {
-  const FileConversionOutput(this.path);
-
-  final String path;
-
-  @override
-  Future<void> publish(Uint8List bytes) => writeFileAtomically(path, bytes);
-}

@@ -6,6 +6,8 @@ description: >-
   workers in the CLI, local runtimes on iOS and Android. Pure Dart; no
   Flutter dependency.
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:
@@ -22,6 +24,7 @@ dependencies:
   meta: ^1.12.0
   paperback_plugin_loader:
     path: ../../sources/paperback_plugin_loader
+  path: ^1.9.0
   source_runtime:
     path: ../../sources/source_runtime
   tachi_plugin_loader:

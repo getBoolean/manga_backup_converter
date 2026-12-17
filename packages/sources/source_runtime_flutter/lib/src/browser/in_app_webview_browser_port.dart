@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:mangabackupconverter/src/routing/router/router.dart' show rootNavigatorKey;
 import 'package:source_runtime/source_contracts.dart';
 
 /// Configuration of [InAppWebViewBrowserPort].
@@ -24,7 +23,7 @@ final class InAppWebViewBrowserConfig {
   final bool allowInteraction;
 
   /// Root navigator key whose [Overlay] hosts visible interaction views.
-  /// Defaults to [rootNavigatorKey].
+  /// When `null` (or unmounted), sessions fall back to [HeadlessInAppWebView].
   final GlobalKey<NavigatorState>? navigatorKey;
 
   /// Replay/test mode: when non-null, only requests to these hosts are
@@ -86,7 +85,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
     WidgetsBinding.instance.addObserver(observer);
   }
 
-  GlobalKey<NavigatorState> get _navKey => config.navigatorKey ?? rootNavigatorKey;
+  GlobalKey<NavigatorState>? get _navKey => config.navigatorKey;
 
   void _log(String message) => config.onLog?.call('[mobile_webview] $message');
 
@@ -335,7 +334,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<void>> _start(CancellationToken? cancel) async {
     final BrowserPendingOp<void> op = _ops.track<void>('openSession', cancel);
     final InAppWebViewSettings settings = _buildSettings();
-    final OverlayState? overlay = _port.config.allowInteraction ? _port._navKey.currentState?.overlay : null;
+    final OverlayState? overlay = _port.config.allowInteraction ? _port._navKey?.currentState?.overlay : null;
     try {
       if (overlay != null) {
         final entry = OverlayEntry(

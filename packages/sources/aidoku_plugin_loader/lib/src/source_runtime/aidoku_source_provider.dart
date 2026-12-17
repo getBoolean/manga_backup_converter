@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:aidoku_plugin_loader/src/aidoku/_aidoku_decode.dart';
 import 'package:aidoku_plugin_loader/src/aidoku/aidoku_isolate_exited_exception.dart';
 import 'package:aidoku_plugin_loader/src/aidoku/aidoku_plugin.dart';
 import 'package:aidoku_plugin_loader/src/models/chapter.dart';
 import 'package:aidoku_plugin_loader/src/models/manga.dart';
+import 'package:aidoku_plugin_loader/src/models/page.dart';
+import 'package:aidoku_plugin_loader/src/models/source_info.dart';
 import 'package:http/http.dart' as http;
 import 'package:source_runtime/source_contracts.dart';
 
@@ -118,7 +121,7 @@ final class _AidokuPackage implements SourcePackage {
 /// in-progress call answers the caller at once; the plugin call finishes in
 /// the background and the next call waits for it. Search pagination uses
 /// the page number as the opaque cursor.
-class AidokuSourceSession implements SourceSession {
+class AidokuSourceSession implements ReaderSourceSession {
   AidokuSourceSession(this._plugin, {required this.identity, required this.settingsRevision});
 
   final AidokuPlugin _plugin;
@@ -135,6 +138,9 @@ class AidokuSourceSession implements SourceSession {
       SourceOperation.search,
       SourceOperation.mangaDetails,
       SourceOperation.chapterList,
+      SourceOperation.chapterPages,
+      SourceOperation.browse,
+      SourceOperation.filters,
     },
     apiFamilies: const <String>{'aidoku-wasm'},
   );
@@ -261,6 +267,156 @@ class AidokuSourceSession implements SourceSession {
                 url: c.url,
               ),
           ],
+        ),
+      );
+    });
+  }
+
+  @override
+  Future<SourceOutcome<SearchPage>> browse(BrowseRequest request, {CancellationToken? cancel}) {
+    final int? page = request.cursor == null ? 1 : int.tryParse(request.cursor!);
+    if (page == null || page < 1) {
+      return Future<SourceOutcome<SearchPage>>.value(
+        SourceFailed<SearchPage>(StaleReferenceFailure('Invalid Aidoku page cursor "${request.cursor}"')),
+      );
+    }
+    return _serial(cancel, () async {
+      SourceListing? listing;
+      if (request.mode == BrowseMode.listing && request.listingId != null) {
+        final String wanted = request.listingId!;
+        listing = _plugin.sourceInfo.listings.cast<SourceListing?>().firstWhere(
+          (SourceListing? l) => l?.id == wanted,
+          orElse: () => SourceListing(id: wanted, name: wanted),
+        );
+      } else if (request.mode == BrowseMode.latest && _plugin.sourceInfo.listings.length > 1) {
+        listing = _plugin.sourceInfo.listings[1];
+      } else if (_plugin.sourceInfo.listings.isNotEmpty) {
+        listing = _plugin.sourceInfo.listings.first;
+      }
+      final MangaPageResult result = await _plugin.getMangaList(page, listing: listing);
+      return SourceSuccess<SearchPage>(
+        SearchPage(
+          hits: <SearchHit>[
+            for (final Manga m in result.manga)
+              SearchHit(
+                ref: NativeMangaRef(
+                  source: identity,
+                  mangaId: m.key,
+                  settingsRevision: settingsRevision,
+                  context: <String, Object?>{'url': ?m.url},
+                ),
+                title: m.title,
+                coverUrl: m.coverUrl,
+                authors: m.authors,
+              ),
+          ],
+          nextCursor: result.hasNextPage ? '${page + 1}' : null,
+          warnings: _plugin.drainWarnings(),
+        ),
+      );
+    });
+  }
+
+  @override
+  Future<SourceOutcome<List<CatalogListing>>> fetchListings({CancellationToken? cancel}) {
+    return _serial(cancel, () async {
+      final List<AidokuListing> dynamicListings = await _plugin.getListings();
+      if (dynamicListings.isNotEmpty) {
+        return SourceSuccess<List<CatalogListing>>(<CatalogListing>[
+          for (final AidokuListing l in dynamicListings) CatalogListing(id: l.id, name: l.name),
+        ]);
+      }
+      return SourceSuccess<List<CatalogListing>>(<CatalogListing>[
+        for (final SourceListing l in _plugin.sourceInfo.listings) CatalogListing(id: l.id, name: l.name),
+      ]);
+    });
+  }
+
+  @override
+  Future<SourceOutcome<List<SourceFilterDescriptor>>> fetchFilters({CancellationToken? cancel}) {
+    return _serial(cancel, () async {
+      final List<AidokuFilter>? filters = await _plugin.getFilters();
+      if (filters == null) {
+        return const SourceSuccess<List<SourceFilterDescriptor>>(<SourceFilterDescriptor>[]);
+      }
+      return SourceSuccess<List<SourceFilterDescriptor>>(<SourceFilterDescriptor>[
+        for (final AidokuFilter f in filters) _mapFilter(f),
+      ]);
+    });
+  }
+
+  static SourceFilterDescriptor _mapFilter(AidokuFilter filter) {
+    final String title = filter.title ?? filter.id;
+    return switch (filter.kind) {
+      AidokuTextFilterKind() => SourceFilterDescriptor(id: filter.id, title: title, kind: SourceFilterKind.text),
+      AidokuNoteFilterKind() => SourceFilterDescriptor(id: filter.id, title: title, kind: SourceFilterKind.text),
+      AidokuRangeFilterKind() => SourceFilterDescriptor(id: filter.id, title: title, kind: SourceFilterKind.text),
+      AidokuCheckFilterKind(:final bool canExclude) => SourceFilterDescriptor(
+        id: filter.id,
+        title: title,
+        kind: SourceFilterKind.toggle,
+        supportsExclude: canExclude,
+      ),
+      AidokuSortFilterKind(:final List<String> options) => SourceFilterDescriptor(
+        id: filter.id,
+        title: title,
+        kind: SourceFilterKind.sort,
+        options: <SourceFilterOption>[
+          for (final (int i, String o) in options.indexed) SourceFilterOption(id: '$i', label: o),
+        ],
+      ),
+      AidokuSelectFilterKind(:final List<String> options, :final List<String>? ids) => SourceFilterDescriptor(
+        id: filter.id,
+        title: title,
+        kind: SourceFilterKind.select,
+        options: <SourceFilterOption>[
+          for (final (int i, String o) in options.indexed)
+            SourceFilterOption(id: ids != null && i < ids.length ? ids[i] : '$i', label: o),
+        ],
+      ),
+      AidokuMultiSelectFilterKind(:final List<String> options, :final List<String>? ids, :final bool canExclude) =>
+        SourceFilterDescriptor(
+          id: filter.id,
+          title: title,
+          kind: SourceFilterKind.multiSelect,
+          supportsExclude: canExclude,
+          options: <SourceFilterOption>[
+            for (final (int i, String o) in options.indexed)
+              SourceFilterOption(id: ids != null && i < ids.length ? ids[i] : '$i', label: o),
+          ],
+        ),
+    };
+  }
+
+  @override
+  Future<SourceOutcome<ChapterPageList>> fetchChapterPages(
+    NativeMangaRef manga,
+    NativeChapter chapter, {
+    CancellationToken? cancel,
+  }) {
+    final StaleReferenceFailure? stale = staleReferenceFor(this, manga);
+    if (stale != null) return Future<SourceOutcome<ChapterPageList>>.value(SourceFailed<ChapterPageList>(stale));
+    return _serial(cancel, () async {
+      final List<Page> pages = await _plugin.getPageList(
+        Manga(key: manga.mangaId, title: manga.mangaId, url: manga.context['url'] as String?),
+        Chapter(
+          key: chapter.chapterId,
+          title: chapter.title,
+          chapterNumber: chapter.chapterNumber,
+          volumeNumber: chapter.volumeNumber,
+          dateUploaded: chapter.dateUploaded,
+          scanlators: chapter.scanlators,
+          url: chapter.url,
+          language: chapter.language,
+        ),
+      );
+      return SourceSuccess<ChapterPageList>(
+        ChapterPageList(
+          pages: <ChapterPage>[
+            for (final Page p in pages)
+              ChapterPage(index: p.index, imageUrl: p.url, base64Data: p.base64, text: p.text),
+          ],
+          warnings: _plugin.drainWarnings(),
         ),
       );
     });

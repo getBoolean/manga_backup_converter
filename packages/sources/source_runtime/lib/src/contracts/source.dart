@@ -7,7 +7,7 @@ import 'package:source_runtime/src/contracts/outcome.dart';
 
 /// Operations a source session may support. Capability discovery covers the
 /// requested operation, not every method in the ecosystem.
-enum SourceOperation { search, mangaDetails, chapterList, settings, browser }
+enum SourceOperation { search, mangaDetails, chapterList, chapterPages, browse, filters, settings, browser }
 
 /// What a source session can do on this host.
 @immutable

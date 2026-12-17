@@ -4,6 +4,8 @@ description: >-
   with a small Dart FFI API (evaluation, host functions, promises, pending
   jobs, interrupts, memory and stack limits).
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

@@ -3,6 +3,8 @@ description: >-
   Paperback source host: QuickJS runtimes with an asynchronous promise bridge,
   resource limits, and a protocol v1 desktop worker (KTD2, KTD6).
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

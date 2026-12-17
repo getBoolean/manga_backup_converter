@@ -258,7 +258,7 @@ final class _PaperbackPackage implements SourcePackage {
   }
 }
 
-final class _PaperbackSession implements SourceSession {
+final class _PaperbackSession implements ReaderSourceSession {
   _PaperbackSession({
     required this.package,
     required this.identity,
@@ -354,6 +354,25 @@ final class _PaperbackSession implements SourceSession {
       ),
     );
   }
+
+  @override
+  Future<SourceOutcome<SearchPage>> browse(BrowseRequest request, {CancellationToken? cancel}) async =>
+      SourceFailed<SearchPage>(capabilities.unavailable(SourceOperation.browse));
+
+  @override
+  Future<SourceOutcome<List<CatalogListing>>> fetchListings({CancellationToken? cancel}) async =>
+      SourceFailed<List<CatalogListing>>(capabilities.unavailable(SourceOperation.browse));
+
+  @override
+  Future<SourceOutcome<List<SourceFilterDescriptor>>> fetchFilters({CancellationToken? cancel}) async =>
+      SourceFailed<List<SourceFilterDescriptor>>(capabilities.unavailable(SourceOperation.filters));
+
+  @override
+  Future<SourceOutcome<ChapterPageList>> fetchChapterPages(
+    NativeMangaRef manga,
+    NativeChapter chapter, {
+    CancellationToken? cancel,
+  }) async => SourceFailed<ChapterPageList>(capabilities.unavailable(SourceOperation.chapterPages));
 
   @override
   Future<void> close() async {

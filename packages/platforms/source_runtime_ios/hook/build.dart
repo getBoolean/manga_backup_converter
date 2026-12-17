@@ -33,7 +33,11 @@ void main(List<String> args) async {
         : 'x86_64-apple-ios${code.iOS.targetVersion}-simulator';
 
     final Uri pkg = input.packageRoot;
-    final Uri runtimeOut = pkg.resolve('../../../tools/tachi-source-runner/ios/build/out/$sdk/');
+    final String? envJvmDir = Platform.environment['SOURCE_RUNTIME_IOS_JVM_DIR'];
+    final Uri iosRunnerDir = pkg.resolve('../../../tools/tachi-source-runner/ios/');
+    final Uri runtimeOut = envJvmDir != null && envJvmDir.isNotEmpty
+        ? Uri.directory(envJvmDir).resolve('$sdk/')
+        : iosRunnerDir.resolve('build/out/$sdk/');
     final Uri runtimeArchive = runtimeOut.resolve('lib/libsourcejvm.a');
     final Uri runtimeInclude = runtimeOut.resolve('include/');
     final bool hasJvm = arch == 'arm64' && File.fromUri(runtimeArchive).existsSync();
@@ -85,8 +89,8 @@ void main(List<String> args) async {
     output.dependencies.addAll([
       ...sources,
       pkg.resolve('src/source_runtime_ios.h'),
-      // Directory dependency: reruns the hook when build/out appears.
-      pkg.resolve('../../../tools/tachi-source-runner/ios/'),
+      // Directory dependency: reruns the hook when build/out appears (monorepo builds).
+      if (Directory.fromUri(iosRunnerDir).existsSync()) iosRunnerDir,
       if (hasJvm) runtimeArchive,
     ]);
   });

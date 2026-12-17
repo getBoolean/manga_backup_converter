@@ -55,6 +55,8 @@ dependencies:
     path: packages/converter/source_loaders
   source_runtime:
     path: packages/sources/source_runtime
+  source_runtime_flutter:
+    path: packages/sources/source_runtime_flutter
   source_runtime_android:
     path: packages/platforms/source_runtime_android
   source_runtime_ios:

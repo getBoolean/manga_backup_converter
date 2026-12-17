@@ -4,6 +4,8 @@ description: >-
   the BrowserPort contract, artifact cache, and redaction.
   Pure Dart; no Flutter dependency (KTD16).
 version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
 publish_to: none
 
 environment:

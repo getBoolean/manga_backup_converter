@@ -12,4 +12,5 @@ export 'src/contracts/host_limits.dart';
 export 'src/contracts/identity.dart';
 export 'src/contracts/keyed_mutex.dart';
 export 'src/contracts/outcome.dart';
+export 'src/contracts/reader.dart';
 export 'src/contracts/source.dart';

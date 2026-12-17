@@ -1,0 +1,41 @@
+name: source_runtime_flutter
+description: >-
+  Cross-platform Flutter host for running Aidoku, Paperback, and
+  Tachiyomi/Mihon manga extensions on Android, iOS, Desktop, and Web.
+version: 0.1.0
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
+
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0 <4.0.0"
+
+dependencies:
+  aidoku_plugin_loader:
+    path: ../aidoku_plugin_loader
+  desktop_webview:
+    path: ../../platforms/desktop_webview
+  flutter:
+    sdk: flutter
+  flutter_inappwebview: ^6.2.0-beta.3
+  http: ^1.4.0
+  paperback_plugin_loader:
+    path: ../paperback_plugin_loader
+  path: ^1.9.0
+  source_runtime:
+    path: ../source_runtime
+  source_runtime_android:
+    path: ../../platforms/source_runtime_android
+  source_runtime_ios:
+    path: ../../platforms/source_runtime_ios
+  tachi_plugin_loader:
+    path: ../tachi_plugin_loader
+
+dev_dependencies:
+  app_lints:
+    path: ../../dev/app_lints
+  checks: ^0.3.0
+  flutter_test:
+    sdk: flutter

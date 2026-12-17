@@ -1,0 +1,7 @@
+include: package:app_lints/analysis_options.yaml
+
+formatter:
+  page_width: 120
+analyzer:
+  exclude:
+    - build/**

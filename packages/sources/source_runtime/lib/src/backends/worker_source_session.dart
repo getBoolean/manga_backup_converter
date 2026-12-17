@@ -4,6 +4,7 @@ import 'package:source_runtime/src/backends/worker_types.dart';
 import 'package:source_runtime/src/contracts/cancellation.dart';
 import 'package:source_runtime/src/contracts/identity.dart';
 import 'package:source_runtime/src/contracts/outcome.dart';
+import 'package:source_runtime/src/contracts/reader.dart';
 import 'package:source_runtime/src/contracts/source.dart';
 
 /// A [SourceSession] backed by a source hosted in a supervised worker.
@@ -16,7 +17,7 @@ import 'package:source_runtime/src/contracts/source.dart';
 /// [settingsRevision] follows the package's current settings in the
 /// supervisor, so after [WorkerSupervisor.updateSettings] references
 /// confirmed under the previous revision are stale.
-class WorkerSourceSession implements SourceSession {
+class WorkerSourceSession implements ReaderSourceSession {
   WorkerSourceSession({
     required this.supervisor,
     required this.identity,
@@ -101,6 +102,25 @@ class WorkerSourceSession implements SourceSession {
           MangaSnapshot(ref: ref.withHandle(null), metadata: ok.metadata, chapters: ok.chapters),
     );
   }
+
+  @override
+  Future<SourceOutcome<SearchPage>> browse(BrowseRequest request, {CancellationToken? cancel}) async =>
+      SourceFailed<SearchPage>(capabilities.unavailable(SourceOperation.browse));
+
+  @override
+  Future<SourceOutcome<List<CatalogListing>>> fetchListings({CancellationToken? cancel}) async =>
+      SourceFailed<List<CatalogListing>>(capabilities.unavailable(SourceOperation.browse));
+
+  @override
+  Future<SourceOutcome<List<SourceFilterDescriptor>>> fetchFilters({CancellationToken? cancel}) async =>
+      SourceFailed<List<SourceFilterDescriptor>>(capabilities.unavailable(SourceOperation.filters));
+
+  @override
+  Future<SourceOutcome<ChapterPageList>> fetchChapterPages(
+    NativeMangaRef manga,
+    NativeChapter chapter, {
+    CancellationToken? cancel,
+  }) async => SourceFailed<ChapterPageList>(capabilities.unavailable(SourceOperation.chapterPages));
 
   /// Closes the session and asks the worker to drop every live object it
   /// cached for this source (`dispose`). Durable references stay valid.
