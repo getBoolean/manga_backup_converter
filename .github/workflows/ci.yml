@@ -781,7 +781,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libwpewebkit-2.0-dev libepoxy-dev clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
           sudo apt install -y libfuse2
           sudo apt-get -y install libsqlite3-0 libsqlite3-dev
 
