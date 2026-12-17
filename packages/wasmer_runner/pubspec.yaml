@@ -10,7 +10,7 @@ resolution: workspace
 dependencies:
   archive: ^4.0.0
   code_assets: ^1.0.0
-  crypto: ^3.0.0
+  crypto: ^3.0.8
   ffi: ^2.2.0
   hooks: ^1.0.0
   http: ^1.2.0

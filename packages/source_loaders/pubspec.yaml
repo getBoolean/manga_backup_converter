@@ -15,7 +15,7 @@ resolution: workspace
 dependencies:
   aidoku_plugin_loader:
     path: ../aidoku_plugin_loader
-  crypto: ^3.0.0
+  crypto: ^3.0.8
   http: ^1.2.0
   manga_backup_core:
     path: ../manga_backup_core
