@@ -121,14 +121,22 @@ pub fn install(webview: &WebView, shared: Rc<RefCell<Shared>>, proxy: EventLoopP
     return Err(format!("cannot register script message handler {HOST_HANDLER}"));
   }
   view.connect_load_failed(move |_, _event: LoadEvent, uri, err| {
+    let msg = err.to_string();
+    // Ignore WebKitGTK cancelling an internal/initial about:blank load when a
+    // real navigation supersedes it.
+    if uri == "about:blank" && msg.to_ascii_lowercase().contains("cancel") {
+      return true;
+    }
     let _ = proxy.send_event(UserEvent::NavFinished {
       session: sid.clone(),
       url: uri.to_string(),
       ok: false,
       status: None,
-      error: Some(err.to_string()),
+      error: Some(msg),
     });
-    false
+    // Return true so WebKitGTK does not start a fallback error-page load that
+    // could race with the next navigation.
+    true
   });
   Ok(Native { manager })
 }
