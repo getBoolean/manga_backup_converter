@@ -11,7 +11,7 @@ environment:
 resolution: workspace
 
 dependencies:
-  crypto: ^3.0.0
+  crypto: ^3.0.8
   fixnum: ^1.1.1
   meta: ^1.12.0
   path: ^1.9.0
