@@ -1,7 +1,10 @@
+@TestOn('vm')
+library;
+
 import 'dart:io';
 
 import 'package:checks/checks.dart';
-import 'package:flutter_test/flutter_test.dart' show test;
+import 'package:flutter_test/flutter_test.dart' show TestOn, test;
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:source_runtime/source_contracts.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';

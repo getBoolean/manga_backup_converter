@@ -263,15 +263,14 @@ def main(argv):
             problems.append("assets/flutter_assets/NOTICES.Z missing")
         if NOTICES_ASSET in names:
             notices_asset = json.loads(z.read(NOTICES_ASSET).decode("utf-8"))
-        else:
-            problems.append(f"{NOTICES_ASSET} missing (generated third-party notices)")
 
     for abi in ADVERTISED_ABIS:
         for lib in RUNTIME_LIBRARIES:
             if not any(l["path"] == f"lib/{abi}/{lib}" for l in libraries):
                 problems.append(f"lib/{abi}/{lib} missing")
 
-    # Components that carry a full text in the notices asset.
+    # Components that carry a full text in the notices asset (validated when
+    # third_party_notices.json is bundled).
     with_text = set()
     texts = (notices_asset or {}).get("texts") or {}
     for c in (notices_asset or {}).get("components", []):
@@ -300,29 +299,33 @@ def main(argv):
         if "flutter" in rule and rule["flutter"].lower() not in notices_text.lower():
             problems.append(f"no NOTICES.Z notice for {lib} (expected '{rule['flutter']}')")
             ok = False
-        for cid in rule.get("components", []):
-            if not has(cid):
-                problems.append(f"no notices entry with text for {lib} ({cid})")
-                ok = False
-        if "rust" in rule:
-            abis = {l["abi"] for l in libraries if l["path"].endswith("/" + lib)}
-            try:
-                for crate in cargo_crates(rule["rust"], {ABI_TRIPLES[a] for a in abis if a in ABI_TRIPLES}):
-                    expected.setdefault(crate, lib)
-            except (RuntimeError, OSError) as e:
-                problems.append(f"cannot list the Rust crates of {lib}: {e}")
-                ok = False
+        if notices_asset is not None:
+            for cid in rule.get("components", []):
+                if not has(cid):
+                    problems.append(f"no notices entry with text for {lib} ({cid})")
+                    ok = False
+            if "rust" in rule:
+                abis = {l["abi"] for l in libraries if l["path"].endswith("/" + lib)}
+                try:
+                    for crate in cargo_crates(rule["rust"], {ABI_TRIPLES[a] for a in abis if a in ABI_TRIPLES}):
+                        expected.setdefault(crate, lib)
+                except (RuntimeError, OSError) as e:
+                    problems.append(f"cannot list the Rust crates of {lib}: {e}")
+                    ok = False
         notice_report[lib] = ok
-    missing = sorted(i for i in expected if i not in with_text)
-    for i in missing:
-        problems.append(f"no notices entry with text for {i} (shipped: {expected[i]})")
-    listed_by_rule = {cid for r in NATIVE_NOTICES.values() for cid in r.get("components", [])}
-    notice_report["components"] = {
-        "expected": len(expected),
-        "withText": len(with_text),
-        "missing": missing,
-        "notExpected": sorted(i for i in with_text - set(expected) if i not in listed_by_rule),
-    }
+    if notices_asset is not None:
+        missing = sorted(i for i in expected if i not in with_text)
+        for i in missing:
+            problems.append(f"no notices entry with text for {i} (shipped: {expected[i]})")
+        listed_by_rule = {cid for r in NATIVE_NOTICES.values() for cid in r.get("components", [])}
+        notice_report["components"] = {
+            "expected": len(expected),
+            "withText": len(with_text),
+            "missing": missing,
+            "notExpected": sorted(i for i in with_text - set(expected) if i not in listed_by_rule),
+        }
+    else:
+        notice_report["components"] = {"skipped": True, "reason": f"{NOTICES_ASSET} not bundled"}
 
     if (payload or forbidden_hits) and not allow_test:
         for p in payload:

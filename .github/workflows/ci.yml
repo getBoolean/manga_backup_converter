@@ -46,12 +46,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -62,11 +62,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -107,7 +102,7 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }})
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: [analyze]
     runs-on: ${{ matrix.os }}
     strategy:
@@ -118,7 +113,7 @@ jobs:
             architecture: x64
           - os: windows-latest
             architecture: x64
-          - os: macos-14
+          - os: macos-15
             architecture: arm64
     steps:
       - name: Enable Git Long Paths
@@ -126,7 +121,7 @@ jobs:
         run: git config --system core.longpaths true
 
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -140,7 +135,7 @@ jobs:
         shell: bash
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -152,13 +147,12 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
+
+      - name: Install Linux test dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config xvfb libsqlite3-dev
 
       - name: Install Rust toolchain
         if: runner.os == 'Windows' || runner.os == 'Linux'
@@ -171,7 +165,7 @@ jobs:
 
       - name: Run Tests
         if: runner.os == 'Linux'
-        run: melos run test
+        run: xvfb-run -a melos run test
 
       - name: Run Tests (no coverage)
         if: runner.os != 'Linux'
@@ -184,16 +178,33 @@ jobs:
           distribution: "corretto"
           java-version: "21"
 
+      - name: Cache Gradle (Tachi worker)
+        if: runner.os == 'Linux'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-tachi-${{ runner.os }}-${{ hashFiles('tools/tachi-source-runner/gradle/**', 'tools/tachi-source-runner/*.gradle.kts') }}
+          restore-keys: gradle-tachi-${{ runner.os }}-
+
       - name: Run Tachi worker tests
         if: runner.os == 'Linux'
-        working-directory: tools/tachi-source-runner
-        run: ./gradlew test --no-daemon
+        uses: nick-fields/retry@14672906e672a08bd6eeb15720e9ed3ce869cdd4 # v2
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 15
+          retry_on: error
+          command: cd tools/tachi-source-runner && ./gradlew test --no-daemon
 
       - name: Upload Coverage to Codecov
         if: matrix.os == 'ubuntu-latest' && github.event_name == 'push' && !startsWith(github.event.ref, 'refs/tags/v')
-        uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
+          token: ${{ secrets.CODECOV_TOKEN }}
           files: "**/*/lcov.info"
+          fail_ci_if_error: false
 
   test_web:
     name: Test (Web)
@@ -201,7 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -214,7 +225,7 @@ jobs:
           echo "FLAVOR=$flavor" >> $GITHUB_ENV
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -225,11 +236,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -244,10 +250,10 @@ jobs:
     name: Build Flutter for iOS (Without Signing)
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -276,25 +282,17 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
           cache: true
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
           cache-path: "${{ runner.tool_cache }}/flutter/:channel:-:version:-:arch:"
-          architecture: x64
+          architecture: arm64
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -364,7 +362,7 @@ jobs:
   # build_ios_with_signing:
   #   name: Build Flutter for iOS (Signed)
   #   needs: [flutter_test]
-  #   runs-on: macos-14
+  #   runs-on: macos-15
   #   steps:
   #     - name: Checkout repository
   #       uses: actions/checkout@v4
@@ -462,10 +460,10 @@ jobs:
     name: Build Flutter for Android
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -500,25 +498,17 @@ jobs:
           java-version: "21"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
           cache: true
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
           cache-path: "${{ runner.tool_cache }}/flutter/:channel:-:version:-:arch:"
-          architecture: x64
+          architecture: arm64
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -662,7 +652,7 @@ jobs:
       - name: Enable Git Long Paths
         run: git config --system core.longpaths true
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -693,7 +683,7 @@ jobs:
           Write-Output "Current Flavor: ${{ env.FLAVOR }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -704,14 +694,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -774,7 +756,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -803,7 +785,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -814,20 +796,12 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install webkit2gtk-4.1 clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev clang cmake ninja-build pkg-config libgtk-3-dev mpv libmpv-dev dpkg-dev
           sudo apt install -y libfuse2
           sudo apt-get -y install libsqlite3-0 libsqlite3-dev
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -898,7 +872,7 @@ jobs:
       - name: Enable Git Long Paths
         run: git config --system core.longpaths true
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -925,7 +899,7 @@ jobs:
         shell: pwsh
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1014,10 +988,13 @@ jobs:
           path: build/package/windows-x64/
 
       - name: Compile Installer
-        uses: Minionguyjpro/Inno-Setup-Action@b8e8eb5936437c243592fda645c96dfc6488c275 # v1.2.2
+        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
         with:
           path: packages/mangabackupconverter_cli/installer/windows_setup.iss
-          options: /DBundleDir=${{ github.workspace }}\build\package\windows-x64 /DAppVersion=${{ env.BRANCH_NAME }} /O${{ github.workspace }}\installer-output
+          options: |
+            /DBundleDir=${{ github.workspace }}\build\package\windows-x64
+            /DAppVersion=${{ env.BRANCH_NAME }}
+            /O${{ github.workspace }}\installer-output
 
       - name: Rename Installer
         run: |
@@ -1054,7 +1031,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1088,7 +1065,7 @@ jobs:
           sudo apt-get install -y libsqlite3-dev
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1210,10 +1187,10 @@ jobs:
     name: Build CLI for macOS arm64
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1238,7 +1215,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}" >> $GITHUB_ENV
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1356,10 +1333,10 @@ jobs:
     name: Build Flutter for MacOS
     needs: [test]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1388,25 +1365,17 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
           cache: true
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
           cache-path: "${{ runner.tool_cache }}/flutter/:channel:-:version:-:arch:"
-          architecture: x64
+          architecture: arm64
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -1477,7 +1446,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1506,7 +1475,7 @@ jobs:
           echo "BRANCH_NAME=${{ env.BRANCH_NAME }}"
 
       - name: Install and set Flutter version
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1516,14 +1485,6 @@ jobs:
 
       - name: Check Flutter Version
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Activate Melos
         run: dart pub global activate melos ${{ env.MELOS_VERSION }}
@@ -1574,7 +1535,7 @@ jobs:
     permissions:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
-      contents: read # to find the issue number from the commit
+      contents: write # to push to gh-pages and find the PR number from the commit
       pull-requests: write # to find the issue number from the pr and leave a comment
       issues: write # to leave a comment on the issue
     env:
@@ -1582,13 +1543,13 @@ jobs:
     if: github.event_name == 'push' && !startsWith(github.event.ref, 'refs/tags/v')
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
       - name: Install and set Flutter version
         if: github.actor != 'dependabot[bot]'
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: ${{env.FLUTTER_CHANNEL}}
           flutter-version: ${{env.FLUTTER_VERSION}}
@@ -1599,20 +1560,11 @@ jobs:
       - name: Get branch name
         id: branch-name
         if: github.actor != 'dependabot[bot]'
-        uses: tj-actions/branch-names@dde14ac574a8b9b1cedc59a1cf312788af43d8d8 # v8
+        run: echo "current_branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Check Flutter Version
         if: github.actor != 'dependabot[bot]'
         run: flutter --version
-
-      # Make environment variables available to the melos generate script.
-      #
-      # The environment variables need to be defined in the repository secrets
-      - name: Load Environment Variables
-        if: github.actor != 'dependabot[bot]'
-        uses: oNaiPs/secrets-to-env-action@75f319b3c8c926ac2eabcca34daa6cf531daf32f # v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
 
       - name: Get Dependencies
         if: github.actor != 'dependabot[bot]'

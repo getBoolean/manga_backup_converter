@@ -11,7 +11,7 @@ jobs:
     if: github.event.ref_type == 'branch'
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -19,11 +19,7 @@ jobs:
           ref: gh-pages
           persist-credentials: false # otherwise, the token used is the GITHUB_TOKEN, instead of your personal access token.
           fetch-depth: 0 # otherwise, there would be errors pushing refs to the destination repository.
-      - name: Get branch name
-        id: branch-name
-        uses: tj-actions/branch-names@dde14ac574a8b9b1cedc59a1cf312788af43d8d8 # v8
       - name: Remove deleted branch from gh-pages
-        if: steps.branch-name.outputs.is_default == 'true'
         run: |
           git config user.name "Github Actions"
           git config user.email github-actions@github.com
