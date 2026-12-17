@@ -47,8 +47,7 @@ final class AppFileJournalStore implements JournalStore {
   }
 
   @override
-  Future<void> write(Map<String, Object?> journal) =>
-      writeAppFileAtomically(path, utf8.encode(jsonEncode(journal)));
+  Future<void> write(Map<String, Object?> journal) => writeAppFileAtomically(path, utf8.encode(jsonEncode(journal)));
 
   @override
   Future<void> clear() async {

@@ -12,13 +12,7 @@ part of 'info_service.dart';
 @ProviderFor(packageInfo)
 final packageInfoProvider = PackageInfoProvider._();
 
-final class PackageInfoProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<PackageInfo>,
-          PackageInfo,
-          FutureOr<PackageInfo>
-        >
+final class PackageInfoProvider extends $FunctionalProvider<AsyncValue<PackageInfo>, PackageInfo, FutureOr<PackageInfo>>
     with $FutureModifier<PackageInfo>, $FutureProvider<PackageInfo> {
   PackageInfoProvider._()
     : super(

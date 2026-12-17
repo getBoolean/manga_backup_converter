@@ -5,8 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:mangabackupconverter/src/routing/router/router.dart'
-    show rootNavigatorKey;
+import 'package:mangabackupconverter/src/routing/router/router.dart' show rootNavigatorKey;
 import 'package:source_runtime/source_contracts.dart';
 
 /// Configuration of [InAppWebViewBrowserPort].
@@ -53,8 +52,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
 
   final InAppWebViewBrowserConfig config;
 
-  final Set<InAppWebViewBrowserSession> _sessions =
-      <InAppWebViewBrowserSession>{};
+  final Set<InAppWebViewBrowserSession> _sessions = <InAppWebViewBrowserSession>{};
   SourceIdentity? _activeStorageSource;
   int _nextSession = 1;
   int _validFrom = 0;
@@ -63,8 +61,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
   _LifecycleObserver? _observer;
 
   /// Currently open sessions (for resource-leak checks in tests).
-  Set<InAppWebViewBrowserSession> get sessions =>
-      Set<InAppWebViewBrowserSession>.unmodifiable(_sessions);
+  Set<InAppWebViewBrowserSession> get sessions => Set<InAppWebViewBrowserSession>.unmodifiable(_sessions);
 
   /// Whether the app is currently backgrounded.
   bool get isBackgrounded => _backgrounded;
@@ -89,8 +86,7 @@ final class InAppWebViewBrowserPort implements BrowserPort {
     WidgetsBinding.instance.addObserver(observer);
   }
 
-  GlobalKey<NavigatorState> get _navKey =>
-      config.navigatorKey ?? rootNavigatorKey;
+  GlobalKey<NavigatorState> get _navKey => config.navigatorKey ?? rootNavigatorKey;
 
   void _log(String message) => config.onLog?.call('[mobile_webview] $message');
 
@@ -149,24 +145,22 @@ final class InAppWebViewBrowserPort implements BrowserPort {
       _sessions.remove(session);
       await session.close();
       return switch (started) {
-        BrowserCancelled<void>(:final String reason) =>
-          BrowserCancelled<BrowserSession>(reason),
+        BrowserCancelled<void>(:final String reason) => BrowserCancelled<BrowserSession>(reason),
         BrowserCapabilityUnavailable<void>(
           :final String operation,
           :final String reason,
         ) =>
           BrowserCapabilityUnavailable<BrowserSession>(operation, reason),
-        BrowserNavigationFailed<void>(:final Uri url, :final String reason) =>
-          BrowserNavigationFailed<BrowserSession>(url, reason),
-        BrowserInteractionRequired<void>(:final String reason) =>
-          BrowserInteractionRequired<BrowserSession>(reason),
-        BrowserScriptError<void>(:final String message) =>
-          BrowserScriptError<BrowserSession>(message),
+        BrowserNavigationFailed<void>(:final Uri url, :final String reason) => BrowserNavigationFailed<BrowserSession>(
+          url,
+          reason,
+        ),
+        BrowserInteractionRequired<void>(:final String reason) => BrowserInteractionRequired<BrowserSession>(reason),
+        BrowserScriptError<void>(:final String message) => BrowserScriptError<BrowserSession>(message),
         BrowserCompleted<void>() => throw StateError('unreachable'),
       };
     }
-    final BrowserCancelled<BrowserSession>? postDead =
-        _checkAlive<BrowserSession>(request.generation, cancel);
+    final BrowserCancelled<BrowserSession>? postDead = _checkAlive<BrowserSession>(request.generation, cancel);
     if (postDead != null) {
       await session.close();
       return postDead;
@@ -267,8 +261,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   final BrowserOpTracker _ops = BrowserOpTracker();
   final BrowserChannelRegistry _channels = BrowserChannelRegistry();
   final String _bridgeName = BrowserMessageChannel.randomBridgeName();
-  final Completer<InAppWebViewController> _ready =
-      Completer<InAppWebViewController>();
+  final Completer<InAppWebViewController> _ready = Completer<InAppWebViewController>();
   final ValueNotifier<bool> _visible = ValueNotifier<bool>(false);
 
   OverlayEntry? _overlayEntry;
@@ -285,8 +278,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   int get pendingOperations => _ops.pendingCount;
 
   /// Whether [showForInteraction] is currently presenting the WebView.
-  bool get isShowingInteraction =>
-      !isClosed && _interaction != null && !_interaction!.isSettled;
+  bool get isShowingInteraction => !isClosed && _interaction != null && !_interaction!.isSettled;
 
   /// Simulates the user dismissing the visible interaction view (tests).
   @visibleForTesting
@@ -334,10 +326,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
     final Set<String>? allowed = _port.config.offlineAllowedHosts;
     if (allowed == null) return true;
     final String scheme = uri.scheme.toLowerCase();
-    if (scheme != 'http' &&
-        scheme != 'https' &&
-        scheme != 'ws' &&
-        scheme != 'wss') {
+    if (scheme != 'http' && scheme != 'https' && scheme != 'ws' && scheme != 'wss') {
       return true;
     }
     return allowed.contains(uri.host.toLowerCase());
@@ -346,16 +335,13 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   Future<BrowserOutcome<void>> _start(CancellationToken? cancel) async {
     final BrowserPendingOp<void> op = _ops.track<void>('openSession', cancel);
     final InAppWebViewSettings settings = _buildSettings();
-    final OverlayState? overlay = _port.config.allowInteraction
-        ? _port._navKey.currentState?.overlay
-        : null;
+    final OverlayState? overlay = _port.config.allowInteraction ? _port._navKey.currentState?.overlay : null;
     try {
       if (overlay != null) {
         final entry = OverlayEntry(
           builder: (BuildContext context) => _SessionOverlayHost(
             visible: _visible,
-            onDismiss: () =>
-                _dismissInteraction(const BrowserCompleted<void>(null)),
+            onDismiss: () => _dismissInteraction(const BrowserCompleted<void>(null)),
             webView: InAppWebView(
               initialSettings: settings,
               onWebViewCreated: _onCreated,
@@ -450,10 +436,7 @@ final class InAppWebViewBrowserSession implements BrowserSession {
       return NavigationActionPolicy.CANCEL;
     }
     final _PendingNav? nav = _nav;
-    if (action.isForMainFrame &&
-        nav != null &&
-        nav.isLoadData &&
-        uri == nav.target) {
+    if (action.isForMainFrame && nav != null && nav.isLoadData && uri == nav.target) {
       return NavigationActionPolicy.ALLOW;
     }
     if (!_isHostAllowed(uri)) {
@@ -606,8 +589,10 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   }) async {
     final BrowserCancelled<BrowserPage>? dead = _dead<BrowserPage>(cancel);
     if (dead != null) return dead;
-    final BrowserCapabilityUnavailable<BrowserPage>? refused =
-        BrowserUrlPolicy.checkNavigation<BrowserPage>(url, 'loadUrl');
+    final BrowserCapabilityUnavailable<BrowserPage>? refused = BrowserUrlPolicy.checkNavigation<BrowserPage>(
+      url,
+      'loadUrl',
+    );
     if (refused != null) return refused;
     if (!_isHostAllowed(url)) {
       return BrowserNavigationFailed<BrowserPage>(
@@ -638,8 +623,10 @@ final class InAppWebViewBrowserSession implements BrowserSession {
   }) async {
     final BrowserCancelled<BrowserPage>? dead = _dead<BrowserPage>(cancel);
     if (dead != null) return dead;
-    final BrowserCapabilityUnavailable<BrowserPage>? refused =
-        BrowserUrlPolicy.checkBaseUrl<BrowserPage>(baseUrl, 'loadData');
+    final BrowserCapabilityUnavailable<BrowserPage>? refused = BrowserUrlPolicy.checkBaseUrl<BrowserPage>(
+      baseUrl,
+      'loadData',
+    );
     if (refused != null) return refused;
     final _PendingNav nav = _beginNav(
       baseUrl,
@@ -683,11 +670,10 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     final BrowserPendingOp<String> op = _ops.track<String>('evaluate', cancel);
     unawaited(() async {
       try {
-        final CallAsyncJavaScriptResult? res = await _controller!
-            .callAsyncJavaScript(
-              functionBody: _evaluateBody,
-              arguments: <String, dynamic>{'s': script},
-            );
+        final CallAsyncJavaScriptResult? res = await _controller!.callAsyncJavaScript(
+          functionBody: _evaluateBody,
+          arguments: <String, dynamic>{'s': script},
+        );
         if (op.isSettled) return;
         if (res == null) {
           op.settle(const BrowserCompleted<String>('null'));
@@ -764,8 +750,7 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
             );
           }
         },
-        installScript: (Iterable<String> names) =>
-            names.map(_channelScript).join('\n'),
+        installScript: (Iterable<String> names) => names.map(_channelScript).join('\n'),
         runInCurrentDocument: (String js) async {
           await controller.evaluateJavascript(source: js);
         },
@@ -783,14 +768,12 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
     Uri url, {
     CancellationToken? cancel,
   }) async {
-    final BrowserCancelled<List<BrowserCookie>>? dead =
-        _dead<List<BrowserCookie>>(cancel);
+    final BrowserCancelled<List<BrowserCookie>>? dead = _dead<List<BrowserCookie>>(cancel);
     if (dead != null) return dead;
     final BrowserCapabilityUnavailable<List<BrowserCookie>>? refused =
         BrowserUrlPolicy.checkBaseUrl<List<BrowserCookie>>(url, 'getCookies');
     if (refused != null) return refused;
-    final BrowserPendingOp<List<BrowserCookie>> op = _ops
-        .track<List<BrowserCookie>>('getCookies', cancel);
+    final BrowserPendingOp<List<BrowserCookie>> op = _ops.track<List<BrowserCookie>>('getCookies', cancel);
     if (_port._activeStorageSource != source) {
       op.settle(const BrowserCompleted<List<BrowserCookie>>(<BrowserCookie>[]));
       return op.future;
@@ -842,8 +825,7 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
   }) async {
     final BrowserCancelled<void>? dead = _dead<void>(cancel);
     if (dead != null) return dead;
-    final BrowserCapabilityUnavailable<void>? refused =
-        BrowserUrlPolicy.checkBaseUrl<void>(url, 'setCookie');
+    final BrowserCapabilityUnavailable<void>? refused = BrowserUrlPolicy.checkBaseUrl<void>(url, 'setCookie');
     if (refused != null) return refused;
     for (final field in <String?>[
       cookie.name,
@@ -934,11 +916,10 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
         'An interaction is already showing',
       );
     }
-    final BrowserPendingOp<void> interaction = _interaction =
-        BrowserPendingOp<void>(
-          'showForInteraction',
-          onCancel: () => _visible.value = false,
-        )..bindCancellation(cancel);
+    final BrowserPendingOp<void> interaction = _interaction = BrowserPendingOp<void>(
+      'showForInteraction',
+      onCancel: () => _visible.value = false,
+    )..bindCancellation(cancel);
     _visible.value = true;
     final timer = Timer(timeout, () {
       if (interaction.needInteraction('Interaction timed out after $timeout')) {
@@ -1002,8 +983,7 @@ return JSON.stringify({ok: j === undefined ? 'null' : j});
 }
 
 Future<void> _wipeWebStorage() async {
-  if (defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.macOS) {
+  if (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS) {
     await WebStorageManager.instance().removeDataModifiedSince(
       dataTypes: WebsiteDataType.ALL,
       date: DateTime.fromMillisecondsSinceEpoch(0),
@@ -1016,9 +996,7 @@ Future<void> _wipeWebStorage() async {
 bool _cookieDomainMatches(String host, String? rawDomain) {
   if (rawDomain == null || rawDomain.isEmpty) return true;
   final String h = host.toLowerCase();
-  final String d = rawDomain.startsWith('.')
-      ? rawDomain.substring(1).toLowerCase()
-      : rawDomain.toLowerCase();
+  final String d = rawDomain.startsWith('.') ? rawDomain.substring(1).toLowerCase() : rawDomain.toLowerCase();
   return h == d || h.endsWith('.$d');
 }
 

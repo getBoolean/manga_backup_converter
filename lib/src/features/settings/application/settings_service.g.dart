@@ -12,8 +12,7 @@ part of 'settings_service.dart';
 @ProviderFor(SettingsService)
 final settingsServiceProvider = SettingsServiceProvider._();
 
-final class SettingsServiceProvider
-    extends $NotifierProvider<SettingsService, Settings> {
+final class SettingsServiceProvider extends $NotifierProvider<SettingsService, Settings> {
   SettingsServiceProvider._()
     : super(
         from: null,
@@ -49,14 +48,7 @@ abstract class _$SettingsService extends $Notifier<Settings> {
   @override
   WhenComplete runBuild() {
     final ref = this.ref as $Ref<Settings, Settings>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<Settings, Settings>,
-              Settings,
-              Object?,
-              Object?
-            >;
+    final element = ref.element as $ClassProviderElement<AnyNotifier<Settings, Settings>, Settings, Object?, Object?>;
     return element.handleCreate(ref, build);
   }
 }

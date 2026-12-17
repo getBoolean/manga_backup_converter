@@ -32,8 +32,6 @@ class Settings with SettingsMappable {
     this.customThemes = const <FlexSchemeData>[],
   });
 
-  static const Settings Function(Map<String, dynamic> map) fromMap =
-      SettingsMapper.fromMap;
-  static const Settings Function(String json) fromJson =
-      SettingsMapper.fromJson;
+  static const Settings Function(Map<String, dynamic> map) fromMap = SettingsMapper.fromMap;
+  static const Settings Function(String json) fromJson = SettingsMapper.fromJson;
 }

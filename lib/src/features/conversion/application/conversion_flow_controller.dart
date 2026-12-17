@@ -143,8 +143,7 @@ final class ConversionFlowState {
   final ConversionReportSummary? report;
   final String? errorMessage;
 
-  bool get hasBackup =>
-      inputBytes != null && inputName != null && sourceFormat != null;
+  bool get hasBackup => inputBytes != null && inputName != null && sourceFormat != null;
 
   bool get hasTarget => targetFormat != null;
 
@@ -203,9 +202,7 @@ final class ConversionFlowState {
     progressMessage: progressMessage ?? this.progressMessage,
     outputBytes: clearRunResult ? null : (outputBytes ?? this.outputBytes),
     outputName: clearRunResult ? null : (outputName ?? this.outputName),
-    savedLocation: clearRunResult
-        ? null
-        : (savedLocation ?? this.savedLocation),
+    savedLocation: clearRunResult ? null : (savedLocation ?? this.savedLocation),
     report: clearRunResult ? null : (report ?? this.report),
     errorMessage: clearRunResult ? null : (errorMessage ?? this.errorMessage),
   );
@@ -296,16 +293,14 @@ final class ConversionFlowController extends Notifier<ConversionFlowState> {
   }
 
   Future<void> runConversion() async {
-    if (!state.canRunConversion ||
-        state.status == ConversionRunStatus.running) {
+    if (!state.canRunConversion || state.status == ConversionRunStatus.running) {
       return;
     }
     final Uint8List inputBytes = state.inputBytes!;
     final String inputName = state.inputName!;
     final BackupFormat sourceFormat = state.sourceFormat!;
     final BackupFormat targetFormat = state.targetFormat!;
-    final outputName =
-        '${p.basenameWithoutExtension(inputName)}_converted${targetFormat.extensions.first}';
+    final outputName = '${p.basenameWithoutExtension(inputName)}_converted${targetFormat.extensions.first}';
 
     state = state.copyWith(
       status: ConversionRunStatus.running,
@@ -529,8 +524,7 @@ final class _MemoryOutput implements ConversionOutput {
   }
 }
 
-final NotifierProvider<ConversionFlowController, ConversionFlowState>
-conversionFlowControllerProvider =
+final NotifierProvider<ConversionFlowController, ConversionFlowState> conversionFlowControllerProvider =
     NotifierProvider<ConversionFlowController, ConversionFlowState>(
       ConversionFlowController.new,
     );

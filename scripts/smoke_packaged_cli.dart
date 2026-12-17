@@ -58,33 +58,25 @@ Future<void> main(List<String> args) async {
     copyTree(
       source,
       pkg,
-      missing:
-          'No package at ${source.path}; run scripts/package_cli.dart first',
+      missing: 'No package at ${source.path}; run scripts/package_cli.dart first',
     );
     _record('copied into a path with spaces', pkg.path.contains(' '));
 
     // Manifest, licences, fixtures.
     final manifest = jsonDecode(
-      File(p.join(pkg.path, 'runtime', 'runtime-manifest.json'))
-          .readAsStringSync(),
+      File(p.join(pkg.path, 'runtime', 'runtime-manifest.json')).readAsStringSync(),
     ) as Map<String, Object?>;
-    final Map<String, String> files =
-        (manifest['files']! as Map<String, Object?>).cast<String, String>();
+    final Map<String, String> files = (manifest['files']! as Map<String, Object?>).cast<String, String>();
     final mismatched = <String>[
       for (final MapEntry<String, String> f in files.entries)
         if (!File(p.join(pkg.path, f.key)).existsSync() ||
-            crypto.sha256
-                    .convert(File(p.join(pkg.path, f.key)).readAsBytesSync())
-                    .toString() !=
-                f.value)
+            crypto.sha256.convert(File(p.join(pkg.path, f.key)).readAsBytesSync()).toString() != f.value)
           f.key,
     ];
     final unlisted = <String>[
       for (final File f in pkg.listSync(recursive: true).whereType<File>())
-        if (p.relative(f.path, from: pkg.path).replaceAll(r'\', '/')
-            case final String rel
-            when rel != 'runtime/runtime-manifest.json' &&
-                !files.containsKey(rel))
+        if (p.relative(f.path, from: pkg.path).replaceAll(r'\', '/') case final String rel
+            when rel != 'runtime/runtime-manifest.json' && !files.containsKey(rel))
           rel,
     ];
     _record(
@@ -102,13 +94,10 @@ Future<void> main(List<String> args) async {
       ).listSync().whereType<File>())
         p.basename(f.path),
     ]..sort();
-    final bool jreLegal = Directory(p.join(pkg.path, 'runtime', 'jre', 'legal'))
-        .existsSync();
+    final bool jreLegal = Directory(p.join(pkg.path, 'runtime', 'jre', 'legal')).existsSync();
     _record(
       'licence and notice files present',
-      licenseFiles.contains('NOTICE.md') &&
-          licenseFiles.contains('LICENSE.md') &&
-          jreLegal,
+      licenseFiles.contains('NOTICE.md') && licenseFiles.contains('LICENSE.md') && jreLegal,
       <String, Object?>{'licenses': licenseFiles, 'jreLegal': jreLegal},
     );
     // Every Rust crate listed for a tree has its licence texts bundled.
@@ -157,10 +146,7 @@ Future<void> main(List<String> args) async {
     );
     final List<String> fixtures = files.keys
         .where(
-          (String f) =>
-              f.contains('fixtures/') ||
-              f.endsWith('.aix') ||
-              p.basename(f).startsWith('tachiyomi-'),
+          (String f) => f.contains('fixtures/') || f.endsWith('.aix') || p.basename(f).startsWith('tachiyomi-'),
         )
         .toList();
     _record(
@@ -261,8 +247,7 @@ Future<void> main(List<String> args) async {
       includeParentEnvironment: false,
     );
     final String javaLine = (java.stderr as String).split('\n').first.trim();
-    final floor =
-        (manifest['jre']! as Map<String, Object?>)['securityFloor']! as String;
+    final floor = (manifest['jre']! as Map<String, Object?>)['securityFloor']! as String;
     _record(
       'bundled JRE at or above the security floor $floor',
       _atLeast(javaLine, floor),
@@ -275,23 +260,17 @@ Future<void> main(List<String> args) async {
     _plantDevelopmentLayout(temp);
 
     // Start and close everything.
-    final ({int code, Map<String, Object?>? report, String stderr}) check =
-        await _runtimeCheck(cli, env, hold: false);
+    final ({int code, Map<String, Object?>? report, String stderr}) check = await _runtimeCheck(cli, env, hold: false);
     final Map<String, Object?>? report = check.report;
     _record(
       'a development layout planted in a parent folder is not used',
-      report != null &&
-          report.containsKey('developmentRoot') &&
-          report['developmentRoot'] == null,
+      report != null && report.containsKey('developmentRoot') && report['developmentRoot'] == null,
       <String, Object?>{'reported': report?.containsKey('developmentRoot')},
     );
     final pb = report?['paperback'] as Map<String, Object?>?;
     _record(
       'runtime check starts the JVM worker, Paperback QuickJS isolate and WebView helper',
-      check.code == 0 &&
-          report?['ok'] == true &&
-          pb?['quickjs'] == true &&
-          pb?['evaluated'] == 42,
+      check.code == 0 && report?['ok'] == true && pb?['quickjs'] == true && pb?['evaluated'] == 42,
       <String, Object?>{
         'exit': check.code,
         'tachi': _strip(report?['tachi'], pkg.path),
@@ -324,14 +303,11 @@ Future<void> main(List<String> args) async {
     killed = await _killMidSession(cli, env);
     _record(
       'killing the CLI leaves no owned worker or helper process',
-      killed.pids.length == 2 &&
-          killed.left.isEmpty &&
-          (!Platform.isMacOS || killed.webviewLeft.isEmpty),
+      killed.pids.length == 2 && killed.left.isEmpty && (!Platform.isMacOS || killed.webviewLeft.isEmpty),
       <String, Object?>{
         'owned': killed.pids.length,
         'left': killed.left,
-        if (Platform.isWindows)
-          'webview2ChildrenStillTerminating': killed.webviewLeft.length,
+        if (Platform.isWindows) 'webview2ChildrenStillTerminating': killed.webviewLeft.length,
         if (Platform.isMacOS) ...<String, Object?>{
           'webkitProcessesStarted': killed.webview.length,
           'webkitProcessesLeft': killed.webviewLeft.length,
@@ -350,8 +326,7 @@ Future<void> main(List<String> args) async {
   final String? receipt = options.option('receipt');
   if (receipt != null) {
     final manifest = jsonDecode(
-      File(p.join(source.path, 'runtime', 'runtime-manifest.json'))
-          .readAsStringSync(),
+      File(p.join(source.path, 'runtime', 'runtime-manifest.json')).readAsStringSync(),
     ) as Map<String, Object?>;
     File(receipt).writeAsStringSync(
       '${const JsonEncoder.withIndent('  ').convert(<String, Object?>{
@@ -398,8 +373,7 @@ Map<String, String> _scrubbedEnvironment() {
       'OS': ?get('OS'),
       'PROCESSOR_ARCHITECTURE': ?get('PROCESSOR_ARCHITECTURE'),
       'NUMBER_OF_PROCESSORS': ?get('NUMBER_OF_PROCESSORS'),
-      'PATH':
-          '$sysRoot\\System32;$sysRoot;$sysRoot\\System32\\Wbem;$sysRoot\\System32\\WindowsPowerShell\\v1.0',
+      'PATH': '$sysRoot\\System32;$sysRoot;$sysRoot\\System32\\Wbem;$sysRoot\\System32\\WindowsPowerShell\\v1.0',
       'TEMP': ?get('TEMP'),
       'TMP': ?get('TMP'),
       'USERPROFILE': ?get('USERPROFILE'),
@@ -423,9 +397,10 @@ Map<String, String> _scrubbedEnvironment() {
 void _plantDevelopmentLayout(Directory dir) {
   for (final parts in <List<String>>[
     <String>['pubspec.yaml'],
-    <String>['packages', 'mangabackupconverter_cli', 'pubspec.yaml'],
+    <String>['packages', 'converter', 'mangabackupconverter_cli', 'pubspec.yaml'],
     <String>[
       'packages',
+      'platforms',
       'desktop_webview',
       'build',
       'helper',
@@ -470,14 +445,9 @@ Future<({int code, Map<String, Object?>? report, String stderr})> _runtimeCheck(
     includeParentEnvironment: false,
   );
   final stderrText = StringBuffer();
-  final Future<void> err = process.stderr
-      .transform(utf8.decoder)
-      .forEach(stderrText.write);
+  final Future<void> err = process.stderr.transform(utf8.decoder).forEach(stderrText.write);
   await process.stdin.close();
-  final List<String> lines = await process.stdout
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .toList();
+  final List<String> lines = await process.stdout.transform(utf8.decoder).transform(const LineSplitter()).toList();
   final int code = await process.exitCode.timeout(const Duration(minutes: 3));
   await err;
   Map<String, Object?>? report;
@@ -490,16 +460,11 @@ Future<({int code, Map<String, Object?>? report, String stderr})> _runtimeCheck(
   return (code: code, report: report, stderr: stderrText.toString());
 }
 
-Future<
-  ({List<int> pids, List<int> left, List<int> webview, List<int> webviewLeft})
->
-_killMidSession(
+Future<({List<int> pids, List<int> left, List<int> webview, List<int> webviewLeft})> _killMidSession(
   String cli,
   Map<String, String> env,
 ) async {
-  final Set<int> webkitBefore = Platform.isMacOS
-      ? (await _webkitProcesses()).toSet()
-      : <int>{};
+  final Set<int> webkitBefore = Platform.isMacOS ? (await _webkitProcesses()).toSet() : <int>{};
   final Process process = await Process.start(
     cli,
     <String>[
@@ -548,8 +513,7 @@ Future<List<int>> _webviewChildren(List<int> pids) async {
   ]);
   return <int>[
     for (final String l in (r.stdout as String).split('\n'))
-      if (l.trim().split(' ') case [final String pid, final String parent]
-          when pids.contains(int.tryParse(parent)))
+      if (l.trim().split(' ') case [final String pid, final String parent] when pids.contains(int.tryParse(parent)))
         int.parse(pid),
   ];
 }
@@ -622,5 +586,4 @@ Object? _strip(Object? value, String pkg) {
   return jsonDecode(json);
 }
 
-String _tail(String text) =>
-    text.length > 2000 ? text.substring(text.length - 2000) : text;
+String _tail(String text) => text.length > 2000 ? text.substring(text.length - 2000) : text;

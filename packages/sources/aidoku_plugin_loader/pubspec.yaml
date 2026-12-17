@@ -1,0 +1,46 @@
+name: aidoku_plugin_loader
+description: WASM plugin loader for Aidoku source plugins. Enables manga ID resolution during backup conversion.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+
+dependencies:
+  archive: ^4.0.0
+  collection: ^1.19.0
+  ffi: ^2.2.0
+  http: ^1.2.0
+  image: ^4.5.3
+  intl: ^0.20.0
+  jsoup:
+    path: ../../engines/jsoup
+  meta: ^1.12.0
+  quickjs:
+    path: ../../engines/quickjs
+  source_runtime:
+    path: ../source_runtime
+  universal_ffi: ^1.4.0
+  wasm3:
+    path: ../../engines/wasm3
+  wasm_ffi: ^2.2.0
+  wasm_runner:
+    path: ../../engines/wasm_runner
+  web_wasm_runner:
+    path: ../../engines/web_wasm_runner
+dev_dependencies:
+  app_lints:
+    path: ../../dev/app_lints
+  checks: ^0.3.0
+  source_runtime_testing:
+    path: ../../dev/source_runtime_testing
+  test: ^1.24.0
+
+platforms:
+  ios:
+  android:
+  windows:
+  macos:
+  linux:
+  web:

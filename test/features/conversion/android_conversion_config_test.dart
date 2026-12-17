@@ -62,10 +62,9 @@ void main() {
   });
 
   test('the runtimes start on Android only', () async {
-    final SourceOutcome<AndroidSourceRuntimes> result =
-        await AndroidSourceRuntimes.start(
-          _config(interactive: false),
-        );
+    final SourceOutcome<AndroidSourceRuntimes> result = await AndroidSourceRuntimes.start(
+      _config(interactive: false),
+    );
     check(result.failureOrNull?.code).equals('runtime-unavailable');
   });
 }

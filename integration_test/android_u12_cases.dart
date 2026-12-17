@@ -14,8 +14,8 @@ import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 
-import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
-import '../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
+import '../packages/sources/paperback_plugin_loader/test/support/in_app_support.dart';
+import '../packages/sources/paperback_plugin_loader/test/support/paperback_scenarios.dart';
 import 'support/mobile_browser_server.dart';
 import 'support/paperback_device_cases.dart';
 
@@ -146,24 +146,28 @@ void registerU12Cases() {
       includeMemoryExhaustion: true,
     );
 
-    test('AE11: MangaFire 0.9 executeInWebView runs on the app-process WebView (offline replay; outcome recorded)', () async {
-      final InAppWebViewBrowserPort port = await _startPort(
-        allowedHosts: const <String>{},
-      );
-      try {
-        final InAppSiteRun run = await runSiteInIsolate(
-          'mangafire',
-          limits: limits,
-          port: port,
+    test(
+      'AE11: MangaFire 0.9 executeInWebView runs on the app-process WebView (offline replay; outcome recorded)',
+      () async {
+        final InAppWebViewBrowserPort port = await _startPort(
+          allowedHosts: const <String>{},
         );
-        final BundleRun r = run.runs.single;
-        expect(run.misses, isEmpty);
-        expect(r.page1, isA<SourceFailed<SearchPage>>());
-        expect(port.sessions, isEmpty);
-      } finally {
-        await port.dispose();
-      }
-    }, timeout: const Timeout(Duration(minutes: 10)));
+        try {
+          final InAppSiteRun run = await runSiteInIsolate(
+            'mangafire',
+            limits: limits,
+            port: port,
+          );
+          final BundleRun r = run.runs.single;
+          expect(run.misses, isEmpty);
+          expect(r.page1, isA<SourceFailed<SearchPage>>());
+          expect(port.sessions, isEmpty);
+        } finally {
+          await port.dispose();
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
   });
 
   group('U12 app-process BrowserPort', () {

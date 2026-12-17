@@ -21,8 +21,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 
-const String _keiyoushiSigner =
-    '9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2';
+const String _keiyoushiSigner = '9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2';
 
 /// One AE7 qualification source.
 final class _Qualification {
@@ -58,8 +57,7 @@ const List<_Qualification> _sources = <_Qualification>[
 const String _query = 'Onimai';
 
 void main() {
-  final IntegrationTestWidgetsFlutterBinding binding =
-      IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final IntegrationTestWidgetsFlutterBinding binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final logs = <String>[];
   final platformMessages = <String>[];
   late BundledRuntime bundle;
@@ -72,16 +70,14 @@ void main() {
 
   String data(String rel) => '${bundle.testData}/$rel';
 
-  Uint8List artifact(_Qualification q, String kind) =>
-      File(data('${q.dir}/${q.artifactStem}.$kind')).readAsBytesSync();
+  Uint8List artifact(_Qualification q, String kind) => File(data('${q.dir}/${q.artifactStem}.$kind')).readAsBytesSync();
 
   List<String> expectedSourceIds(_Qualification q) {
     final entry = jsonDecode(
       File(data('${q.dir}/index-entry.json')).readAsStringSync(),
     ) as Map<String, Object?>;
     return <String>[
-      for (final Object? s in entry['sources']! as List<Object?>)
-        (s! as Map<String, Object?>)['id']! as String,
+      for (final Object? s in entry['sources']! as List<Object?>) (s! as Map<String, Object?>)['id']! as String,
     ]..sort();
   }
 
@@ -118,8 +114,7 @@ void main() {
           shutdownGrace: const Duration(seconds: 10),
         ),
         operationDeadline: native,
-        stateRoot: Directory('${work.path}/state-$label')
-          ..createSync(recursive: true),
+        stateRoot: Directory('${work.path}/state-$label')..createSync(recursive: true),
         replay: replay,
         replayHang: hang,
       ),
@@ -148,9 +143,7 @@ void main() {
     );
     work = Directory.systemTemp.createTempSync('u9-');
     cache = ArtifactCache(Directory('${work.path}/cache'));
-    testSigner = File(bundle.fixtures['test-signer.txt']!)
-        .readAsStringSync()
-        .trim();
+    testSigner = File(bundle.fixtures['test-signer.txt']!).readAsStringSync().trim();
     runtime = await IosJvmRuntime.start(
       javaHome: bundle.javaHome,
       options: bundle.productionOptions(tempDirectory: work.path),
@@ -158,11 +151,10 @@ void main() {
     baselineGlobalRefs = runtime.globalRefCount;
     // Record every platform message the app sends while sources run; the
     // source runtime must not use any.
-    binding.defaultBinaryMessenger.allMessagesHandler =
-        (String channel, MessageHandler? handler, ByteData? message) {
-          platformMessages.add(channel);
-          return binding.defaultBinaryMessenger.delegate.send(channel, message);
-        };
+    binding.defaultBinaryMessenger.allMessagesHandler = (String channel, MessageHandler? handler, ByteData? message) {
+      platformMessages.add(channel);
+      return binding.defaultBinaryMessenger.delegate.send(channel, message);
+    };
     qualification = backend(
       native: const Duration(minutes: 9),
       dart: const Duration(minutes: 10),
@@ -177,8 +169,7 @@ void main() {
   });
 
   test('the worker runs in the single VM: interpreter only, iOS platform hooks, no Dart thread attached', () async {
-    final SourceOutcome<WorkerSupervisor> started = await qualification
-        .worker();
+    final SourceOutcome<WorkerSupervisor> started = await qualification.worker();
     expect(started.failureOrNull, isNull);
     final WorkerSupervisor supervisor = started.valueOrNull!;
     final HandshakeResponse hs = supervisor.handshake!;
@@ -198,24 +189,21 @@ void main() {
           final trust = ArtifactTrustAnchor(
             signerFingerprints: const <String>[_keiyoushiSigner],
           );
-          final SourceOutcome<_PreparedArtifact> prepared = await qualification
-              .prepare(
-                packageId: packageIdOf(q),
-                bytes: artifact(q, kind),
-                kind: kind,
-                version: versionOf(q),
-                trust: trust,
-              );
+          final SourceOutcome<_PreparedArtifact> prepared = await qualification.prepare(
+            packageId: packageIdOf(q),
+            bytes: artifact(q, kind),
+            kind: kind,
+            version: versionOf(q),
+            trust: trust,
+          );
           expect(prepared.failureOrNull, isNull);
           final _PreparedArtifact a = prepared.valueOrNull!;
-          final SourceOutcome<SourcePackage> opened = await qualification
-              .openPackage(a, SettingsSnapshot());
+          final SourceOutcome<SourcePackage> opened = await qualification.openPackage(a, SettingsSnapshot());
           expect(opened.failureOrNull, isNull);
           final SourcePackage package = opened.valueOrNull!;
           try {
             final ids = <String>[
-              for (final SourceSession s in package.sessions)
-                s.identity.sourceId,
+              for (final SourceSession s in package.sessions) s.identity.sourceId,
             ]..sort();
             expect(
               ids,
@@ -236,19 +224,16 @@ void main() {
             final SearchPage page = searched.valueOrNull!;
             expect(page.hits, isNotEmpty);
             final SearchHit hit = page.hits.firstWhere(
-              (SearchHit h) =>
-                  h.title.toLowerCase().contains(_query.toLowerCase()),
+              (SearchHit h) => h.title.toLowerCase().contains(_query.toLowerCase()),
               orElse: () => page.hits.first,
             );
-            final SourceOutcome<MangaSnapshot> fetched = await session
-                .fetchManga(hit.ref);
+            final SourceOutcome<MangaSnapshot> fetched = await session.fetchManga(hit.ref);
             expect(fetched.failureOrNull, isNull);
             final MangaSnapshot snapshot = fetched.valueOrNull!;
             expect(snapshot.ref.mangaId, hit.ref.mangaId);
             expect(snapshot.chapters, isNotEmpty);
             // Rehydrate from the durable reference alone (no live handle).
-            final SourceOutcome<MangaSnapshot> rehydrated = await session
-                .fetchManga(hit.ref.withHandle(null));
+            final SourceOutcome<MangaSnapshot> rehydrated = await session.fetchManga(hit.ref.withHandle(null));
             expect(
               rehydrated.valueOrNull?.chapters.length,
               snapshot.chapters.length,
@@ -326,8 +311,7 @@ void main() {
         final Uint8List jar = _rewriteZip(
           artifact(q, 'jar'),
           add: <String, Uint8List>{
-            'eu/kanade/tachiyomi/extension/en/weebcentral/Injected.class':
-                _minimalClass(),
+            'eu/kanade/tachiyomi/extension/en/weebcentral/Injected.class': _minimalClass(),
           },
         );
         final SourceFailure? f = await prepareFailure(jar, 'jar');
@@ -369,14 +353,13 @@ void main() {
     test(
       'a cached converted JAR is re-verified by digest before loading',
       () async {
-        final SourceOutcome<_PreparedArtifact> prepared = await qualification
-            .prepare(
-              packageId: packageIdOf(q),
-              bytes: artifact(q, 'apk'),
-              kind: 'apk',
-              version: versionOf(q),
-              trust: trust,
-            );
+        final SourceOutcome<_PreparedArtifact> prepared = await qualification.prepare(
+          packageId: packageIdOf(q),
+          bytes: artifact(q, 'apk'),
+          kind: 'apk',
+          version: versionOf(q),
+          trust: trust,
+        );
         final _PreparedArtifact a = prepared.valueOrNull!;
         final String path = await a.lease.verifiedPath();
         final file = File(path);
@@ -384,8 +367,7 @@ void main() {
         file.writeAsBytesSync(
           Uint8List.fromList(original)..[original.length ~/ 2] ^= 0x01,
         );
-        final SourceOutcome<SourcePackage> opened = await qualification
-            .openPackage(a, SettingsSnapshot());
+        final SourceOutcome<SourcePackage> opened = await qualification.openPackage(a, SettingsSnapshot());
         expect(opened.failureOrNull, isA<ArtifactIncompatibleFailure>());
         file.writeAsBytesSync(original);
       },
@@ -403,15 +385,13 @@ void main() {
       final trust = ArtifactTrustAnchor(
         signerFingerprints: <String>[testSigner],
       );
-      final SourceOutcome<_PreparedArtifact> prepared = await qualification
-          .prepare(
-            packageId: 'fixture.busy',
-            bytes: File(bundle.fixtures['fixture-busy-signed.jar']!)
-                .readAsBytesSync(),
-            kind: 'jar',
-            version: '1',
-            trust: trust,
-          );
+      final SourceOutcome<_PreparedArtifact> prepared = await qualification.prepare(
+        packageId: 'fixture.busy',
+        bytes: File(bundle.fixtures['fixture-busy-signed.jar']!).readAsBytesSync(),
+        kind: 'jar',
+        version: '1',
+        trust: trust,
+      );
       expect(prepared.failureOrNull, isNull);
       busy = prepared.valueOrNull!;
       ae8 = backend(
@@ -436,11 +416,7 @@ void main() {
     });
 
     Future<String> count() async =>
-        (await session.search(const SearchRequest(query: 'count')))
-            .valueOrNull!
-            .hits
-            .single
-            .title;
+        (await session.search(const SearchRequest(query: 'count'))).valueOrNull!.hits.single.title;
 
     test('"hang" stops at its operation deadline and stays stopped', () async {
       final int generation = ae8.supervisor!.generation;
@@ -462,17 +438,15 @@ void main() {
     test(
       'a delayed browser callback is bounded by the native deadline',
       () async {
-        final SourceOutcome<_PreparedArtifact> prepared = await qualification
-            .prepare(
-              packageId: 'fixture.webview',
-              bytes: File(bundle.fixtures['fixture-webview-signed.jar']!)
-                  .readAsBytesSync(),
-              kind: 'jar',
-              version: '1',
-              trust: ArtifactTrustAnchor(
-                signerFingerprints: <String>[testSigner],
-              ),
-            );
+        final SourceOutcome<_PreparedArtifact> prepared = await qualification.prepare(
+          packageId: 'fixture.webview',
+          bytes: File(bundle.fixtures['fixture-webview-signed.jar']!).readAsBytesSync(),
+          kind: 'jar',
+          version: '1',
+          trust: ArtifactTrustAnchor(
+            signerFingerprints: <String>[testSigner],
+          ),
+        );
         final _PreparedArtifact webview = prepared.valueOrNull!;
         final port = _TestBrowserPort(neverOpen: true);
         final _IosTachiHarness b = backend(
@@ -502,17 +476,15 @@ void main() {
     );
 
     test('a throwing script reaches the source as Android evaluateJavascript null (androidCompatible)', () async {
-      final SourceOutcome<_PreparedArtifact> prepared = await qualification
-          .prepare(
-            packageId: 'fixture.webview',
-            bytes: File(bundle.fixtures['fixture-webview-signed.jar']!)
-                .readAsBytesSync(),
-            kind: 'jar',
-            version: '1',
-            trust: ArtifactTrustAnchor(
-              signerFingerprints: <String>[testSigner],
-            ),
-          );
+      final SourceOutcome<_PreparedArtifact> prepared = await qualification.prepare(
+        packageId: 'fixture.webview',
+        bytes: File(bundle.fixtures['fixture-webview-signed.jar']!).readAsBytesSync(),
+        kind: 'jar',
+        version: '1',
+        trust: ArtifactTrustAnchor(
+          signerFingerprints: <String>[testSigner],
+        ),
+      );
       final port = _TestBrowserPort();
       final _IosTachiHarness b = backend(
         native: const Duration(seconds: 20),
@@ -548,8 +520,7 @@ void main() {
       // from unnamed modules first (IllegalCallerException); the baked
       // java.base guard (UnsatisfiedLinkError) stands behind it.
       final attempts = <String, String>{
-        for (final String part in title.split(';'))
-          part.split('=').first: part.split('=').last,
+        for (final String part in title.split(';')) part.split('=').first: part.split('=').last,
       };
       expect(attempts.keys, <String>[
         'loadLibrary',
@@ -665,8 +636,7 @@ final class _TestBrowserPort implements BrowserPort {
   final List<String> evaluations = <String>[];
 
   @override
-  Future<BrowserOutcome<void>> wipeAllSourceData() async =>
-      const BrowserCompleted<void>(null);
+  Future<BrowserOutcome<void>> wipeAllSourceData() async => const BrowserCompleted<void>(null);
 
   @override
   Future<void> fence(int generation) async {}
@@ -687,9 +657,7 @@ final class _TestBrowserPort implements BrowserPort {
 }
 
 final class _TestSession implements BrowserSession {
-  _TestSession(this._port, BrowserSessionRequest request)
-    : source = request.source,
-      generation = request.generation;
+  _TestSession(this._port, BrowserSessionRequest request) : source = request.source, generation = request.generation;
 
   final _TestBrowserPort _port;
 
@@ -760,12 +728,10 @@ final class _TestSession implements BrowserSession {
   Future<BrowserOutcome<void>> showForInteraction({
     required Duration timeout,
     CancellationToken? cancel,
-  }) async =>
-      const BrowserInteractionRequired<void>('test port has no display');
+  }) async => const BrowserInteractionRequired<void>('test port has no display');
 
   @override
-  Future<BrowserOutcome<void>> close() async =>
-      const BrowserCompleted<void>(null);
+  Future<BrowserOutcome<void>> close() async => const BrowserCompleted<void>(null);
 }
 
 /// The smallest valid class file (`public class Injected`), for the
@@ -859,17 +825,15 @@ final class _IosTachiHarness {
       verifier: (Uint8List b, ArtifactBinding binding) {},
     );
     try {
-      final SourceOutcome<ArtifactLease> prepared = await supervisor
-          .prepareArtifact(
-            packageId: packageId,
-            input: raw,
-            trust: trust,
-            cache: _cache,
-            hostCompatibility: iosTachiHostCompatibility,
-          );
+      final SourceOutcome<ArtifactLease> prepared = await supervisor.prepareArtifact(
+        packageId: packageId,
+        input: raw,
+        trust: trust,
+        cache: _cache,
+        hostCompatibility: iosTachiHostCompatibility,
+      );
       return prepared.map(
-        (ArtifactLease lease) =>
-            _PreparedArtifact(packageId: packageId, lease: lease),
+        (ArtifactLease lease) => _PreparedArtifact(packageId: packageId, lease: lease),
       );
     } finally {
       raw.release();
@@ -901,9 +865,7 @@ final class _IosTachiHarness {
                     sourceId: s.sourceId,
                     artifact: artifact.binding,
                   ),
-                  displayName: s.language == null
-                      ? s.name
-                      : '${s.name} (${s.language})',
+                  displayName: s.language == null ? s.name : '${s.name} (${s.language})',
                   capabilities: s.capabilities,
                   settingsRevision: settings.revision,
                 ),
@@ -958,8 +920,7 @@ final class _HarnessPackage implements SourcePackage {
     if (identical(_harness._packages[packageId], this)) {
       _harness._packages.remove(packageId);
     }
-    if (_supervisor.state == WorkerState.ready ||
-        _supervisor.state == WorkerState.restarting) {
+    if (_supervisor.state == WorkerState.ready || _supervisor.state == WorkerState.restarting) {
       await _supervisor.unloadPackage(packageId);
     }
     _artifact.lease.release();

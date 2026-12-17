@@ -1,4 +1,3 @@
-import 'package:constants/constants.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
@@ -11,6 +10,7 @@ import 'package:mangabackupconverter/src/features/conversion/application/convers
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
 import 'package:mangabackupconverter/src/features/conversion/presentation/widgets/conversion_step_scaffold.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 import 'package:source_runtime/source_contracts.dart';
 
 const List<BackupFormat> _targetFormats = <BackupFormat>[
@@ -63,9 +63,7 @@ class TargetStepPage extends ConsumerWidget {
             if (target != source) ...<Widget>[
               _TargetFormatOption(
                 format: target,
-                isDirect:
-                    source != null &&
-                    determineStrategy(source, target) is DirectConversion,
+                isDirect: source != null && determineStrategy(source, target) is DirectConversion,
                 selected: state.targetFormat == target,
                 unavailableReason: !kIsWeb && source != null
                     ? _unavailableText(service.unavailable(source, target))
@@ -138,9 +136,7 @@ class _TargetFormatOption extends StatelessWidget {
                       Text(
                         _displayName(format),
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: enabled
-                              ? colors.onSurface
-                              : colors.onSurfaceVariant,
+                          color: enabled ? colors.onSurface : colors.onSurfaceVariant,
                         ),
                       ),
                       gap8,
@@ -160,9 +156,7 @@ class _TargetFormatOption extends StatelessWidget {
                             ? 'Direct 1:1 conversion — no extensions needed'
                             : 'Plugin migration using user extension repositories'),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: unavailableReason != null
-                          ? colors.error
-                          : colors.onSurfaceVariant,
+                      color: unavailableReason != null ? colors.error : colors.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -170,9 +164,7 @@ class _TargetFormatOption extends StatelessWidget {
             ),
             gap12,
             Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
+              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
               color: selected ? colors.primary : colors.outlineVariant,
             ),
           ],

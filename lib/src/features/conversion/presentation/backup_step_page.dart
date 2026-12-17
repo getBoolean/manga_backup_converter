@@ -1,4 +1,3 @@
-import 'package:constants/constants.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_flow_controller.dart';
 import 'package:mangabackupconverter/src/features/conversion/presentation/widgets/conversion_step_scaffold.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 /// Step 1: Choose an input manga backup file and confirm its format.
 class BackupStepPage extends ConsumerWidget {
@@ -31,9 +31,7 @@ class BackupStepPage extends ConsumerWidget {
       subtitle: 'Choose an Aidoku, Paperback, Mihon, Tachimanga, or Mangayomi backup to convert.',
       includeSourcesStep: state.needsSourcesStep,
       primaryLabel: 'Continue',
-      onPrimary: state.hasBackup
-          ? () => context.goNamed(RouteName.convertTarget.name)
-          : null,
+      onPrimary: state.hasBackup ? () => context.goNamed(RouteName.convertTarget.name) : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -88,9 +86,7 @@ class BackupStepPage extends ConsumerWidget {
                   onPressed: controller.pickBackup,
                   icon: const Icon(Icons.upload_file_outlined),
                   label: Text(
-                    state.inputName == null
-                        ? 'Choose backup file'
-                        : 'Choose a different file',
+                    state.inputName == null ? 'Choose backup file' : 'Choose a different file',
                   ),
                 ),
               ],

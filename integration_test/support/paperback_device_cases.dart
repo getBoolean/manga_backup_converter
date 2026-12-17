@@ -8,8 +8,8 @@ import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:quickjs/quickjs.dart';
 import 'package:source_runtime/source_runtime.dart';
 
-import '../../packages/paperback_plugin_loader/test/support/in_app_support.dart';
-import '../../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
+import '../../packages/sources/paperback_plugin_loader/test/support/in_app_support.dart';
+import '../../packages/sources/paperback_plugin_loader/test/support/paperback_scenarios.dart';
 
 /// Small override limits for loop/kill/deadline cases (contract-test values, KTD25).
 PaperbackRuntimeLimits paperbackLoopLimits(
@@ -63,8 +63,7 @@ void registerPaperbackIsolateCoreCases({
         final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
         expect(page.hits.first.ref.mangaId, isNotEmpty);
         expect(page.hits.first.title, isNotEmpty);
-        final MangaSnapshot s =
-            (r.details! as SourceSuccess<MangaSnapshot>).value;
+        final MangaSnapshot s = (r.details! as SourceSuccess<MangaSnapshot>).value;
         expect(s.ref.mangaId, page.hits.first.ref.mangaId);
         expect(s.chapters, isNotEmpty);
         expect(s.chapters.first.chapterId, isNotEmpty);
@@ -84,15 +83,13 @@ void registerPaperbackIsolateCoreCases({
       final BundleRun inkdex = run.runs.firstWhere(
         (BundleRun r) => r.family == PaperbackApiFamily.v09,
       );
-      final MangaSnapshot s =
-          (inkdex.details! as SourceSuccess<MangaSnapshot>).value;
+      final MangaSnapshot s = (inkdex.details! as SourceSuccess<MangaSnapshot>).value;
       expect(s.metadata.title, isNotEmpty);
       expect(s.chapters, isNotEmpty);
       final BundleRun community = run.runs.firstWhere(
         (BundleRun r) => r.family == PaperbackApiFamily.v08,
       );
-      final MangaSnapshot c =
-          (community.details! as SourceSuccess<MangaSnapshot>).value;
+      final MangaSnapshot c = (community.details! as SourceSuccess<MangaSnapshot>).value;
       expect(c.ref.mangaId, community.detailsRef!.mangaId);
       expect(c.chapters, isNotEmpty);
     },
@@ -112,8 +109,7 @@ void registerPaperbackIsolateCoreCases({
         expect(r.family, PaperbackApiFamily.v08);
         final SearchPage page = (r.page1! as SourceSuccess<SearchPage>).value;
         expect(page.hits, isNotEmpty);
-        final MangaSnapshot s =
-            (r.details! as SourceSuccess<MangaSnapshot>).value;
+        final MangaSnapshot s = (r.details! as SourceSuccess<MangaSnapshot>).value;
         expect(page.hits.map((h) => h.ref.mangaId), contains(s.ref.mangaId));
         expect(s.metadata.title, isNotEmpty);
         expect(s.chapters, isNotEmpty);

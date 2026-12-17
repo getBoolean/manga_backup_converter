@@ -1,0 +1,201 @@
+// test/wasm/aidoku_plugin_native_test.dart
+//
+// Integration tests for AidokuPlugin method calls.
+// Requires the real .aix fixture — same prerequisites as
+// wasm_runner_native_test.dart. Wasmer is bundled via code assets.
+//
+// Network requests are served from committed captures in
+// fixtures/source_captures/aidoku/multi.mangadex/ (replay mode); no test
+// reaches a server. Re-record with tool/capture_source_fixtures.dart.
+// Captured data (2026-11-20):
+//   Manga  : ed996855-70de-449f-bba2-e8e24224c14d — "Onii-chan wa Oshimai!" (safe)
+//   Chapter: 6eb2f8ea-3b6c-4bce-a0d0-d9224fad5b64 — Ch. 108 "Mahiro and Bodyguards" (14 pages)
+//
+// Run: dart test packages/sources/aidoku_plugin_loader/test/wasm/aidoku_plugin_native_test.dart --reporter expanded
+@TestOn('vm')
+library;
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:aidoku_plugin_loader/aidoku_plugin_loader.dart';
+import 'package:checks/checks.dart';
+import 'package:source_runtime_testing/capture.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/replay.dart';
+
+void main() {
+  const fixturePath = 'test/aidoku/fixtures/multi.mangadex-v12.aix';
+  final fixture = File(fixturePath).existsSync()
+      ? File(fixturePath)
+      : File('packages/sources/aidoku_plugin_loader/$fixturePath');
+
+  const mangaId = 'ed996855-70de-449f-bba2-e8e24224c14d'; // Onii-chan wa Oshimai!
+  const chapterId = '6eb2f8ea-3b6c-4bce-a0d0-d9224fad5b64'; // Ch. 108 — 14 pages
+
+  group(
+    'AidokuPlugin method calls',
+    skip: !fixture.existsSync() ? 'Missing test/aidoku/fixtures/multi.mangadex-v12.aix' : null,
+    () {
+      late AidokuPlugin plugin;
+      late ReplayHttpClient replay;
+
+      setUpAll(() async {
+        replay = aidokuReplayClient('multi.mangadex');
+        // MangaDex's is_logged_in() calls defaults_get_json::<TokenResponse>("login").
+        // The SDK reads stored bytes as postcard<String> (the JSON text), then
+        // serde_json::from_str::<TokenResponse>. TokenResponse has Option<String> fields,
+        // so any valid JSON object works — even {} deserializes to Ok(TokenResponse{..}).
+        // Postcard-encode the JSON string "{}": varint(2) + '{' + '}'
+        const loginJson = '{}';
+        final List<int> jsonBytes = loginJson.codeUnits;
+        final loginPostcard = Uint8List(1 + jsonBytes.length)
+          ..[0] = jsonBytes.length
+          ..setAll(1, jsonBytes);
+        plugin = await AidokuPlugin.fromAix(
+          fixture.readAsBytesSync(),
+          defaults: <String, dynamic>{'login': loginPostcard},
+          httpClient: replay,
+        );
+      });
+
+      tearDownAll(() => plugin.dispose());
+
+      tearDown(() {
+        final List<String> warnings = plugin.drainWarnings();
+        check(because: '[CB] Plugin produced unexpected warnings:\n${warnings.join('\n')}', warnings).isEmpty();
+        check(because: 'requests without a committed capture', replay.misses).isEmpty();
+      });
+
+      test('a request without a committed capture fails instead of reaching the network', () async {
+        final int servedBefore = replay.served.length;
+        final MangaPageResult result = await plugin.searchManga('no capture exists for this query', 1);
+        check(result.manga).isEmpty();
+        check(replay.misses).length.equals(1);
+        check(replay.served.length).equals(servedBefore);
+        replay.misses.clear();
+      });
+
+      group('searchManga', () {
+        test('empty query returns non-empty results', () async {
+          final MangaPageResult result = await plugin.searchManga('', 1);
+          check(result.manga).isNotEmpty();
+          check(result.hasNextPage).isA<bool>();
+        });
+
+        test('each result has non-empty key and title', () async {
+          final MangaPageResult result = await plugin.searchManga('Onimai', 1);
+          check(result.manga).isNotEmpty();
+          for (final Manga m in result.manga) {
+            check(m.key).isNotEmpty();
+            check(m.title).isNotEmpty();
+          }
+        });
+      });
+
+      group('getMangaDetails', () {
+        test('returns populated Manga for known ID', () async {
+          final Manga? manga = await plugin.getMangaDetails(mangaId);
+          if (manga == null) {
+            throw Exception('manga is null');
+          }
+          check(manga).isNotNull();
+          check(manga.key).equals(mangaId);
+        });
+
+        test('title is non-empty', () async {
+          final Manga? manga = await plugin.getMangaDetails(mangaId);
+          if (manga == null) {
+            throw Exception('manga is null');
+          }
+          check(manga.title).isNotEmpty();
+        });
+
+        test('includeChapters returns non-empty chapters', () async {
+          final Manga? manga = await plugin.getMangaDetails(mangaId, includeChapters: true);
+          if (manga == null) {
+            throw Exception('manga is null');
+          }
+          check(manga.chapters).isNotEmpty();
+        });
+      });
+
+      group('getPageList', () {
+        late Manga manga;
+        late Chapter chapter;
+
+        setUpAll(() async {
+          manga = (await plugin.getMangaDetails(mangaId))!;
+          chapter = const Chapter(key: chapterId);
+        });
+
+        test('pages are indexed sequentially from 0', () async {
+          final List<Page> pages = await plugin.getPageList(manga, chapter);
+          check(pages).isNotEmpty();
+          for (var i = 0; i < pages.length; i++) {
+            check(pages[i].index).equals(i);
+          }
+        });
+
+        test('each page has a non-empty URL', () async {
+          final List<Page> pages = await plugin.getPageList(manga, chapter);
+          check(pages).isNotEmpty();
+          for (final page in pages) {
+            check(page.url).isNotNull();
+            check(page.url!).isNotEmpty();
+          }
+        });
+      });
+
+      group('getMangaList', () {
+        test('returns a MangaPageResult without throwing', () async {
+          final SourceListing listing = plugin.sourceInfo.listings[1];
+          final MangaPageResult result = await plugin.getMangaList(1, listing: listing);
+          check(result).isA<MangaPageResult>();
+          check(result.manga).isNotEmpty();
+        });
+
+        test('each result has non-empty key and title', () async {
+          final SourceListing listing = plugin.sourceInfo.listings[1];
+          final MangaPageResult result = await plugin.getMangaList(1, listing: listing);
+          check(result.manga).isNotEmpty();
+          for (final Manga m in result.manga) {
+            check(m.key).isNotEmpty();
+            check(m.title).isNotEmpty();
+          }
+        });
+      });
+
+      group('getListings', () {
+        test('returns a list (may be empty if plugin does not implement it)', () async {
+          final List<AidokuListing> listings = await plugin.getListings();
+          check(listings).isA<List<AidokuListing>>();
+          // get_dynamic_listings returns ["Library"] when is_logged_in() is true.
+          check(listings).isNotEmpty();
+        });
+
+        test('each listing has non-empty id and name', () async {
+          final List<AidokuListing> listings = await plugin.getListings();
+          for (final l in listings) {
+            check(l.id).isNotEmpty();
+            check(l.name).isNotEmpty();
+          }
+        });
+      });
+
+      group('getHome', () {
+        test(
+          'returns HomeLayout or null (null is acceptable if plugin does not implement it)',
+          () async {
+            final HomeLayout? home = await plugin.getHome();
+            // Acceptable: null (not implemented) or a valid HomeLayout.
+            if (home != null) {
+              check(home.components).isA<List<HomeComponent>>();
+            }
+          },
+        );
+      });
+    },
+  );
+}

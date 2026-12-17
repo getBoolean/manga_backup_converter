@@ -17,8 +17,7 @@ const Duration _defaultInteractionTimeout = Duration(minutes: 5);
 Future<List<Override>> startPlatformConversionOverrides() async {
   try {
     final Directory supportDir = await getApplicationSupportDirectory();
-    final storageRoot = Directory(p.join(supportDir.path, 'source_runtimes'))
-      ..createSync(recursive: true);
+    final storageRoot = Directory(p.join(supportDir.path, 'source_runtimes'))..createSync(recursive: true);
 
     final SourceOutcome<LocalSourceRuntimes> started;
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {

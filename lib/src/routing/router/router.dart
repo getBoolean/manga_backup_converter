@@ -35,32 +35,27 @@ GoRouter createRouter() {
       GoRoute(
         path: '/',
         name: RouteName.home.name,
-        builder: (BuildContext context, GoRouterState state) =>
-            const BackupStepPage(),
+        builder: (BuildContext context, GoRouterState state) => const BackupStepPage(),
         routes: <RouteBase>[
           GoRoute(
             path: 'convert/target',
             name: RouteName.convertTarget.name,
-            builder: (BuildContext context, GoRouterState state) =>
-                const TargetStepPage(),
+            builder: (BuildContext context, GoRouterState state) => const TargetStepPage(),
           ),
           GoRoute(
             path: 'convert/sources',
             name: RouteName.convertSources.name,
-            builder: (BuildContext context, GoRouterState state) =>
-                const SourcesStepPage(),
+            builder: (BuildContext context, GoRouterState state) => const SourcesStepPage(),
           ),
           GoRoute(
             path: 'convert/result',
             name: RouteName.convertResult.name,
-            builder: (BuildContext context, GoRouterState state) =>
-                const ResultStepPage(),
+            builder: (BuildContext context, GoRouterState state) => const ResultStepPage(),
           ),
           GoRoute(
             path: 'settings',
             name: RouteName.settings.name,
-            builder: (BuildContext context, GoRouterState state) =>
-                const SettingsRoute(),
+            builder: (BuildContext context, GoRouterState state) => const SettingsRoute(),
             routes: <RouteBase>[
               GoRoute(
                 path: 'settings/:id',

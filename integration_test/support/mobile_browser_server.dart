@@ -24,19 +24,17 @@ final class MobileBrowserTestServer {
     }
   }
 
-  static Future<MobileBrowserTestServer> start() async =>
-      MobileBrowserTestServer._(
-        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-      );
+  static Future<MobileBrowserTestServer> start() async => MobileBrowserTestServer._(
+    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+  );
 
   final HttpServer _a;
   final HttpServer _b;
   final List<Completer<void>> _held = <Completer<void>>[];
 
   /// Request headers of the last request per path (lower-case names).
-  final Map<String, Map<String, String>> lastHeaders =
-      <String, Map<String, String>>{};
+  final Map<String, Map<String, String>> lastHeaders = <String, Map<String, String>>{};
   bool _released = false;
 
   Uri url(String path) => Uri.parse('http://127.0.0.1:${_a.port}$path');
@@ -99,8 +97,7 @@ window.crossOriginFramePost = function (name, msg) {
     final String path = request.uri.path;
     final headers = <String, String>{};
     request.headers.forEach(
-      (String name, List<String> values) =>
-          headers[name.toLowerCase()] = values.join(', '),
+      (String name, List<String> values) => headers[name.toLowerCase()] = values.join(', '),
     );
     lastHeaders[path] = headers;
     final String body = await utf8.decoder.bind(request).join();
@@ -251,8 +248,7 @@ Future<void> verifyMobileBrowserConsistency({
   final navLanguage = jsonDecode(
     (await a.evaluate('navigator.language')).valueOrNull!,
   ) as String;
-  final String acceptLanguage =
-      server.lastHeaders['/page']!['accept-language'] ?? '';
+  final String acceptLanguage = server.lastHeaders['/page']!['accept-language'] ?? '';
   expect(
     acceptLanguage.toLowerCase(),
     startsWith(navLanguage.toLowerCase().split('-').first),

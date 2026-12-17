@@ -184,7 +184,7 @@ unlinked_spec.ds
 **/xcuserdata/
 
 # Source runner build output (U16 iOS runtime; staged payload is ignored by
-# packages/source_runtime_ios/runtime/.gitignore)
+# packages/platforms/source_runtime_ios/runtime/.gitignore)
 /tools/tachi-source-runner/ios/build*/
 
 # Windows
@@ -208,18 +208,18 @@ app.*.symbols
 !**/ios/**/default.mode2v3
 !**/ios/**/default.pbxuser
 !**/ios/**/default.perspectivev3
-/packages/mangabackupconverter_cli/.input_files
-/packages/mangabackupconverter_cli/.output_files
-packages/mangabackupconverter_cli/web/sqflite_sw.js
-packages/mangabackupconverter_cli/web/sqlite3.wasm
+/packages/converter/mangabackupconverter_cli/.input_files
+/packages/converter/mangabackupconverter_cli/.output_files
+packages/converter/mangabackupconverter_cli/web/sqflite_sw.js
+packages/converter/mangabackupconverter_cli/web/sqlite3.wasm
 .claude/settings.local.json
 
 # TeaVM build artifacts
-packages/jsoup/tool/teavm/target/
+packages/engines/jsoup/tool/teavm/target/
 
 # Git worktrees
 .worktrees/
 /.playwright-mcp
-/packages/scraper/rust/target
-/packages/jsoup_jni/mvn_jar
-/packages/jsoup_jni/mvn_java
+/packages/engines/scraper/rust/target
+__pycache__/
+custom_lint.log

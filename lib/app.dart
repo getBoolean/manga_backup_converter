@@ -1,11 +1,9 @@
 library;
 
-import 'package:accessibility_tools/accessibility_tools.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter_flavor/flutter_flavor.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mangabackupconverter/src/features/settings/application/settings_service.dart';
@@ -19,25 +17,9 @@ class App extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // final userJohnDoe = UserAccount(
-    //   name: Name(firstName: 'John', lastName: 'Doe'),
-    //   email: Email('test@gmail.com'),
-    //   id: Id('5646532'),
-    // );
-    // final userJohnDeer =
-    //     userJohnDoe.copyWith(name: Name(firstName: 'John', lastName: 'Deer'));
-    // userJohnDoe.mapValidity(
-    //   valid: (validUser) => debugPrint(validUser.toString()),
-    //   invalid: (invalidUser) => debugPrint(invalidUser.toString()),
-    // );
-    // userJohnDeer.mapValidity(
-    //   valid: (validUser) => debugPrint(validUser.toString()),
-    //   invalid: (invalidUser) => debugPrint(invalidUser.toString()),
-    // );
-
     final Settings settings = ref.watch(settingsServiceProvider);
 
-    final materialApp = RouterWidget(
+    return RouterWidget(
       builder: (BuildContext context, RouterConfig<Object> router) {
         return AppSettings(
           settings: settings,
@@ -46,11 +28,6 @@ class App extends ConsumerWidget {
             title: 'Manga Backup Converter',
             routerConfig: router,
             restorationScopeId: 'app',
-            // Theme config for FlexColorScheme version 7.3.x. Make sure you use
-            // same or higher package version, but still same major version. If
-            // you use a lower package version, some properties may not be
-            // supported. In that case remove them after copying this theme to
-            // your app.
             theme: FlexThemeData.light(
               colors: settings.lightTheme.light,
               surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
@@ -68,7 +45,6 @@ class App extends ConsumerWidget {
               ),
               visualDensity: FlexColorScheme.comfortablePlatformDensity,
               swapLegacyOnMaterial3: true,
-              // To use the Playground font, add GoogleFonts package and uncomment
               fontFamily: GoogleFonts.notoSans().fontFamily,
             ),
             darkTheme: FlexThemeData.dark(
@@ -88,31 +64,12 @@ class App extends ConsumerWidget {
               ),
               visualDensity: FlexColorScheme.comfortablePlatformDensity,
               swapLegacyOnMaterial3: true,
-              // To use the Playground font, add GoogleFonts package and uncomment
               fontFamily: GoogleFonts.notoSans().fontFamily,
             ),
             themeMode: settings.themeType.toThemeMode(),
-            builder: (BuildContext context, Widget? child) =>
-                AccessibilityTools(child: child),
           ),
         );
       },
-    );
-
-    // avoids nullcheck error in FlavorBanner() with no child
-    final bool showBanner =
-        !(FlavorConfig.instance.name == null ||
-            (FlavorConfig.instance.name?.isEmpty ?? true));
-
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Stack(
-        alignment: AlignmentDirectional.topEnd,
-        children: <Widget>[
-          materialApp,
-          if (settings.bannerEnabled && showBanner) const FlavorBanner(),
-        ],
-      ),
     );
   }
 }

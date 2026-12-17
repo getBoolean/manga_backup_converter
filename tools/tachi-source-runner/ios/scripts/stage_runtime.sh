@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stages the iOS source runtime payload into packages/source_runtime_ios/
+# Stages the iOS source runtime payload into packages/platforms/source_runtime_ios/
 # runtime/ as flat package assets plus layout.txt.
 #
 #   stage_runtime.sh iphonesimulator|iphoneos [--test]
@@ -48,7 +48,7 @@ case "$sdk" in
   *) echo "unknown sdk $sdk" >&2; exit 2 ;;
 esac
 image="$build/out/$sdk/java-home"
-dest="$repo_root/packages/source_runtime_ios/runtime"
+dest="$repo_root/packages/platforms/source_runtime_ios/runtime"
 worker_lib="$runner/build/install/tachi-source-runner/lib"
 [[ -f "$image/lib/modules" ]] || { echo "run build_runtime.sh package first" >&2; exit 1; }
 [[ -x "$host_java/bin/javac" ]] || { echo "run build_runtime.sh host first" >&2; exit 1; }

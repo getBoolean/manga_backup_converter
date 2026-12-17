@@ -46,21 +46,20 @@ final class AidokuQualification {
   final Map<String, dynamic>? defaults;
 }
 
-const List<AidokuQualification> aidokuQualificationSources =
-    <AidokuQualification>[
-      AidokuQualification(
-        'multi.mangadex',
-        'multi.mangadex-v12.aix',
-        '12',
-        mangaId: 'ed996855-70de-449f-bba2-e8e24224c14d',
-        // Same seeded login default as the desktop tests and the capture run.
-        defaults: <String, dynamic>{
-          'login': <int>[2, 0x7B, 0x7D],
-        },
-      ),
-      AidokuQualification('en.weebcentral', 'en.weebcentral-v6.aix', '6'),
-      AidokuQualification('multi.mangafire', 'multi.mangafire-v8.aix', '8'),
-    ];
+const List<AidokuQualification> aidokuQualificationSources = <AidokuQualification>[
+  AidokuQualification(
+    'multi.mangadex',
+    'multi.mangadex-v12.aix',
+    '12',
+    mangaId: 'ed996855-70de-449f-bba2-e8e24224c14d',
+    // Same seeded login default as the desktop tests and the capture run.
+    defaults: <String, dynamic>{
+      'login': <int>[2, 0x7B, 0x7D],
+    },
+  ),
+  AidokuQualification('en.weebcentral', 'en.weebcentral-v6.aix', '6'),
+  AidokuQualification('multi.mangafire', 'multi.mangafire-v8.aix', '8'),
+];
 
 /// A client that fails every request: synthetic modules must not touch the
 /// network, and nothing may fall through to a real client.
@@ -124,8 +123,7 @@ final class AidokuSyntheticArtifact implements VerifiedArtifact {
   final Uint8List bytes;
 
   @override
-  ArtifactBinding get binding =>
-      const ArtifactBinding(sha256: 'synthetic', kind: 'aix', version: '1');
+  ArtifactBinding get binding => const ArtifactBinding(sha256: 'synthetic', kind: 'aix', version: '1');
 
   @override
   Future<Uint8List> readVerified() async => bytes;
@@ -167,19 +165,13 @@ void registerAidokuQualificationCases({
               ? null
               : (_) => <String, dynamic>{
                   for (final MapEntry<String, dynamic> e in q.defaults!.entries)
-                    e.key: e.value is List<int>
-                        ? Uint8List.fromList(e.value as List<int>)
-                        : e.value,
+                    e.key: e.value is List<int> ? Uint8List.fromList(e.value as List<int>) : e.value,
                 },
         );
         final ArtifactLease lease = await admit(q);
         final settings = SettingsSnapshot();
         final SourcePackage package = await capturePrints(
-          () async =>
-              (await provider
-                      .openPackage(lease, settings)
-                      .timeout(aidokuNoHang))
-                  .valueOrNull!,
+          () async => (await provider.openPackage(lease, settings).timeout(aidokuNoHang)).valueOrNull!,
         );
         try {
           final SourceSession session = package.sessions.single;
@@ -187,9 +179,7 @@ void registerAidokuQualificationCases({
           expect(session.identity.artifact, lease.binding);
 
           final SourceOutcome<SearchPage> searched = await capturePrints(
-            () => session
-                .search(const SearchRequest(query: 'Onimai'))
-                .timeout(aidokuNoHang),
+            () => session.search(const SearchRequest(query: 'Onimai')).timeout(aidokuNoHang),
           );
           final SearchPage page = searched.valueOrNull!;
           expect(page.hits, isNotEmpty);
@@ -216,8 +206,7 @@ void registerAidokuQualificationCases({
           expect(
             printed.where((String l) => l.contains('HTML parser unavailable')),
             isEmpty,
-            reason:
-                'the $htmlBackendLabel HTML backend must load in the WASM isolate',
+            reason: 'the $htmlBackendLabel HTML backend must load in the WASM isolate',
           );
         } finally {
           await package.close();
@@ -277,11 +266,9 @@ void registerAidokuQualificationCases({
   );
 
   Future<SourceSession> openSynthetic(Uint8List aix, http.Client client) async {
-    final SourcePackage package =
-        (await register(
-              client,
-            ).openPackage(AidokuSyntheticArtifact(aix), SettingsSnapshot()))
-            .valueOrNull!;
+    final SourcePackage package = (await register(
+      client,
+    ).openPackage(AidokuSyntheticArtifact(aix), SettingsSnapshot())).valueOrNull!;
     addTearDown(package.close);
     return package.sessions.single;
   }
@@ -294,11 +281,8 @@ void registerAidokuQualificationCases({
         aidokuNoNetworkClient,
       );
       for (var i = 0; i < 2; i++) {
-        final SourceFailure? failure =
-            (await session
-                    .search(const SearchRequest(query: 'x'))
-                    .timeout(aidokuNoHang))
-                .failureOrNull;
+        final SourceFailure? failure = (await session.search(const SearchRequest(query: 'x')).timeout(aidokuNoHang))
+            .failureOrNull;
         expect(failure, isA<SourceErrorFailure>());
         expect(failure!.message, contains('unreachable'));
       }
@@ -313,11 +297,8 @@ void registerAidokuQualificationCases({
         aidokuNoNetworkClient,
       );
       for (var i = 0; i < 2; i++) {
-        final SourceFailure? failure =
-            (await session
-                    .search(const SearchRequest(query: 'x'))
-                    .timeout(aidokuNoHang))
-                .failureOrNull;
+        final SourceFailure? failure = (await session.search(const SearchRequest(query: 'x')).timeout(aidokuNoHang))
+            .failureOrNull;
         expect(failure, isA<RuntimeUnavailableFailure>());
       }
     },
@@ -334,17 +315,14 @@ void registerAidokuQualificationCases({
     const calls = 5;
     for (var i = 0; i < calls; i++) {
       await capturePrints(
-        () => session
-            .search(const SearchRequest(query: 'x'))
-            .timeout(aidokuNoHang),
+        () => session.search(const SearchRequest(query: 'x')).timeout(aidokuNoHang),
       );
     }
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final List<String> values = printed
         .where((String l) => l.startsWith('[wasm] [aidoku] '))
         .map(
-          (String l) =>
-              l.split('\n').first.substring('[wasm] [aidoku] '.length),
+          (String l) => l.split('\n').first.substring('[wasm] [aidoku] '.length),
         )
         .toList();
     expect(values, <String>[for (var i = 1; i <= calls; i++) 'value-$i']);

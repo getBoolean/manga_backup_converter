@@ -117,9 +117,8 @@ Future<List<PluginSearchResult>> _search(
   return hits;
 }
 
-PluginSearchResult? _onimai(List<PluginSearchResult> hits) => hits
-    .where((PluginSearchResult r) => r.title.toLowerCase().contains('onimai'))
-    .firstOrNull;
+PluginSearchResult? _onimai(List<PluginSearchResult> hits) =>
+    hits.where((PluginSearchResult r) => r.title.toLowerCase().contains('onimai')).firstOrNull;
 
 /// [deadline] bounds the Tachi `busy` loop: short for the programmatic
 /// cases, long enough for the real cases to background the app by hand
@@ -201,10 +200,7 @@ Future<PluginSearchResult?> _backgroundDuringSearch(
 void _expectNamedOutcome(List<String> events) {
   expect(events, contains('held:$_backgrounded'), reason: '$events');
   final int ms = int.parse(
-    events
-        .firstWhere((String e) => e.startsWith('held-answered-ms:'))
-        .split(':')
-        .last,
+    events.firstWhere((String e) => e.startsWith('held-answered-ms:')).split(':').last,
   );
   expect(
     ms,
@@ -237,8 +233,7 @@ void registerBackgroundCases() {
                 hold,
                 onSearch,
                 events,
-                background: () async =>
-                    h.runtimes.appForeground!.setBackgroundedOverride(true),
+                background: () async => h.runtimes.appForeground!.setBackgroundedOverride(true),
                 foreground: () async {},
                 resume: false,
               ),
@@ -288,10 +283,8 @@ void registerBackgroundCases() {
                 hold,
                 onSearch,
                 events,
-                background: () async =>
-                    h.runtimes.appForeground!.setBackgroundedOverride(true),
-                foreground: () async =>
-                    h.runtimes.appForeground!.setBackgroundedOverride(null),
+                background: () async => h.runtimes.appForeground!.setBackgroundedOverride(true),
+                foreground: () async => h.runtimes.appForeground!.setBackgroundedOverride(null),
                 resume: true,
               ),
             );

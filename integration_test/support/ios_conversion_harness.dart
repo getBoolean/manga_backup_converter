@@ -106,7 +106,7 @@ final class IosConversionHarness extends ConversionHarness {
       interactionTimeout: const Duration(seconds: 30),
       client: fixtureCatalogClient(
         aidokuAix: File(
-          '$repoRoot/packages/aidoku_plugin_loader/test/aidoku/fixtures/en.weebcentral-v6.aix',
+          '$repoRoot/packages/sources/aidoku_plugin_loader/test/aidoku/fixtures/en.weebcentral-v6.aix',
         ),
         inkdex: Directory('${paperback.path}/inkdex-0.9'),
       ),
@@ -130,11 +130,9 @@ final class IosConversionHarness extends ConversionHarness {
         print('U15_LOG $line');
       },
     );
-    final SourceOutcome<IosSourceRuntimes> started =
-        await IosSourceRuntimes.start(config);
+    final SourceOutcome<IosSourceRuntimes> started = await IosSourceRuntimes.start(config);
     final IosSourceRuntimes runtimes =
-        started.valueOrNull ??
-        (throw StateError('iOS runtimes: ${started.failureOrNull}'));
+        started.valueOrNull ?? (throw StateError('iOS runtimes: ${started.failureOrNull}'));
     return IosConversionHarness._(root, runtimes, aidokuSite, logs);
   }
 

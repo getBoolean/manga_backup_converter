@@ -12,13 +12,7 @@ part of 'themes.dart';
 @ProviderFor(themes)
 final themesProvider = ThemesProvider._();
 
-final class ThemesProvider
-    extends
-        $FunctionalProvider<
-          List<FlexSchemeData>,
-          List<FlexSchemeData>,
-          List<FlexSchemeData>
-        >
+final class ThemesProvider extends $FunctionalProvider<List<FlexSchemeData>, List<FlexSchemeData>, List<FlexSchemeData>>
     with $Provider<List<FlexSchemeData>> {
   ThemesProvider._()
     : super(

@@ -12,8 +12,7 @@ part of 'settings_repository.dart';
 @ProviderFor(SettingsRepository)
 final settingsRepositoryProvider = SettingsRepositoryProvider._();
 
-final class SettingsRepositoryProvider
-    extends $NotifierProvider<SettingsRepository, Settings> {
+final class SettingsRepositoryProvider extends $NotifierProvider<SettingsRepository, Settings> {
   SettingsRepositoryProvider._()
     : super(
         from: null,
@@ -41,8 +40,7 @@ final class SettingsRepositoryProvider
   }
 }
 
-String _$settingsRepositoryHash() =>
-    r'4653af021f950492e990562f57c3e401d947f0e9';
+String _$settingsRepositoryHash() => r'4653af021f950492e990562f57c3e401d947f0e9';
 
 abstract class _$SettingsRepository extends $Notifier<Settings> {
   Settings build();
@@ -50,14 +48,7 @@ abstract class _$SettingsRepository extends $Notifier<Settings> {
   @override
   WhenComplete runBuild() {
     final ref = this.ref as $Ref<Settings, Settings>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<Settings, Settings>,
-              Settings,
-              Object?,
-              Object?
-            >;
+    final element = ref.element as $ClassProviderElement<AnyNotifier<Settings, Settings>, Settings, Object?, Object?>;
     return element.handleCreate(ref, build);
   }
 }

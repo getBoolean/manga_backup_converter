@@ -1,0 +1,28 @@
+name: paperback_plugin_loader
+description: >-
+  Paperback source host: QuickJS runtimes with an asynchronous promise bridge,
+  resource limits, and a protocol v1 desktop worker (KTD2, KTD6).
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+
+dependencies:
+  crypto: ^3.0.8
+  http: ^1.2.0
+  meta: ^1.12.0
+  quickjs:
+    path: ../../engines/quickjs
+  source_runtime:
+    path: ../source_runtime
+dev_dependencies:
+  app_lints:
+    path: ../../dev/app_lints
+  checks: ^0.3.0
+  desktop_webview:
+    path: ../../platforms/desktop_webview
+  source_runtime_testing:
+    path: ../../dev/source_runtime_testing
+  test: ^1.24.0

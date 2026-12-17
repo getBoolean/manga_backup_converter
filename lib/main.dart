@@ -25,8 +25,7 @@ void main() async {
   if (const String.fromEnvironment('USE_PATH_URL_STRATEGY') == 'true') {
     usePathUrlStrategy();
   }
-  final List<Override> conversionOverrides =
-      await startPlatformConversionOverrides();
+  final List<Override> conversionOverrides = await startPlatformConversionOverrides();
 
   runApp(
     ProviderScope(

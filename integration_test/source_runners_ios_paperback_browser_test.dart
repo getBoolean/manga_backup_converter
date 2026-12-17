@@ -30,8 +30,8 @@ import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_testing/source_runtime_testing.dart';
 
-import '../packages/paperback_plugin_loader/test/support/in_app_support.dart';
-import '../packages/paperback_plugin_loader/test/support/paperback_scenarios.dart';
+import '../packages/sources/paperback_plugin_loader/test/support/in_app_support.dart';
+import '../packages/sources/paperback_plugin_loader/test/support/paperback_scenarios.dart';
 import 'support/mobile_browser_server.dart';
 import 'support/paperback_device_cases.dart';
 
@@ -48,15 +48,14 @@ final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 /// loopback server.
 const Set<String> _loopback = <String>{'127.0.0.1'};
 
-InAppWebViewBrowserPort _port({bool allowInteraction = false}) =>
-    InAppWebViewBrowserPort(
-      config: InAppWebViewBrowserConfig(
-        allowInteraction: allowInteraction,
-        navigatorKey: _navKey,
-        offlineAllowedHosts: _loopback,
-        onLog: print,
-      ),
-    );
+InAppWebViewBrowserPort _port({bool allowInteraction = false}) => InAppWebViewBrowserPort(
+  config: InAppWebViewBrowserConfig(
+    allowInteraction: allowInteraction,
+    navigatorKey: _navKey,
+    offlineAllowedHosts: _loopback,
+    onLog: print,
+  ),
+);
 
 /// The contract harness. [interactive] lets sessions present the visible
 /// interaction sheet (protocol 1.3 completion cases); the simulated user
@@ -77,8 +76,7 @@ final class _WkHarness implements InteractiveBrowserPortHarness {
   Future<void> closeInteractionWindow() async {
     final watch = Stopwatch()..start();
     while (watch.elapsed < const Duration(seconds: 10)) {
-      for (final InAppWebViewBrowserSession s
-          in _current?.sessions ?? const <InAppWebViewBrowserSession>{}) {
+      for (final InAppWebViewBrowserSession s in _current?.sessions ?? const <InAppWebViewBrowserSession>{}) {
         if (s.isShowingInteraction) {
           // Let the sheet finish presenting, as a user would.
           await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -157,8 +155,7 @@ Future<void> _waitUntil(
 );
 
 void main() {
-  final IntegrationTestWidgetsFlutterBinding binding =
-      IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final IntegrationTestWidgetsFlutterBinding binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   setUpAll(() async {
@@ -445,9 +442,7 @@ void main() {
               port: port,
               interactionTimeout: const Duration(seconds: 5),
               resolveSource: (String? packageId, String sourceId) =>
-                  packageId == tachi.packageId && sourceId == tachi.sourceId
-                  ? tachi
-                  : null,
+                  packageId == tachi.packageId && sourceId == tachi.sourceId ? tachi : null,
               onLog: print,
             )
             ..emitEvent = (
@@ -467,8 +462,7 @@ void main() {
           cancel: CancellationToken.none,
         ),
       );
-      Uint8List ok(SourceOutcome<Uint8List> o) =>
-          (o as SourceSuccess<Uint8List>).value;
+      Uint8List ok(SourceOutcome<Uint8List> o) => (o as SourceSuccess<Uint8List>).value;
       try {
         final String session = HostBrowserOpenResponse.fromBuffer(
           ok(
@@ -523,8 +517,7 @@ void main() {
         );
         final messages = <String>[
           for (final (String op, Uint8List p) in events)
-            if (op == BrowserReverseBridge.messageOp)
-              HostBrowserMessageEvent.fromBuffer(p).message,
+            if (op == BrowserReverseBridge.messageOp) HostBrowserMessageEvent.fromBuffer(p).message,
         ];
         expect(messages, <String>['solved']);
         ok(

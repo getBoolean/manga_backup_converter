@@ -1,10 +1,10 @@
-import 'package:constants/constants.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 /// Labels for the 4 routed conversion wizard steps.
 enum ConversionStep {
@@ -123,19 +123,13 @@ class ConversionStepScaffold extends StatelessWidget {
                     }
                     return Row(
                       children: <Widget>[
-                        for (
-                          int i = 0;
-                          i < visibleSteps.length;
-                          i++
-                        ) ...<Widget>[
+                        for (int i = 0; i < visibleSteps.length; i++) ...<Widget>[
                           if (i > 0)
                             Expanded(
                               child: Container(
                                 height: 1,
                                 margin: ph12,
-                                color: i <= activeIndex
-                                    ? colors.primary
-                                    : colors.outlineVariant,
+                                color: i <= activeIndex ? colors.primary : colors.outlineVariant,
                               ),
                             ),
                           _StepItem(

@@ -19,8 +19,7 @@ class AppSettings extends InheritedModel<String> {
   }
 
   @override
-  bool updateShouldNotify(AppSettings oldWidget) =>
-      settings != oldWidget.settings;
+  bool updateShouldNotify(AppSettings oldWidget) => settings != oldWidget.settings;
 
   @override
   bool updateShouldNotifyDependent(

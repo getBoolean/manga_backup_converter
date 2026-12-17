@@ -110,8 +110,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
              :final AndroidAidokuBackend value,
            ) =>
              SourceSuccess<SourceProvider>(gate.provider(value.provider)),
-           SourceFailed<AndroidAidokuBackend>(:final SourceFailure failure) =>
-             SourceFailed<SourceProvider>(failure),
+           SourceFailed<AndroidAidokuBackend>(:final SourceFailure failure) => SourceFailed<SourceProvider>(failure),
          },
          browserPort: browser,
        );
@@ -132,16 +131,13 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
         ),
       );
     }
-    final SourceOutcome<AndroidAidokuBackend> aidoku =
-        AndroidAidokuBackend.register(
-          AidokuSourceProvider(httpClient: config.aidokuSiteClient),
-        );
-    final SourceFailure? paperback =
-        AndroidPaperbackBackend.checkNativeLibrary();
+    final SourceOutcome<AndroidAidokuBackend> aidoku = AndroidAidokuBackend.register(
+      AidokuSourceProvider(httpClient: config.aidokuSiteClient),
+    );
+    final SourceFailure? paperback = AndroidPaperbackBackend.checkNativeLibrary();
     // The one lifecycle signal: the gate hears it before the port does.
     final gate = BackgroundGate();
-    final SourceOutcome<AndroidAppForeground> started =
-        AndroidAppForeground.start();
+    final SourceOutcome<AndroidAppForeground> started = AndroidAppForeground.start();
     final AndroidAppForeground? foreground = started.valueOrNull;
     if (foreground == null) {
       config.onLog?.call(
@@ -161,9 +157,7 @@ final class AndroidSourceRuntimes extends LocalSourceRuntimes {
     } else {
       browser.bindToAppLifecycle();
     }
-    final PaperbackRuntimeLimits limits =
-        config.paperbackLimits ??
-        await PaperbackRuntimeLimits.forCurrentDevice();
+    final PaperbackRuntimeLimits limits = config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
     config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<AndroidSourceRuntimes>(
       AndroidSourceRuntimes._(

@@ -55,8 +55,7 @@ final RegExp licenseFileName = RegExp(
   caseSensitive: false,
 );
 
-String _canonical(String root, String id) =>
-    p.join(root, 'scripts', 'licenses', '$id.txt');
+String _canonical(String root, String id) => p.join(root, 'scripts', 'licenses', '$id.txt');
 
 /// The crates of [manifest]'s tree linked for any of [triples], with their
 /// licence texts. Crates under [ownCrates] (directory prefix -> licence file)
@@ -86,13 +85,10 @@ Future<List<Component>> rustComponents({
     }
     final meta = jsonDecode(r.stdout as String) as Map<String, Object?>;
     final linked = <String>{
-      for (final Object? n
-          in (meta['resolve']! as Map<String, Object?>)['nodes']!
-              as List<Object?>)
+      for (final Object? n in (meta['resolve']! as Map<String, Object?>)['nodes']! as List<Object?>)
         (n! as Map<String, Object?>)['id']! as String,
     };
-    for (final Map<String, Object?> pkg
-        in (meta['packages']! as List<Object?>).cast<Map<String, Object?>>()) {
+    for (final Map<String, Object?> pkg in (meta['packages']! as List<Object?>).cast<Map<String, Object?>>()) {
       if (linked.contains(pkg['id'])) {
         packages['${pkg['name']} ${pkg['version']}'] = pkg;
       }
@@ -115,8 +111,7 @@ Future<List<Component>> rustComponents({
     ]..sort((File a, File b) => a.path.compareTo(b.path));
     final String? ownedLicense = owned.entries
         .where(
-          (MapEntry<String, String> e) =>
-              p.equals(dir, e.key) || p.isWithin(e.key, dir),
+          (MapEntry<String, String> e) => p.equals(dir, e.key) || p.isWithin(e.key, dir),
         )
         .map((MapEntry<String, String> e) => e.value)
         .firstOrNull;
@@ -130,16 +125,14 @@ Future<List<Component>> rustComponents({
       how = p.relative(f.path, from: root);
     } else if (published.isNotEmpty) {
       texts = <LicenseText>[
-        for (final f in published)
-          LicenseText(p.basename(f.path), _readText(f), source: f),
+        for (final f in published) LicenseText(p.basename(f.path), _readText(f), source: f),
       ];
       how = published.map((File f) => p.basename(f.path)).join(', ');
     } else {
       final List<String> ids = licencesToShip(root, declared, name, version);
-      final String authors =
-          (pkg['authors'] as List<Object?>? ?? const <Object?>[])
-              .map((Object? a) => '$a'.replaceAll(RegExp(r'\s*<[^>]*>'), ''))
-              .join(', ');
+      final String authors = (pkg['authors'] as List<Object?>? ?? const <Object?>[])
+          .map((Object? a) => '$a'.replaceAll(RegExp(r'\s*<[^>]*>'), ''))
+          .join(', ');
       texts = <LicenseText>[
         for (final id in ids)
           LicenseText(
@@ -152,8 +145,7 @@ Future<List<Component>> rustComponents({
             ),
           ),
       ];
-      how =
-          'canonical ${ids.join(', ')} text (the crate publishes no licence file)';
+      how = 'canonical ${ids.join(', ')} text (the crate publishes no licence file)';
     }
     result.add(
       Component(
@@ -207,5 +199,4 @@ List<String> licencesToShip(
 
 /// A published licence file as text; a file that is not valid UTF-8 (an old
 /// Latin-1 notice) keeps its readable parts instead of failing the build.
-String _readText(File f) =>
-    utf8.decode(f.readAsBytesSync(), allowMalformed: true);
+String _readText(File f) => utf8.decode(f.readAsBytesSync(), allowMalformed: true);
