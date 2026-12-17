@@ -268,7 +268,9 @@ melos:
       packageFilters:
         dirExists: test
         dependsOn: test
-        noDependsOn: flutter jni
+        noDependsOn:
+          - flutter
+          - jni
         ignore:
           - web_wasm_runner
           - swiftsoup
@@ -331,7 +333,9 @@ melos:
       packageFilters:
         dirExists: test
         dependsOn: test
-        noDependsOn: flutter jni
+        noDependsOn:
+          - flutter
+          - jni
         ignore:
           - web_wasm_runner
           - swiftsoup
