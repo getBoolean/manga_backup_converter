@@ -102,7 +102,7 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }})
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: [analyze]
     runs-on: ${{ matrix.os }}
     strategy:
