@@ -1,9 +1,9 @@
-import 'package:constants/constants.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mangabackupconverter/src/features/initialization/application/app_startup.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 class AppStartupWidget extends ConsumerWidget {
   const AppStartupWidget({required this.onLoaded, super.key});
@@ -51,9 +51,7 @@ class AppStartupLoadingWidget extends StatelessWidget {
               context,
             );
             return ColoredBox(
-              color: brightness == Brightness.dark
-                  ? Colors.black87
-                  : Colors.white,
+              color: brightness == Brightness.dark ? Colors.black87 : Colors.white,
               child: const SizedBox.expand(),
             );
           },

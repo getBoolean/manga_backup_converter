@@ -7,27 +7,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:mangabackupconverter/src/features/initialization/application/info_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:super_clipboard/super_clipboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class AboutSettingsScreen extends ConsumerStatefulWidget {
   const AboutSettingsScreen({super.key});
 
   @override
-  ConsumerState<ConsumerStatefulWidget> createState() =>
-      _AboutSettingsScreenState();
+  ConsumerState<ConsumerStatefulWidget> createState() => _AboutSettingsScreenState();
 }
 
 class _AboutSettingsScreenState extends ConsumerState<AboutSettingsScreen> {
   static final Logger _log = Logger('AboutSettingsScreen');
-
-  late SystemClipboard? clipboard;
-
-  @override
-  void initState() {
-    super.initState();
-    clipboard = SystemClipboard.instance;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,20 +35,16 @@ class _AboutSettingsScreenState extends ConsumerState<AboutSettingsScreen> {
               title: const Text('Version'),
               leading: const Icon(Icons.info),
               subtitle: Text(versionId),
-              onTap: clipboard == null
-                  ? null
-                  : () async {
-                      final item = DataWriterItem();
-                      item.add(Formats.plainText(versionId));
-                      await clipboard?.write(<DataWriterItem>[item]);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Version copied to clipboard'),
-                          ),
-                        );
-                      }
-                    },
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: versionId));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Version copied to clipboard'),
+                    ),
+                  );
+                }
+              },
             ),
             ListTile(
               title: const Text('Open Source Licenses'),

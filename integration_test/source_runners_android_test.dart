@@ -72,10 +72,9 @@ void main() {
     http.Client client, {
     AidokuDefaultsMapper? defaultsFor,
   }) {
-    final SourceOutcome<AndroidAidokuBackend> backend =
-        AndroidAidokuBackend.register(
-          AidokuSourceProvider(httpClient: client, defaultsFor: defaultsFor),
-        );
+    final SourceOutcome<AndroidAidokuBackend> backend = AndroidAidokuBackend.register(
+      AidokuSourceProvider(httpClient: client, defaultsFor: defaultsFor),
+    );
     expect(
       backend.failureOrNull,
       isNull,
@@ -98,14 +97,13 @@ void main() {
     '1. backend registration loads wasm3 and scraper in the app process',
     (_) async {
       final loaded = <String>[];
-      final SourceOutcome<AndroidAidokuBackend> backend =
-          AndroidAidokuBackend.register(
-            AidokuSourceProvider(httpClient: aidokuNoNetworkClient),
-            loadLibrary: (String name) {
-              DynamicLibrary.open(name);
-              loaded.add(name);
-            },
-          );
+      final SourceOutcome<AndroidAidokuBackend> backend = AndroidAidokuBackend.register(
+        AidokuSourceProvider(httpClient: aidokuNoNetworkClient),
+        loadLibrary: (String name) {
+          DynamicLibrary.open(name);
+          loaded.add(name);
+        },
+      );
       expect(backend.failureOrNull, isNull);
       expect(loaded, aidokuNativeLibraries);
     },
@@ -166,8 +164,7 @@ final class _TachiStack {
   }) {
     copyFixtureAssetDirectory('_shared_bodies');
     captures = <TachiCapture>[
-      for (final String name in _tachiPackages)
-        TachiCapture(Directory(copyFixtureAssetDirectory(name))),
+      for (final String name in _tachiPackages) TachiCapture(Directory(copyFixtureAssetDirectory(name))),
     ];
     repository = FixtureRepository(
       baseUrl: keiyoushiRepository,
@@ -185,8 +182,7 @@ final class _TachiStack {
         name: 'U11 fixtures',
         fingerprint: summary['signingKeyFingerprint']! as String,
         captures: <TachiCapture>[
-          for (final String pkg
-              in (summary['packages']! as Map<String, Object?>).keys)
+          for (final String pkg in (summary['packages']! as Map<String, Object?>).keys)
             TachiCapture(Directory('$dir/$pkg')),
         ],
       );
@@ -227,9 +223,7 @@ final class _TachiStack {
   final List<String> logs = <String>[];
 
   FixtureRepository _repositoryOf(String packageId) =>
-      packageId.startsWith('fixture.android.')
-      ? fixtureRepository!
-      : repository;
+      packageId.startsWith('fixture.android.') ? fixtureRepository! : repository;
 
   /// The approved trust anchor of [packageId]'s repository.
   TachiTrustIdentity trustOf(String packageId) {
@@ -240,8 +234,7 @@ final class _TachiStack {
     );
   }
 
-  Future<WorkerSupervisor> supervisor() async =>
-      _ok(await scope.worker(), 'worker start');
+  Future<WorkerSupervisor> supervisor() async => _ok(await scope.worker(), 'worker start');
 
   Future<TachiPackageListing> listing(String packageId) async {
     final FixtureRepository r = _repositoryOf(packageId);
@@ -280,9 +273,7 @@ final class _TachiStack {
   Future<TachiSourcePackage> open(
     TachiPackageListing l, {
     SettingsSnapshot? settings,
-  }) async =>
-      _ok(await tryOpen(l, settings: settings), 'open ${l.packageId}')
-          as TachiSourcePackage;
+  }) async => _ok(await tryOpen(l, settings: settings), 'open ${l.packageId}') as TachiSourcePackage;
 
   Future<TachiSourcePackage> openId(
     String packageId, {
@@ -290,12 +281,9 @@ final class _TachiStack {
   }) async => open(await listing(packageId), settings: settings);
 
   /// The session the desktop captured proof searched (or a fixture's first source).
-  TachiSourceSession first(TachiSourcePackage package, TachiPackageListing l) =>
-      package.sessions.firstWhere(
-        (TachiSourceSession s) =>
-            s.identity.sourceId ==
-            (_tachiSearched[l.packageId] ?? l.sources.first.id.decimal),
-      );
+  TachiSourceSession first(TachiSourcePackage package, TachiPackageListing l) => package.sessions.firstWhere(
+    (TachiSourceSession s) => s.identity.sourceId == (_tachiSearched[l.packageId] ?? l.sources.first.id.decimal),
+  );
 
   Future<void> close() => scope.close();
 }
@@ -328,55 +316,58 @@ void _tachiCases() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
-  test('tachi: three pinned APKs load in one service with exact source IDs and replay search/details/chapters', () async {
-    final stack = _TachiStack(root);
-    try {
-      final WorkerSupervisor supervisor = await stack.supervisor();
-      final HandshakeResponse handshake = supervisor.handshake!;
-      expect(handshake.worker, 'tachi-android');
-      expect(
-        handshake.pid,
-        isNot(pid),
-        reason: 'the worker runs in the :source_runtime process, not the app',
-      );
-      for (final TachiCapture capture in stack.captures) {
-        final TachiPackageListing l = await stack.listing(capture.packageId);
-        final TachiSourcePackage package = await stack.open(l);
-        final loaded = <String>{
-          for (final TachiSourceSession s in package.sessions)
-            s.identity.sourceId,
-        };
-        final indexed = <String>{
-          for (final TachiIndexSource s in l.sources) s.id.decimal,
-        };
+  test(
+    'tachi: three pinned APKs load in one service with exact source IDs and replay search/details/chapters',
+    () async {
+      final stack = _TachiStack(root);
+      try {
+        final WorkerSupervisor supervisor = await stack.supervisor();
+        final HandshakeResponse handshake = supervisor.handshake!;
+        expect(handshake.worker, 'tachi-android');
         expect(
-          loaded,
-          indexed,
-          reason: '${l.packageId}: enumerated source IDs equal the index',
+          handshake.pid,
+          isNot(pid),
+          reason: 'the worker runs in the :source_runtime process, not the app',
         );
-        expect(package.sessions, hasLength(l.sources.length));
-        final TachiSourceSession session = stack.first(package, l);
-        final SearchPage page = _ok(
-          await session.search(const SearchRequest(query: 'Onimai')),
-          'search',
+        for (final TachiCapture capture in stack.captures) {
+          final TachiPackageListing l = await stack.listing(capture.packageId);
+          final TachiSourcePackage package = await stack.open(l);
+          final loaded = <String>{
+            for (final TachiSourceSession s in package.sessions) s.identity.sourceId,
+          };
+          final indexed = <String>{
+            for (final TachiIndexSource s in l.sources) s.id.decimal,
+          };
+          expect(
+            loaded,
+            indexed,
+            reason: '${l.packageId}: enumerated source IDs equal the index',
+          );
+          expect(package.sessions, hasLength(l.sources.length));
+          final TachiSourceSession session = stack.first(package, l);
+          final SearchPage page = _ok(
+            await session.search(const SearchRequest(query: 'Onimai')),
+            'search',
+          );
+          expect(page.hits, isNotEmpty);
+          final MangaSnapshot snapshot = _ok(
+            await session.fetchManga(page.hits.first.ref.withHandle(null)),
+            'details',
+          );
+          expect(snapshot.ref.mangaId, page.hits.first.ref.mangaId);
+          expect(snapshot.chapters, isNotEmpty);
+        }
+        expect(
+          stack.logs.where((String l) => l.contains('capture miss')),
+          isEmpty,
+          reason: 'every request was served from the captures',
         );
-        expect(page.hits, isNotEmpty);
-        final MangaSnapshot snapshot = _ok(
-          await session.fetchManga(page.hits.first.ref.withHandle(null)),
-          'details',
-        );
-        expect(snapshot.ref.mangaId, page.hits.first.ref.mangaId);
-        expect(snapshot.chapters, isNotEmpty);
+      } finally {
+        await stack.close();
       }
-      expect(
-        stack.logs.where((String l) => l.contains('capture miss')),
-        isEmpty,
-        reason: 'every request was served from the captures',
-      );
-    } finally {
-      await stack.close();
-    }
-  }, timeout: _tachiTimeout);
+    },
+    timeout: _tachiTimeout,
+  );
 
   test('tachi: two repositories share one service with distinct loaders; duplicate source IDs are rejected', () async {
     final stack = _TachiStack(root, fixtures: true);
@@ -523,11 +514,11 @@ void _tachiCases() {
       );
       // Queued behind the loop (pool size 1); its deadline runs from its own dispatch, not from queueing.
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      final Future<SourceOutcome<SearchPage>> queued = weeb.sessions.single
-          .search(const SearchRequest(query: 'Onimai'));
+      final Future<SourceOutcome<SearchPage>> queued = weeb.sessions.single.search(
+        const SearchRequest(query: 'Onimai'),
+      );
 
-      final SourceFailure loopFailure = (await looping.timeout(_noHang))
-          .failureOrNull!;
+      final SourceFailure loopFailure = (await looping.timeout(_noHang)).failureOrNull!;
       final SearchPage after = _ok(
         await queued.timeout(_noHang),
         'queued search across the restart',
@@ -540,9 +531,7 @@ void _tachiCases() {
       );
       expect(after.hits, isNotEmpty);
 
-      final WorkerRestartedEvent restart = supervisor.events
-          .whereType<WorkerRestartedEvent>()
-          .single;
+      final WorkerRestartedEvent restart = supervisor.events.whereType<WorkerRestartedEvent>().single;
       expect(
         restart.requeued,
         isNot(contains('search')),
@@ -563,9 +552,7 @@ void _tachiCases() {
       expect(busyHits.hits.single.title, 'ok:plain');
       var maxGap = 0;
       for (var i = 1; i < ticks.length; i++) {
-        maxGap = ticks[i] - ticks[i - 1] > maxGap
-            ? ticks[i] - ticks[i - 1]
-            : maxGap;
+        maxGap = ticks[i] - ticks[i - 1] > maxGap ? ticks[i] - ticks[i - 1] : maxGap;
       }
       expect(
         maxGap,
@@ -577,129 +564,138 @@ void _tachiCases() {
     }
   }, timeout: _tachiTimeout);
 
-  test('tachi: a seeded password and an extension-written token never reach shared_prefs or other app storage', () async {
-    final stack = _TachiStack(root, fixtures: true);
-    final password = 'u11-secret-${DateTime.now().microsecondsSinceEpoch}';
-    try {
-      final TachiSourcePackage prefs = await stack.openId(
-        'fixture.android.prefs',
-        settings: SettingsSnapshot(
-          secrets: <String, String>{'password': password},
-        ),
-      );
-      final TachiSourceSession session = prefs.sessions.single;
-      final SearchPage page = _ok(
-        await session.search(const SearchRequest(query: 'q')),
-        'search',
-      );
-      expect(page.hits.single.title, 'password=set;token=true');
-      await session.close();
-    } finally {
-      await stack.close();
-    }
-  }, timeout: _tachiTimeout);
+  test(
+    'tachi: a seeded password and an extension-written token never reach shared_prefs or other app storage',
+    () async {
+      final stack = _TachiStack(root, fixtures: true);
+      final password = 'u11-secret-${DateTime.now().microsecondsSinceEpoch}';
+      try {
+        final TachiSourcePackage prefs = await stack.openId(
+          'fixture.android.prefs',
+          settings: SettingsSnapshot(
+            secrets: <String, String>{'password': password},
+          ),
+        );
+        final TachiSourceSession session = prefs.sessions.single;
+        final SearchPage page = _ok(
+          await session.search(const SearchRequest(query: 'q')),
+          'search',
+        );
+        expect(page.hits.single.title, 'password=set;token=true');
+        await session.close();
+      } finally {
+        await stack.close();
+      }
+    },
+    timeout: _tachiTimeout,
+  );
 
-  test('tachi: extension WebViews run in the service; cookies are wiped at session close and on service start', () async {
-    if (_skipWithoutOfflineWebView()) return;
-    final stack = _TachiStack(root, fixtures: true);
-    try {
-      final TachiSourcePackage cookies = await stack.openId(
-        'fixture.android.cookies',
-      );
-      final WorkerSupervisor supervisor = await stack.supervisor();
-      final TachiPackageListing cl = await stack.listing(
-        'fixture.android.cookies',
-      );
-      String idOf(String name) => cl.sources
-          .firstWhere((TachiIndexSource s) => s.name == name)
-          .id
-          .decimal;
-      final TachiSourceSession a = cookies.sessions.firstWhere(
-        (s) => s.identity.sourceId == idOf('Android Cookies A'),
-      );
-      final TachiSourceSession b = cookies.sessions.firstWhere(
-        (s) => s.identity.sourceId == idOf('Android Cookies B'),
-      );
-      final String setTitle = _ok(
-        await a.search(const SearchRequest(query: 'set:alpha')),
-        'A set',
-      ).hits.single.title;
-      expect(
-        setTitle,
-        startsWith('webview=fixture:42;pid=${supervisor.handshake!.pid};'),
-        reason: 'a real WebView in :source_runtime',
-      );
-      expect(setTitle, endsWith('cookies=k'));
-      _ok(await b.search(const SearchRequest(query: 'get')), 'B get');
-      await a.close();
-      final String afterClose = _ok(
-        await b.search(const SearchRequest(query: 'get')),
-        'B get after close',
-      ).hits.single.title;
-      expect(
-        afterClose,
-        endsWith('cookies='),
-        reason: "A's session close wiped the shared WebView profile",
-      );
+  test(
+    'tachi: extension WebViews run in the service; cookies are wiped at session close and on service start',
+    () async {
+      if (_skipWithoutOfflineWebView()) return;
+      final stack = _TachiStack(root, fixtures: true);
+      try {
+        final TachiSourcePackage cookies = await stack.openId(
+          'fixture.android.cookies',
+        );
+        final WorkerSupervisor supervisor = await stack.supervisor();
+        final TachiPackageListing cl = await stack.listing(
+          'fixture.android.cookies',
+        );
+        String idOf(String name) => cl.sources.firstWhere((TachiIndexSource s) => s.name == name).id.decimal;
+        final TachiSourceSession a = cookies.sessions.firstWhere(
+          (s) => s.identity.sourceId == idOf('Android Cookies A'),
+        );
+        final TachiSourceSession b = cookies.sessions.firstWhere(
+          (s) => s.identity.sourceId == idOf('Android Cookies B'),
+        );
+        final String setTitle = _ok(
+          await a.search(const SearchRequest(query: 'set:alpha')),
+          'A set',
+        ).hits.single.title;
+        expect(
+          setTitle,
+          startsWith('webview=fixture:42;pid=${supervisor.handshake!.pid};'),
+          reason: 'a real WebView in :source_runtime',
+        );
+        expect(setTitle, endsWith('cookies=k'));
+        _ok(await b.search(const SearchRequest(query: 'get')), 'B get');
+        await a.close();
+        final String afterClose = _ok(
+          await b.search(const SearchRequest(query: 'get')),
+          'B get after close',
+        ).hits.single.title;
+        expect(
+          afterClose,
+          endsWith('cookies='),
+          reason: "A's session close wiped the shared WebView profile",
+        );
 
-      // Service start wipe: leave a cookie behind, kill the process, and check the next start removed the data.
-      _ok(await b.search(const SearchRequest(query: 'set:beta')), 'B set');
-      expect(supervisor.events.whereType<WorkerRestartedEvent>(), isEmpty);
-      Process.killPid(supervisor.handshake!.pid!, ProcessSignal.sigkill);
-      final String afterRestart = _ok(
-        await b.search(const SearchRequest(query: 'get')),
-        'B get after restart',
-      ).hits.single.title;
-      expect(supervisor.events.whereType<WorkerRestartedEvent>(), hasLength(1));
-      expect(
-        afterRestart,
-        endsWith('cookies='),
-        reason: 'the restarted service wiped the WebView data first',
-      );
-      // Offline proof: a WebView page load in the service process reaches only the refusing loopback proxy.
-      final String net = _ok(
-        await b.search(const SearchRequest(query: 'net')),
-        'B net',
-      ).hits.single.title;
-      // Chromium sends the load to the host-chosen proxy (no DNS lookup of its own) and, with no DIRECT
-      // fallback, fails closed when the proxy does not tunnel it.
-      expect(
-        net,
-        anyOf(
-          'net=net::ERR_PROXY_CONNECTION_FAILED',
-          'net=net::ERR_TUNNEL_CONNECTION_FAILED',
-        ),
-      );
-    } finally {
-      await stack.close();
-    }
-  }, timeout: _tachiTimeout);
+        // Service start wipe: leave a cookie behind, kill the process, and check the next start removed the data.
+        _ok(await b.search(const SearchRequest(query: 'set:beta')), 'B set');
+        expect(supervisor.events.whereType<WorkerRestartedEvent>(), isEmpty);
+        Process.killPid(supervisor.handshake!.pid!, ProcessSignal.sigkill);
+        final String afterRestart = _ok(
+          await b.search(const SearchRequest(query: 'get')),
+          'B get after restart',
+        ).hits.single.title;
+        expect(supervisor.events.whereType<WorkerRestartedEvent>(), hasLength(1));
+        expect(
+          afterRestart,
+          endsWith('cookies='),
+          reason: 'the restarted service wiped the WebView data first',
+        );
+        // Offline proof: a WebView page load in the service process reaches only the refusing loopback proxy.
+        final String net = _ok(
+          await b.search(const SearchRequest(query: 'net')),
+          'B net',
+        ).hits.single.title;
+        // Chromium sends the load to the host-chosen proxy (no DNS lookup of its own) and, with no DIRECT
+        // fallback, fails closed when the proxy does not tunnel it.
+        expect(
+          net,
+          anyOf(
+            'net=net::ERR_PROXY_CONNECTION_FAILED',
+            'net=net::ERR_TUNNEL_CONNECTION_FAILED',
+          ),
+        );
+      } finally {
+        await stack.close();
+      }
+    },
+    timeout: _tachiTimeout,
+  );
 
-  test('tachi AE11: MangaFire runWebViewBlocking builds a real WebView in the service process (replayed challenge)', () async {
-    if (_skipWithoutOfflineWebView()) return;
-    final stack = _TachiStack(
-      root,
-      extraArguments: <String>['--challenge-once', '/api/titles'],
-    );
-    try {
-      final TachiPackageListing l = await stack.listing(
-        'eu.kanade.tachiyomi.extension.all.mangafire',
+  test(
+    'tachi AE11: MangaFire runWebViewBlocking builds a real WebView in the service process (replayed challenge)',
+    () async {
+      if (_skipWithoutOfflineWebView()) return;
+      final stack = _TachiStack(
+        root,
+        extraArguments: <String>['--challenge-once', '/api/titles'],
       );
-      final TachiSourcePackage mangafire = await stack.open(
-        l,
-        settings: SettingsSnapshot(
-          values: const <String, Object>{'solve_captcha': true},
-        ),
-      );
-      final TachiSourceSession session = stack.first(mangafire, l);
-      final SourceOutcome<SearchPage> outcome = await session
-          .search(const SearchRequest(query: 'Onimai'))
-          .timeout(const Duration(minutes: 3));
-      expect(outcome.failureOrNull, isNotNull);
-    } finally {
-      await stack.close();
-    }
-  }, timeout: _tachiTimeout);
+      try {
+        final TachiPackageListing l = await stack.listing(
+          'eu.kanade.tachiyomi.extension.all.mangafire',
+        );
+        final TachiSourcePackage mangafire = await stack.open(
+          l,
+          settings: SettingsSnapshot(
+            values: const <String, Object>{'solve_captcha': true},
+          ),
+        );
+        final TachiSourceSession session = stack.first(mangafire, l);
+        final SourceOutcome<SearchPage> outcome = await session
+            .search(const SearchRequest(query: 'Onimai'))
+            .timeout(const Duration(minutes: 3));
+        expect(outcome.failureOrNull, isNotNull);
+      } finally {
+        await stack.close();
+      }
+    },
+    timeout: _tachiTimeout,
+  );
 
   test('tachi: the production configuration (no debug arguments) starts, handshakes and shuts down', () async {
     // Default backend: live transport, no replay, no proxy override. No package is

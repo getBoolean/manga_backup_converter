@@ -20,14 +20,13 @@ void main() {
         'desktop_runtimes_test_',
       );
       try {
-        final SourceOutcome<DesktopSourceRuntimes> started =
-            await DesktopSourceRuntimes.start(
-              DesktopConversionConfig(
-                storageRoot: tmp,
-                interactionTimeout: const Duration(seconds: 30),
-                interactive: false,
-              ),
-            );
+        final SourceOutcome<DesktopSourceRuntimes> started = await DesktopSourceRuntimes.start(
+          DesktopConversionConfig(
+            storageRoot: tmp,
+            interactionTimeout: const Duration(seconds: 30),
+            interactive: false,
+          ),
+        );
         check(started).isA<SourceSuccess<DesktopSourceRuntimes>>();
         final DesktopSourceRuntimes runtimes = started.valueOrNull!;
         try {

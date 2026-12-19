@@ -46,8 +46,7 @@ String get defaultPackageDir => p.join(
 String get exeSuffix => Platform.isWindows ? '.exe' : '';
 
 /// The SHA-256 of [file], hex.
-String sha256Of(File file) =>
-    crypto.sha256.convert(file.readAsBytesSync()).toString();
+String sha256Of(File file) => crypto.sha256.convert(file.readAsBytesSync()).toString();
 
 /// Copies every file under [from] into [to], keeping relative paths; throws
 /// [StateError] with [missing] when [from] does not exist.

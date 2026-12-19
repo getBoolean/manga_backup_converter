@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
-import 'package:source_runtime/source_contracts.dart';
+import 'package:source_runtime_flutter/source_runtime_flutter.dart';
 
 void main() {
   const source = SourceIdentity(

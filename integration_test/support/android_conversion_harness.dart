@@ -25,7 +25,7 @@ import 'dart:io';
 
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
-import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
+import 'package:source_runtime_flutter/source_runtime_flutter.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
 import 'package:source_runtime_testing/capture.dart';
@@ -112,8 +112,7 @@ final class AndroidConversionHarness extends ConversionHarness {
     bool fixtureRepository = false,
     Directory? root,
   }) async {
-    final Directory dir =
-        root ?? Directory.systemTemp.createTempSync('$label-');
+    final Directory dir = root ?? Directory.systemTemp.createTempSync('$label-');
     dir.createSync(recursive: true);
     copyFixtureAssetDirectory('source_captures/_shared_bodies');
     copyFixtureAssetDirectory('_shared_bodies');
@@ -134,8 +133,7 @@ final class AndroidConversionHarness extends ConversionHarness {
       FixtureRepository(
         baseUrl: keiyoushiRepository,
         captures: <TachiCapture>[
-          for (final String name in tachiCaptureSources)
-            TachiCapture(Directory(copyFixtureAssetDirectory(name))),
+          for (final String name in tachiCaptureSources) TachiCapture(Directory(copyFixtureAssetDirectory(name))),
         ],
       ),
     ];
@@ -152,8 +150,7 @@ final class AndroidConversionHarness extends ConversionHarness {
           name: 'U11 fixtures',
           fingerprint: summary['signingKeyFingerprint']! as String,
           captures: <TachiCapture>[
-            for (final String pkg
-                in (summary['packages']! as Map<String, Object?>).keys)
+            for (final String pkg in (summary['packages']! as Map<String, Object?>).keys)
               TachiCapture(Directory('$fixtures/$pkg')),
           ],
         ),
@@ -166,8 +163,7 @@ final class AndroidConversionHarness extends ConversionHarness {
     }
 
     final config = AndroidConversionConfig(
-      storageRoot: Directory('${dir.path}/storage')
-        ..createSync(recursive: true),
+      storageRoot: Directory('${dir.path}/storage')..createSync(recursive: true),
       interactionTimeout: const Duration(seconds: 30),
       // Unattended: challenges and interactions answer interaction-required.
       interactive: false,
@@ -201,11 +197,9 @@ final class AndroidConversionHarness extends ConversionHarness {
       ),
       onLog: log,
     );
-    final SourceOutcome<AndroidSourceRuntimes> started =
-        await AndroidSourceRuntimes.start(config);
+    final SourceOutcome<AndroidSourceRuntimes> started = await AndroidSourceRuntimes.start(config);
     final AndroidSourceRuntimes runtimes =
-        started.valueOrNull ??
-        (throw StateError('Android runtimes: ${started.failureOrNull}'));
+        started.valueOrNull ?? (throw StateError('Android runtimes: ${started.failureOrNull}'));
     return AndroidConversionHarness._(
       dir,
       runtimes,
@@ -229,8 +223,7 @@ final class AndroidConversionHarness extends ConversionHarness {
   };
 
   /// Replay misses reported by any runtime (none may occur).
-  int get replayMisses =>
-      logs.where((String l) => l.contains('capture miss')).length;
+  int get replayMisses => logs.where((String l) => l.contains('capture miss')).length;
 
   Future<void> close({bool deleteRoot = true}) async {
     await runtimes.close();

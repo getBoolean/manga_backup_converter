@@ -12,8 +12,7 @@ part of 'app_startup.dart';
 @ProviderFor(appStartup)
 final appStartupProvider = AppStartupProvider._();
 
-final class AppStartupProvider
-    extends $FunctionalProvider<AsyncValue<void>, void, FutureOr<void>>
+final class AppStartupProvider extends $FunctionalProvider<AsyncValue<void>, void, FutureOr<void>>
     with $FutureModifier<void>, $FutureProvider<void> {
   AppStartupProvider._()
     : super(
@@ -31,8 +30,7 @@ final class AppStartupProvider
 
   @$internal
   @override
-  $FutureProviderElement<void> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
+  $FutureProviderElement<void> $createElement($ProviderPointer pointer) => $FutureProviderElement(pointer);
 
   @override
   FutureOr<void> create(Ref ref) {

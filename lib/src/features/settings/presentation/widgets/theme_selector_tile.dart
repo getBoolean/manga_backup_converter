@@ -1,10 +1,10 @@
-import 'package:constants/constants.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:mangabackupconverter/utils/utils.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 class ThemeSelectorTile extends StatefulWidget {
   const ThemeSelectorTile({
@@ -47,7 +47,11 @@ class _ThemeSelectorTileState extends State<ThemeSelectorTile> {
       child: Scrollbar(
         scrollbarOrientation: ScrollbarOrientation.bottom,
         controller: _scrollController,
-        thumbVisibility: $deviceType.isDesktop,
+        thumbVisibility:
+            !kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.linux),
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(
             dragDevices: <PointerDeviceKind>{PointerDeviceKind.mouse}

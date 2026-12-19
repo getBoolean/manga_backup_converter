@@ -2,7 +2,6 @@ include: package:app_lints/analysis_options.yaml
 
 solid_lints:
   diagnostics:
-    avoid_late_keyword: false
     avoid_using_api:
       entries:
         - class_name: EdgeInsets
@@ -30,3 +29,6 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+
+formatter:
+  page_width: 120

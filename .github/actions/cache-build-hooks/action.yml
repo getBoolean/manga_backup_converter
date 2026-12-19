@@ -1,0 +1,32 @@
+name: Cache native build hook artifacts
+description: Caches QuickJS-ng, wasm3, scraper, and swiftsoup native build hook outputs.
+
+inputs:
+  include-hooks:
+    description: Whether to also cache wasm3/scraper/swiftsoup build hook artifacts.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Read QuickJS-ng submodule commit
+      id: quickjs_rev
+      run: echo "rev=$(git rev-parse HEAD:packages/engines/quickjs/vendor/quickjs)" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - name: Cache QuickJS build hook output
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .dart_tool/hooks_runner/shared/quickjs
+        key: quickjs-${{ runner.os }}-${{ runner.arch }}-${{ steps.quickjs_rev.outputs.rev }}-${{ hashFiles('packages/engines/quickjs/**', '!packages/engines/quickjs/vendor/**') }}
+
+    - name: Cache build hook artifacts
+      if: inputs.include-hooks == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          .dart_tool/hooks_runner/shared/wasm3
+          .dart_tool/hooks_runner/shared/scraper-*
+          .dart_tool/hooks_runner/shared/swiftsoup-*
+        key: build-hooks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/engines/wasm3/hook/build.dart', 'packages/engines/scraper/hook/build.dart', 'packages/engines/scraper/rust/Cargo.lock', 'packages/engines/swiftsoup/hook/build.dart', 'packages/engines/swiftsoup/swift/Sources/**') }}

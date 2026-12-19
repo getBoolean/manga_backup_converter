@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:logging/logging.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_composition.dart';
+import 'package:mangabackupconverter/src/routing/router/router.dart' show rootNavigatorKey;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod/misc.dart' show Override;
 import 'package:source_runtime/source_runtime.dart';
+import 'package:source_runtime_flutter/source_runtime_flutter.dart';
 
 final Logger _log = Logger('conversion_bootstrap');
 
@@ -17,8 +19,7 @@ const Duration _defaultInteractionTimeout = Duration(minutes: 5);
 Future<List<Override>> startPlatformConversionOverrides() async {
   try {
     final Directory supportDir = await getApplicationSupportDirectory();
-    final storageRoot = Directory(p.join(supportDir.path, 'source_runtimes'))
-      ..createSync(recursive: true);
+    final storageRoot = Directory(p.join(supportDir.path, 'source_runtimes'))..createSync(recursive: true);
 
     final SourceOutcome<LocalSourceRuntimes> started;
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
@@ -36,6 +37,7 @@ Future<List<Override>> startPlatformConversionOverrides() async {
           storageRoot: storageRoot,
           interactionTimeout: _defaultInteractionTimeout,
           interactive: true,
+          browser: InAppWebViewBrowserConfig(navigatorKey: rootNavigatorKey),
           onLog: _log.fine,
         ),
       );
@@ -44,6 +46,7 @@ Future<List<Override>> startPlatformConversionOverrides() async {
         IosConversionConfig(
           storageRoot: storageRoot,
           interactionTimeout: _defaultInteractionTimeout,
+          browser: InAppWebViewBrowserConfig(navigatorKey: rootNavigatorKey),
           tachiLimits: const IosTachiLimits(
             supervisor: SupervisorLimits(
               maxConcurrentPackages: 2,

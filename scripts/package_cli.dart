@@ -61,7 +61,7 @@ Future<void> main(List<String> args) async {
   cache.createSync(recursive: true);
 
   print('== dart build cli');
-  final String cli = p.join(repoRoot, 'packages', 'mangabackupconverter_cli');
+  final String cli = p.join(repoRoot, 'packages', 'converter', 'mangabackupconverter_cli');
   await _run(Platform.resolvedExecutable, <String>['build', 'cli'], cwd: cli);
   final bundle = Directory(p.join(cli, 'build', 'cli', _cliTarget, 'bundle'));
   _copyBuildOutput(bundle, out);
@@ -71,14 +71,12 @@ Future<void> main(List<String> args) async {
   final pins = jsonDecode(
     File(p.join(runner, 'runtime', 'jre-pins.json')).readAsStringSync(),
   ) as Map<String, Object?>;
-  final Map<String, Object?> archive = (pins['archives']! as List<Object?>)
-      .cast<Map<String, Object?>>()
-      .firstWhere(
-        (Map<String, Object?> a) => a['os'] == _os && a['arch'] == hostArch,
-        orElse: () => throw StateError(
-          'No pinned JDK archive for $_os-$hostArch in jre-pins.json',
-        ),
-      );
+  final Map<String, Object?> archive = (pins['archives']! as List<Object?>).cast<Map<String, Object?>>().firstWhere(
+    (Map<String, Object?> a) => a['os'] == _os && a['arch'] == hostArch,
+    orElse: () => throw StateError(
+      'No pinned JDK archive for $_os-$hostArch in jre-pins.json',
+    ),
+  );
   final File archiveFile = await _download(
     Uri.parse(archive['url']! as String),
     archive['sha256']! as String,
@@ -138,10 +136,7 @@ Future<void> main(List<String> args) async {
     p.join(jreOut, 'bin', 'java$exeSuffix'),
     <String>['-version'],
   );
-  final String javaVersion = (version.stderr as String)
-      .split('\n')
-      .first
-      .trim();
+  final String javaVersion = (version.stderr as String).split('\n').first.trim();
   print('   $javaVersion');
 
   print('== desktop WebView helper (cargo --release)');
@@ -153,20 +148,18 @@ Future<void> main(List<String> args) async {
     '--release',
     '--out',
     helperBuild.path,
-  ], cwd: p.join(repoRoot, 'packages', 'desktop_webview'));
+  ], cwd: p.join(repoRoot, 'packages', 'platforms', 'desktop_webview'));
   final helperOut = Directory(p.join(out.path, 'runtime', 'desktop_webview'));
   _copyBuildOutput(helperBuild, helperOut);
 
   print('== licences and notices');
-  final licenses = Directory(p.join(out.path, 'licenses'))
-    ..createSync(recursive: true);
+  final licenses = Directory(p.join(out.path, 'licenses'))..createSync(recursive: true);
   final copies = <String, String>{
     'LICENSE.md': 'LICENSE.md',
-    'tools/tachi-source-runner/THIRD_PARTY.md':
-        'tachi-source-runner-THIRD_PARTY.md',
-    'packages/quickjs/vendor/quickjs/LICENSE': 'quickjs-ng-LICENSE',
-    'packages/wasm3/vendor/wasm3/LICENSE': 'wasm3-LICENSE',
-    'packages/paperback_plugin_loader/assets/paperback_host_lib.LICENSES.txt':
+    'tools/tachi-source-runner/THIRD_PARTY.md': 'tachi-source-runner-THIRD_PARTY.md',
+    'packages/engines/quickjs/vendor/quickjs/LICENSE': 'quickjs-ng-LICENSE',
+    'packages/engines/wasm3/vendor/wasm3/LICENSE': 'wasm3-LICENSE',
+    'packages/sources/paperback_plugin_loader/assets/paperback_host_lib.LICENSES.txt':
         'paperback-host-lib-LICENSES.txt',
   };
   final missing = <String>[];
@@ -195,16 +188,14 @@ Future<void> main(List<String> args) async {
   }
   for (final (String label, String manifest) in _rustTrees) {
     // The scraper bridge is bundled only where jsoup uses it (not macOS).
-    if (label == 'scraper_bridge' &&
-        !nativeLibs.any((String l) => l.contains('scraper'))) {
+    if (label == 'scraper_bridge' && !nativeLibs.any((String l) => l.contains('scraper'))) {
       continue;
     }
     File(
       p.join(licenses.path, '$label-crates.txt'),
     ).writeAsStringSync(await _crateLicenses(label, manifest, licenses));
   }
-  File(p.join(licenses.path, 'NOTICE.md'))
-      .writeAsStringSync(_notice(javaVersion, pins, nativeLibs));
+  File(p.join(licenses.path, 'NOTICE.md')).writeAsStringSync(_notice(javaVersion, pins, nativeLibs));
   if (missing.isNotEmpty) throw StateError('Missing licence sources: $missing');
 
   if (Platform.isMacOS) {
@@ -247,8 +238,7 @@ String _buildJdk(String pinned) {
     if (Platform.isWindows) r'C:\Program Files\Amazon Corretto\jdk21.0.13_1',
     pinned,
   ]) {
-    if (home != null &&
-        File(p.join(home, 'bin', 'java$exeSuffix')).existsSync()) {
+    if (home != null && File(p.join(home, 'bin', 'java$exeSuffix')).existsSync()) {
       return home;
     }
   }
@@ -293,8 +283,7 @@ Future<File> _download(Uri url, String sha256, Directory cache) async {
     print('   downloading $url');
     final client = HttpClient();
     try {
-      final HttpClientResponse response = await (await client.getUrl(url))
-          .close();
+      final HttpClientResponse response = await (await client.getUrl(url)).close();
       if (response.statusCode != 200) {
         throw StateError('GET $url: HTTP ${response.statusCode}');
       }
@@ -329,9 +318,7 @@ Future<String> _extractJdk(File archive, Directory cache) async {
   }
   // The JDK home is the directory holding bin/java (macOS: Contents/Home).
   for (final FileSystemEntity e in dest.listSync(recursive: true)) {
-    if (e is File &&
-        p.basename(e.path) == 'jlink$exeSuffix' &&
-        p.basename(p.dirname(e.path)) == 'bin') {
+    if (e is File && p.basename(e.path) == 'jlink$exeSuffix' && p.basename(p.dirname(e.path)) == 'bin') {
       final String home = p.dirname(p.dirname(e.path));
       if (!Platform.isWindows) {
         await Process.run('chmod', <String>['-R', 'u+x', p.join(home, 'bin')]);
@@ -379,9 +366,8 @@ Future<String> _macosSignatures(Directory out) async {
 /// SHA-256 of every file under [dir], keyed by its `/`-separated relative path.
 Future<Map<String, String>> _hashTree(Directory dir) async {
   final files = <String, String>{};
-  final List<File> all =
-      dir.listSync(recursive: true).whereType<File>().toList()
-        ..sort((File a, File b) => a.path.compareTo(b.path));
+  final List<File> all = dir.listSync(recursive: true).whereType<File>().toList()
+    ..sort((File a, File b) => a.path.compareTo(b.path));
   for (final f in all) {
     final String rel = p.relative(f.path, from: dir.path).replaceAll(r'\', '/');
     if (rel == 'runtime/runtime-manifest.json') continue;
@@ -399,18 +385,14 @@ Map<String, String?> _nativeLicences(List<String> libs) {
   final result = <String, String?>{};
   if (libs.any((String l) => l.contains('objective_c'))) {
     final config = jsonDecode(
-      File(p.join(repoRoot, '.dart_tool', 'package_config.json'))
-          .readAsStringSync(),
+      File(p.join(repoRoot, '.dart_tool', 'package_config.json')).readAsStringSync(),
     ) as Map<String, Object?>;
     final Map<String, Object?>? pkg = (config['packages']! as List<Object?>)
         .cast<Map<String, Object?>>()
         .where((Map<String, Object?> e) => e['name'] == 'objective_c')
         .firstOrNull;
-    final String? license = pkg == null
-        ? null
-        : p.join(Uri.parse(pkg['rootUri']! as String).toFilePath(), 'LICENSE');
-    result['objective_c-LICENSE'] =
-        license != null && File(license).existsSync() ? license : null;
+    final String? license = pkg == null ? null : p.join(Uri.parse(pkg['rootUri']! as String).toFilePath(), 'LICENSE');
+    result['objective_c-LICENSE'] = license != null && File(license).existsSync() ? license : null;
   }
   if (libs.any((String l) => l.contains('SwiftSoup'))) {
     final triple = hostArch == 'arm64' ? 'arm64' : 'x86_64';
@@ -429,8 +411,7 @@ Map<String, String?> _nativeLicences(List<String> libs) {
               .listSync()
               .whereType<Directory>()
               .where(
-                (Directory d) =>
-                    p.basename(d.path).startsWith('swiftsoup-macosx-$triple'),
+                (Directory d) => p.basename(d.path).startsWith('swiftsoup-macosx-$triple'),
               )
               .map((Directory d) => Directory(p.join(d.path, 'checkouts')))
               .where((Directory d) => d.existsSync())
@@ -441,9 +422,7 @@ Map<String, String?> _nativeLicences(List<String> libs) {
       'swift-atomics-LICENSE.txt': 'swift-atomics/LICENSE.txt',
       'lrucache-LICENSE.md': 'LRUCache/LICENSE.md',
     }.entries) {
-      final String? path = checkouts == null
-          ? null
-          : p.join(checkouts.path, f.value);
+      final String? path = checkouts == null ? null : p.join(checkouts.path, f.value);
       result[f.key] = path != null && File(path).existsSync() ? path : null;
     }
   }
@@ -453,8 +432,8 @@ Map<String, String?> _nativeLicences(List<String> libs) {
 /// The Rust trees compiled into the package: the WebView helper executable
 /// and the scraper bridge native asset.
 const List<(String, String)> _rustTrees = <(String, String)>[
-  ('desktop_webview_helper', 'packages/desktop_webview/helper/Cargo.toml'),
-  ('scraper_bridge', 'packages/scraper/rust/Cargo.toml'),
+  ('desktop_webview_helper', 'packages/platforms/desktop_webview/helper/Cargo.toml'),
+  ('scraper_bridge', 'packages/engines/scraper/rust/Cargo.toml'),
 ];
 
 /// The Rust host triple of this machine.
@@ -551,5 +530,4 @@ void _checkNoFixtures(Directory out) {
 }
 
 /// Copies a build output directory into the package.
-void _copyBuildOutput(Directory from, Directory to) =>
-    copyTree(from, to, missing: 'Missing build output ${from.path}');
+void _copyBuildOutput(Directory from, Directory to) => copyTree(from, to, missing: 'Missing build output ${from.path}');

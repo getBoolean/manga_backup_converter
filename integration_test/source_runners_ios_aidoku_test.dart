@@ -47,7 +47,7 @@ void main() {
 
   Future<ArtifactLease> admit(AidokuQualification q) async {
     final Uint8List bytes = File(
-      '$_repoRoot/packages/aidoku_plugin_loader/test/aidoku/fixtures/${q.aix}',
+      '$_repoRoot/packages/sources/aidoku_plugin_loader/test/aidoku/fixtures/${q.aix}',
     ).readAsBytesSync();
     return cache.admit(
       bytes,

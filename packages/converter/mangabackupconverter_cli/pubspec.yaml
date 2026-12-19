@@ -1,0 +1,65 @@
+name: mangabackupconverter_cli
+description: A sample command-line application with basic argument parsing.
+version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+
+# Add regular dependencies here.
+dependencies:
+  aidoku_plugin_loader:
+    path: ../../sources/aidoku_plugin_loader
+  archive: ^4.0.0
+  args: ^2.4.2
+  build_verify: ^3.1.1
+  characters: ^1.3.0
+  collection: ^1.19.0
+  crypto: ^3.0.8
+  dart_mappable: ^4.2.2
+  desktop_webview:
+    path: ../../platforms/desktop_webview
+  ffi: ^2.2.0
+  fixnum: ^1.1.1
+  http: ^1.2.0
+  manga_backup_core:
+    path: ../manga_backup_core
+  meta: ^1.12.0
+  paperback_plugin_loader:
+    path: ../../sources/paperback_plugin_loader
+  path: ^1.9.0
+  propertylistserialization: ^1.4.0
+  source_runtime:
+    path: ../../sources/source_runtime
+  protobuf: ^3.1.0
+  relic: ^2.1.1
+  source_loaders:
+    path: ../source_loaders
+  sqflite_common: ^2.5.4
+  sqflite_common_ffi: ^2.3.3
+  sqflite_common_ffi_web: ^0.4.4
+  tachi_plugin_loader:
+    path: ../../sources/tachi_plugin_loader
+  uuid: ^4.5.1
+  win32: ^5.15.0
+  xcode_parser: ^1.2.1
+dev_dependencies:
+  app_lints:
+    path: ../../dev/app_lints
+  build_runner: ^2.13.1
+  checks: ^0.3.0
+  dart_mappable_builder: ^4.2.3
+  source_runtime_testing:
+    path: ../../dev/source_runtime_testing
+  test: ^1.24.0
+
+platforms:
+  ios:
+  android:
+  windows:
+  macos:
+  linux:
+  web:

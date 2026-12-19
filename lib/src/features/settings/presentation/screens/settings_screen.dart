@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -6,9 +5,7 @@ import 'package:flutter_settings_ui/flutter_settings_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mangabackupconverter/src/features/settings/application/settings_service.dart';
-import 'package:mangabackupconverter/src/features/settings/data/dto/settings.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
-import 'package:mangabackupconverter/utils/utils.dart';
 
 class SettingsScreen extends StatefulHookConsumerWidget {
   const SettingsScreen({super.key});
@@ -20,9 +17,6 @@ class SettingsScreen extends StatefulHookConsumerWidget {
 class _SettingsWidgetState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final Settings settings = ref.watch(settingsServiceProvider);
-    final List<AbstractSettingsTile> developerSettings =
-        _buildDeveloperSettings(settings: settings);
     final ThemeData theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -65,11 +59,6 @@ class _SettingsWidgetState extends ConsumerState<SettingsScreen> {
             ],
           ),
           buildAdvancedSection(),
-          if (developerSettings.isNotEmpty && !kReleaseMode)
-            SettingsSection(
-              title: const Text('Developer'),
-              tiles: developerSettings,
-            ),
         ],
       ),
     );
@@ -99,9 +88,7 @@ class _SettingsWidgetState extends ConsumerState<SettingsScreen> {
                     ),
                     TextButton(
                       onPressed: () {
-                        ref
-                            .read(settingsServiceProvider.notifier)
-                            .resetSettings();
+                        ref.read(settingsServiceProvider.notifier).resetSettings();
                         Navigator.of(context).pop();
                       },
                       child: Text(
@@ -117,66 +104,5 @@ class _SettingsWidgetState extends ConsumerState<SettingsScreen> {
         ),
       ],
     );
-  }
-
-  List<AbstractSettingsTile> _buildDeveloperSettings({
-    required Settings settings,
-  }) {
-    return <AbstractSettingsTile>[
-      if (settings.bannerEnabled)
-        CustomSettingsTile(child: _ToggleBannerButton(context: context)),
-    ];
-  }
-}
-
-class _ToggleBannerButton extends ConsumerWidget {
-  const _ToggleBannerButton({required this.context});
-
-  final BuildContext context;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final Settings settings = ref.watch(settingsServiceProvider);
-    return ListTile(
-      leading: const Icon(Icons.bug_report),
-      title: const Text('Enable banner'),
-      onTap: () {
-        _toggleButton(ref, context);
-      },
-      trailing: Semantics(
-        label: 'Toggle debug banner',
-        child: Switch(
-          value: settings.bannerEnabled,
-          onChanged: (bool value) {
-            _toggleButton(ref, context);
-          },
-        ),
-      ),
-    );
-  }
-
-  void _toggleButton(WidgetRef ref, BuildContext context) {
-    final bool bannerEnabled = ref
-        .read(settingsServiceProvider.notifier)
-        .toggleBanner();
-    context.showAccessibilitySnackBar(
-      'Debug banner has been ${bannerEnabled ? 'enabled' : 'disabled'}',
-    );
-  }
-}
-
-class CustomSettingsTile extends AbstractSettingsTile {
-  const CustomSettingsTile({
-    required this.child,
-    this.padding = EdgeInsetsDirectional.zero,
-    super.key,
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(padding: padding, child: child);
   }
 }

@@ -87,9 +87,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
       AidokuSourceProvider(httpClient: config.aidokuSiteClient),
     );
     final port = InAppWebViewBrowserPort(config: config.browser);
-    final PaperbackRuntimeLimits limits =
-        config.paperbackLimits ??
-        await PaperbackRuntimeLimits.forCurrentDevice();
+    final PaperbackRuntimeLimits limits = config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
     config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<IosSourceRuntimes>(
       IosSourceRuntimes._(
@@ -107,8 +105,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   ) async {
     try {
       final bundle = BundledRuntime.prepare();
-      final temp = Directory('${config.storageRoot.path}/jvm-tmp')
-        ..createSync(recursive: true);
+      final temp = Directory('${config.storageRoot.path}/jvm-tmp')..createSync(recursive: true);
       return SourceSuccess<IosJvmRuntime>(
         await IosJvmRuntime.start(
           javaHome: bundle.javaHome,
@@ -127,10 +124,8 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   static SourceOutcome<SourceProvider> _providerOf(
     SourceOutcome<IosAidokuBackend> aidoku,
   ) => switch (aidoku) {
-    SourceSuccess<IosAidokuBackend>(:final IosAidokuBackend value) =>
-      SourceSuccess<SourceProvider>(value.provider),
-    SourceFailed<IosAidokuBackend>(:final SourceFailure failure) =>
-      SourceFailed<SourceProvider>(failure),
+    SourceSuccess<IosAidokuBackend>(:final IosAidokuBackend value) => SourceSuccess<SourceProvider>(value.provider),
+    SourceFailed<IosAidokuBackend>(:final SourceFailure failure) => SourceFailed<SourceProvider>(failure),
   };
 
   final SourceOutcome<IosAidokuBackend> _aidoku;
@@ -157,13 +152,10 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
   SourceFailure? _tachiProbe() => _jvm.failureOrNull;
 
   @override
-  SourceOutcome<TachiRuntime> _openTachi(_ConversionScope scope) =>
-      switch (_jvm) {
-        SourceFailed<IosJvmRuntime>(:final SourceFailure failure) =>
-          SourceFailed<TachiRuntime>(failure),
-        SourceSuccess<IosJvmRuntime>(:final IosJvmRuntime value) =>
-          _openTachiIn(value, scope),
-      };
+  SourceOutcome<TachiRuntime> _openTachi(_ConversionScope scope) => switch (_jvm) {
+    SourceFailed<IosJvmRuntime>(:final SourceFailure failure) => SourceFailed<TachiRuntime>(failure),
+    SourceSuccess<IosJvmRuntime>(:final IosJvmRuntime value) => _openTachiIn(value, scope),
+  };
 
   SourceOutcome<TachiRuntime> _openTachiIn(
     IosJvmRuntime vm,
@@ -177,8 +169,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
       config: IosTachiConfig(
         limits: _config.tachiLimits.supervisor,
         operationDeadline: _config.tachiLimits.operationDeadline,
-        stateRoot: Directory('${config.storageRoot.path}/tachi_state')
-          ..createSync(recursive: true),
+        stateRoot: Directory('${config.storageRoot.path}/tachi_state')..createSync(recursive: true),
         replay: _config.tachiReplay,
         replayHang: _config.tachiReplayHang,
       ),
@@ -186,8 +177,7 @@ final class IosSourceRuntimes extends LocalSourceRuntimes {
     TachiRuntime? tachiRuntime;
     final ConversionRuntimeScope workers = backend.scope(
       browserPort: _port,
-      resolveBrowserSource: (String? packageId, String sourceId) =>
-          tachiRuntime?.browserIdentity(packageId, sourceId),
+      resolveBrowserSource: (String? packageId, String sourceId) => tachiRuntime?.browserIdentity(packageId, sourceId),
       onLog: _log,
       redactor: config.redactor,
     );

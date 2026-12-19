@@ -67,7 +67,7 @@ NATIVE_NOTICES = {
     "libflutter.so": {"flutter": "flutter"},
     "libquickjs.so": {"components": ["vendored:quickjs-ng"]},
     "libwasm3.so": {"components": ["vendored:wasm3"]},
-    "libscraper_bridge.so": {"rust": "packages/scraper/rust/Cargo.toml"},
+    "libscraper_bridge.so": {"rust": "packages/engines/scraper/rust/Cargo.toml"},
     "libzstd-kmp.so": {"components": ["vendored:zstd", "maven:com.squareup.zstd:zstd-kmp-android:"]},
     "libdartjni.so": {"flutter": "jni"},
     "libdatastore_shared_counter.so": {"components": ["maven:androidx.datastore:datastore-core-android:"]},

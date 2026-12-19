@@ -25,19 +25,18 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:aidoku_plugin_loader/source_adapter.dart'
-    show AidokuSourceProvider;
+import 'package:aidoku_plugin_loader/source_adapter.dart' show AidokuSourceProvider;
 import 'package:desktop_webview/desktop_webview.dart';
 import 'package:http/http.dart' as http;
 import 'package:manga_backup_core/manga_backup_core.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_service.dart';
-import 'package:mangabackupconverter/src/features/conversion/application/in_app_webview_browser_port.dart';
 import 'package:paperback_plugin_loader/paperback_plugin_loader.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod/misc.dart' show Override;
 import 'package:source_loaders/source_loaders.dart';
 import 'package:source_runtime/source_runtime.dart';
 import 'package:source_runtime_android/source_runtime_android.dart';
+import 'package:source_runtime_flutter/source_runtime_flutter.dart';
 import 'package:source_runtime_ios/source_runtime_ios.dart';
 import 'package:tachi_plugin_loader/tachi_plugin_loader.dart';
 
@@ -210,8 +209,7 @@ abstract base class LocalSourceRuntimes {
     _current = null;
   }
 
-  void _registerSecrets(SettingsSnapshot settings) =>
-      settings.allSecretValues.forEach(config.redactor.addSecret);
+  void _registerSecrets(SettingsSnapshot settings) => settings.allSecretValues.forEach(config.redactor.addSecret);
 
   void _log(String line) => config.onLog?.call(config.redactor.redact(line));
 

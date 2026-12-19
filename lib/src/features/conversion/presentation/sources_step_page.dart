@@ -1,4 +1,3 @@
-import 'package:constants/constants.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_flow_controller.dart';
 import 'package:mangabackupconverter/src/features/conversion/presentation/widgets/conversion_step_scaffold.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 /// Step 3: Enter extension repository URLs and optional source filters.
 class SourcesStepPage extends HookConsumerWidget {
@@ -113,8 +113,7 @@ class SourcesStepPage extends HookConsumerWidget {
                       ),
                       trailing: IconButton(
                         tooltip: 'Remove repository',
-                        onPressed: () =>
-                            controller.removeRepoUrl(state.repoUrls[i]),
+                        onPressed: () => controller.removeRepoUrl(state.repoUrls[i]),
                         icon: const Icon(Icons.close),
                       ),
                     ),
@@ -129,8 +128,7 @@ class SourcesStepPage extends HookConsumerWidget {
             decoration: const InputDecoration(
               labelText: 'Extension IDs (optional)',
               hintText: 'en.weebcentral, multi.mangadex',
-              helperText:
-                  'Comma-separated; leave empty to use all matching extensions',
+              helperText: 'Comma-separated; leave empty to use all matching extensions',
               border: OutlineInputBorder(),
             ),
             onChanged: controller.setExtensionsText,

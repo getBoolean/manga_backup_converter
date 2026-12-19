@@ -18,8 +18,7 @@ final class ServerHealth {
   });
 
   factory ServerHealth.fromJson(Map<String, Object?> json) {
-    final Map<String, Object?> runtimes =
-        json['runtimes'] as Map<String, Object?>? ?? const <String, Object?>{};
+    final Map<String, Object?> runtimes = json['runtimes'] as Map<String, Object?>? ?? const <String, Object?>{};
     return ServerHealth(
       ok: json['ok'] == true,
       aidokuAvailable: runtimes['aidoku'] == true,
@@ -55,8 +54,7 @@ final class ServerConversionJob {
   });
 
   factory ServerConversionJob.fromJson(Map<String, Object?> json) {
-    final Map<String, Object?> progress =
-        json['progress'] as Map<String, Object?>? ?? const <String, Object?>{};
+    final Map<String, Object?> progress = json['progress'] as Map<String, Object?>? ?? const <String, Object?>{};
     return ServerConversionJob(
       jobId: json['jobId']! as String,
       status: json['status']! as String,
@@ -88,9 +86,7 @@ final class ServerConversionJob {
 /// Paperback, Tachi, and WebView conversions with no browser CORS restrictions.
 final class WebConversionClient {
   WebConversionClient({String baseUrl = '', http.Client? client})
-    : baseUrl = baseUrl.endsWith('/')
-          ? baseUrl.substring(0, baseUrl.length - 1)
-          : baseUrl,
+    : baseUrl = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl,
       _client = client ?? http.Client();
 
   /// Base URL of the server, or `''` for same-origin requests when the Flutter

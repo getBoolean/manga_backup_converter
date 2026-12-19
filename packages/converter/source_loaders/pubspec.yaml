@@ -1,0 +1,36 @@
+name: source_loaders
+description: >-
+  The Aidoku, Paperback and Tachi `PluginLoader` adapters over each
+  ecosystem's backend-neutral `SourceProvider` (KTD15). Shared by the CLI and
+  the app composition roots, which inject the concrete backends: desktop
+  workers in the CLI, local runtimes on iOS and Android. Pure Dart; no
+  Flutter dependency.
+version: 0.0.1
+repository: https://github.com/getBoolean/manga_backup_converter
+issue_tracker: https://github.com/getBoolean/manga_backup_converter/issues
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+
+dependencies:
+  aidoku_plugin_loader:
+    path: ../../sources/aidoku_plugin_loader
+  crypto: ^3.0.8
+  http: ^1.2.0
+  manga_backup_core:
+    path: ../manga_backup_core
+  meta: ^1.12.0
+  paperback_plugin_loader:
+    path: ../../sources/paperback_plugin_loader
+  path: ^1.9.0
+  source_runtime:
+    path: ../../sources/source_runtime
+  tachi_plugin_loader:
+    path: ../../sources/tachi_plugin_loader
+dev_dependencies:
+  app_lints:
+    path: ../../dev/app_lints
+  checks: ^0.3.0
+  test: ^1.24.0

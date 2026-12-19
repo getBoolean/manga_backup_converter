@@ -23,8 +23,7 @@ class SegmentedButtonTile<T extends HumanReadableEnum> extends StatefulWidget {
   State<SegmentedButtonTile<T>> createState() => _SegmentedButtonTileState<T>();
 }
 
-class _SegmentedButtonTileState<T extends HumanReadableEnum>
-    extends State<SegmentedButtonTile<T>> {
+class _SegmentedButtonTileState<T extends HumanReadableEnum> extends State<SegmentedButtonTile<T>> {
   late T selected = widget.initial;
 
   @override

@@ -53,29 +53,28 @@ final class _DeviceSource implements PluginSource {
   }
 
   @override
-  Future<DetailsOutcome> fetchDetails(NativeMangaRef ref) async =>
-      DetailsOutcome.fromSnapshot(
-        SourceSuccess<MangaSnapshot>(
-          MangaSnapshot(
-            ref: ref,
-            metadata: const MangaMetadata(title: 'Onimai'),
-            chapters: const <NativeChapter>[
-              NativeChapter(
-                chapterId: 'c2',
-                sourceOrder: 0,
-                chapterNumber: 2,
-                title: 'Chapter 2',
-              ),
-              NativeChapter(
-                chapterId: 'c1',
-                sourceOrder: 1,
-                chapterNumber: 1,
-                title: 'Chapter 1',
-              ),
-            ],
+  Future<DetailsOutcome> fetchDetails(NativeMangaRef ref) async => DetailsOutcome.fromSnapshot(
+    SourceSuccess<MangaSnapshot>(
+      MangaSnapshot(
+        ref: ref,
+        metadata: const MangaMetadata(title: 'Onimai'),
+        chapters: const <NativeChapter>[
+          NativeChapter(
+            chapterId: 'c2',
+            sourceOrder: 0,
+            chapterNumber: 2,
+            title: 'Chapter 2',
           ),
-        ),
-      );
+          NativeChapter(
+            chapterId: 'c1',
+            sourceOrder: 1,
+            chapterNumber: 1,
+            title: 'Chapter 1',
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Future<void> dispose() async {}
@@ -167,8 +166,7 @@ void main() {
         ),
       ]),
     );
-    check(service.availableTargets(const Mihon()))
-        .deepEquals(<BackupFormat>[const Paperback()]);
+    check(service.availableTargets(const Mihon())).deepEquals(<BackupFormat>[const Paperback()]);
 
     final output = _MemoryOutput();
     final ConversionResult result = await service.convert(
@@ -214,7 +212,6 @@ void main() {
       conversionServiceProvider,
     );
     check(service.availableTargets(const Mihon())).isEmpty();
-    check(service.unavailable(const Mihon(), const Aidoku()))
-        .isA<CapabilityUnavailableFailure>();
+    check(service.unavailable(const Mihon(), const Aidoku())).isA<CapabilityUnavailableFailure>();
   });
 }

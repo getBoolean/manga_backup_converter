@@ -31,24 +31,17 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                 ThemeType.light,
               ],
               onTap: (ThemeType themeType) {
-                ref
-                    .read(settingsServiceProvider.notifier)
-                    .setThemeType(themeType);
+                ref.read(settingsServiceProvider.notifier).setThemeType(themeType);
               },
             ),
             ThemeSelectorTile(
               selected: isLight ? settings.lightTheme : settings.darkTheme,
               schemes: themes,
-              colorProvider: (FlexSchemeData data) =>
-                  isLight ? data.light : data.dark,
+              colorProvider: (FlexSchemeData data) => isLight ? data.light : data.dark,
               onTap: (FlexSchemeData scheme) {
                 isLight
-                    ? ref
-                          .read(settingsServiceProvider.notifier)
-                          .setLightTheme(scheme)
-                    : ref
-                          .read(settingsServiceProvider.notifier)
-                          .setDarkTheme(scheme);
+                    ? ref.read(settingsServiceProvider.notifier).setLightTheme(scheme)
+                    : ref.read(settingsServiceProvider.notifier).setDarkTheme(scheme);
               },
             ),
           ],

@@ -1,4 +1,3 @@
-import 'package:constants/constants.dart';
 // Dependencies (e.g. flex_color_scheme) still expose flutter/material types.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mangabackupconverter/src/features/conversion/application/conversion_flow_controller.dart';
 import 'package:mangabackupconverter/src/features/conversion/presentation/widgets/conversion_step_scaffold.dart';
 import 'package:mangabackupconverter/src/routing/router/router.dart';
+import 'package:mangabackupconverter/src/shared/ui_constants.dart';
 
 /// Step 4: Live conversion progress, completion report, and output download.
 class ResultStepPage extends ConsumerWidget {
@@ -42,9 +42,7 @@ class ResultStepPage extends ConsumerWidget {
       onBack: isRunning
           ? null
           : () => context.goNamed(
-              state.needsSourcesStep
-                  ? RouteName.convertSources.name
-                  : RouteName.convertTarget.name,
+              state.needsSourcesStep ? RouteName.convertSources.name : RouteName.convertTarget.name,
             ),
       primaryLabel: isDone
           ? 'Save converted backup'
@@ -55,8 +53,7 @@ class ResultStepPage extends ConsumerWidget {
           : 'Converting…',
       onPrimary: isDone
           ? controller.saveOutput
-          : (isFailed || state.status == ConversionRunStatus.idle) &&
-                state.canRunConversion
+          : (isFailed || state.status == ConversionRunStatus.idle) && state.canRunConversion
           ? controller.runConversion
           : null,
       body: Column(
@@ -76,15 +73,11 @@ class ResultStepPage extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   LinearProgressIndicator(
-                    value: state.progressTotal > 0
-                        ? state.progressCurrent / state.progressTotal
-                        : null,
+                    value: state.progressTotal > 0 ? state.progressCurrent / state.progressTotal : null,
                   ),
                   gap16,
                   Text(
-                    state.progressMessage.isEmpty
-                        ? 'Working…'
-                        : state.progressMessage,
+                    state.progressMessage.isEmpty ? 'Working…' : state.progressMessage,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurface,
                     ),

@@ -12,10 +12,6 @@
 
 part of 'conversion_composition.dart';
 
-/// Environment variable naming a development checkout explicitly for locating
-/// desktop build outputs (`tachi-source-runner` and `desktop_webview_helper`).
-const String desktopDevelopmentRootVariable = 'MANGA_BACKUP_CONVERTER_DEV_ROOT';
-
 /// What the desktop Flutter runtimes run with (Windows, macOS, Linux).
 final class DesktopConversionConfig extends LocalRuntimeConfig {
   DesktopConversionConfig({
@@ -99,16 +95,13 @@ final class DesktopSourceRuntimes extends LocalSourceRuntimes {
       );
     }
     final Directory? devRoot = _resolveDevRoot(config.developmentRoot);
-    final (DesktopBrowserPort? browser, SourceFailure? browserErr) =
-        _createBrowserPort(config, devRoot);
+    final (DesktopBrowserPort? browser, SourceFailure? browserErr) = _createBrowserPort(config, devRoot);
     if (browserErr != null) {
       config.onLog?.call(
         config.redactor.redact('[desktop_webview] ${browserErr.message}'),
       );
     }
-    final PaperbackRuntimeLimits limits =
-        config.paperbackLimits ??
-        await PaperbackRuntimeLimits.forCurrentDevice();
+    final PaperbackRuntimeLimits limits = config.paperbackLimits ?? await PaperbackRuntimeLimits.forCurrentDevice();
     config.onLog?.call('[paperback] limits $limits');
     return SourceSuccess<DesktopSourceRuntimes>(
       DesktopSourceRuntimes._(
@@ -130,8 +123,7 @@ final class DesktopSourceRuntimes extends LocalSourceRuntimes {
 
   SourceOutcome<TachiWorkerLocation> _locateTachi() {
     final Directory? devRoot = _resolveDevRoot(_config.developmentRoot);
-    final String? manifestPath =
-        _config.tachiManifestPath ?? _packagedTachiManifest();
+    final String? manifestPath = _config.tachiManifestPath ?? packagedTachiManifest();
     return TachiWorkerLocation.resolve(
       manifestPath: manifestPath,
       handshakeDeadline: _config.tachiHandshakeDeadline,
@@ -159,9 +151,7 @@ final class DesktopSourceRuntimes extends LocalSourceRuntimes {
             stateDirectory: stateDir.path,
             replay: _config.tachiReplay,
             browser: browserPort != null,
-            interactiveChallenges: _config.interactive && browserPort != null
-                ? config.interactionTimeout
-                : null,
+            interactiveChallenges: _config.interactive && browserPort != null ? config.interactionTimeout : null,
           ),
           limits: AdoptWorkerLimits(
             handshakeDeadline: location.handshakeDeadline,
@@ -198,121 +188,34 @@ final class DesktopSourceRuntimes extends LocalSourceRuntimes {
 
   static Directory? _resolveDevRoot(Directory? explicit) {
     if (explicit != null) return explicit;
-    final String? envRoot =
-        Platform.environment[desktopDevelopmentRootVariable];
+    final String? envRoot = Platform.environment[desktopDevelopmentRootVariable];
     if (envRoot != null && envRoot.isNotEmpty) {
       return Directory(p.normalize(p.absolute(envRoot)));
     }
     return null;
   }
 
-  static Directory? _packagedRuntimeDirectory() {
-    final String exeDir = p.dirname(Platform.resolvedExecutable);
-    for (final candidate in <String>[
-      p.join(exeDir, 'runtime'),
-      p.join(exeDir, '..', 'runtime'),
-      p.join(exeDir, '..', 'Resources', 'runtime'),
-    ]) {
-      final dir = Directory(p.normalize(candidate));
-      if (File(p.join(dir.path, 'runtime-manifest.json')).existsSync()) {
-        return dir;
-      }
-    }
-    return null;
-  }
-
-  static String? _packagedTachiManifest() {
-    final Directory? runtime = _packagedRuntimeDirectory();
-    if (runtime == null) return null;
-    final String path = p.join(runtime.path, 'tachi', 'tachi-runtime.json');
-    return File(path).existsSync() ? path : null;
-  }
-
-  static File? _locateWebViewManifest(
-    File? explicit,
-    Directory? developmentRoot,
-  ) {
-    if (explicit != null) return explicit;
-    final Directory? runtime = _packagedRuntimeDirectory();
-    if (runtime != null) {
-      final packaged = File(
-        p.join(
-          runtime.path,
-          'desktop_webview',
-          RuntimeArtifactManifest.fileName,
-        ),
-      );
-      if (packaged.existsSync()) return packaged;
-    }
-    if (developmentRoot == null) return null;
-    final dev = File(
-      p.join(
-        developmentRoot.path,
-        'packages',
-        'desktop_webview',
-        'build',
-        'helper',
-        RuntimeArtifactManifest.fileName,
-      ),
-    );
-    return dev.existsSync() ? dev : null;
-  }
-
   static (DesktopBrowserPort?, SourceFailure?) _createBrowserPort(
     DesktopConversionConfig config,
     Directory? devRoot,
   ) {
-    final File? manifest = _locateWebViewManifest(
-      config.webviewHelperManifest,
-      devRoot,
+    final File? manifest = locateWebViewHelperManifest(
+      explicit: config.webviewHelperManifest?.path,
+      developmentRoot: devRoot,
     );
-    if (manifest == null || !manifest.existsSync()) {
-      return (
-        null,
-        const RuntimeUnavailableFailure(
-          'Desktop WebView helper is not installed '
-          '(no ${RuntimeArtifactManifest.fileName})',
-        ),
-      );
-    }
-    final File helper;
-    try {
-      final RuntimeArtifact? artifact = RuntimeArtifactManifest.load(
-        manifest,
-      ).findForHost(RuntimeArtifactManifest.webviewHelper);
-      if (artifact == null) {
-        return (
-          null,
-          RuntimeUnavailableFailure(
-            '${manifest.path} lists no helper for '
-            '${RuntimeArtifactManifest.hostOs}-${RuntimeArtifactManifest.hostArch}',
-          ),
-        );
-      }
-      helper = artifact.verifiedFile();
-    } on RuntimeArtifactException catch (e) {
-      return (null, RuntimeUnavailableFailure(e.message));
-    } on FormatException catch (e) {
-      return (
-        null,
-        RuntimeUnavailableFailure('Unreadable ${manifest.path}: ${e.message}'),
-      );
-    }
-    final dataRoot = Directory(p.join(config.storageRoot.path, 'webview'));
-    return (
-      DesktopBrowserPort(
-        DesktopWebViewConfig(
-          helperExecutable: helper,
-          dataRoot: dataRoot,
-          startupTimeout: config.browserStartupTimeout,
-          shutdownGrace: config.browserShutdownGrace,
-          allowVisibleWindows: config.interactive,
-          offline: config.browserOffline,
-          onLog: config.onLog,
-          wipeRetry: config.browserWipeRetry,
-        ),
-      ),
-      null,
+    final (DesktopBrowserPort? port, String? err) = createDesktopBrowserPort(
+      interactive: config.interactive,
+      dataRoot: Directory(p.join(config.storageRoot.path, 'webview')),
+      manifest: manifest,
+      offline: config.browserOffline,
+      onLog: config.onLog,
+      startupTimeout: config.browserStartupTimeout,
+      shutdownGrace: config.browserShutdownGrace,
+      wipeRetry: config.browserWipeRetry,
     );
+    if (err != null) {
+      return (null, RuntimeUnavailableFailure(err));
+    }
+    return (port, null);
   }
 }

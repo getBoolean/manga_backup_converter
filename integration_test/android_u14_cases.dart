@@ -42,8 +42,7 @@ List<int> _foreignServicePids = const <int>[];
 /// Waits until the service process of a closed worker has exited, and
 /// returns the service processes still alive besides the foreign ones.
 Future<List<int>> _serviceGone() async {
-  List<int> ours() =>
-      servicePids().where((int p) => !_foreignServicePids.contains(p)).toList();
+  List<int> ours() => servicePids().where((int p) => !_foreignServicePids.contains(p)).toList();
   try {
     await until(() => ours().isEmpty, timeout: const Duration(seconds: 15));
   } on TimeoutException {
@@ -131,20 +130,19 @@ void registerU14Cases() {
       'U14 AE10: a killed service and a deadline-killed CPU loop are fenced; '
       'packages rehydrate; the job publishes one complete backup',
       () async {
-        final AndroidConversionHarness h =
-            await AndroidConversionHarness.create(
-              label: 'u14-ae10',
-              fixtureRepository: true,
-              tachiArguments: const <String>[
-                // Above the replayed qualification p99 (U11 benchmark:
-                // 4442 ms), so WeebCentral details fit; the busy loop still
-                // runs into it.
-                '--limit',
-                'operationDeadlineMs=15000',
-                '--limit',
-                'cancelGraceMs=500',
-              ],
-            );
+        final AndroidConversionHarness h = await AndroidConversionHarness.create(
+          label: 'u14-ae10',
+          fixtureRepository: true,
+          tachiArguments: const <String>[
+            // Above the replayed qualification p99 (U11 benchmark:
+            // 4442 ms), so WeebCentral details fit; the busy loop still
+            // runs into it.
+            '--limit',
+            'operationDeadlineMs=15000',
+            '--limit',
+            'cancelGraceMs=500',
+          ],
+        );
         final events = <String>[];
         var restarts = <WorkerRestartedEvent>[];
         try {
@@ -183,9 +181,7 @@ void registerU14Cases() {
               events.add(
                 'onimai-hits:${hits.map((PluginSearchResult r) => r.ref.source.sourceId).toList()}',
               );
-              restarts = h.tachiSupervisor!.events
-                  .whereType<WorkerRestartedEvent>()
-                  .toList();
+              restarts = h.tachiSupervisor!.events.whereType<WorkerRestartedEvent>().toList();
               return _weebCentralHit(hits);
             },
           );

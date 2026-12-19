@@ -13,15 +13,8 @@ part of 'prefs.dart';
 final prefsProvider = PrefsProvider._();
 
 final class PrefsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<SharedPreferences>,
-          SharedPreferences,
-          FutureOr<SharedPreferences>
-        >
-    with
-        $FutureModifier<SharedPreferences>,
-        $FutureProvider<SharedPreferences> {
+    extends $FunctionalProvider<AsyncValue<SharedPreferences>, SharedPreferences, FutureOr<SharedPreferences>>
+    with $FutureModifier<SharedPreferences>, $FutureProvider<SharedPreferences> {
   PrefsProvider._()
     : super(
         from: null,

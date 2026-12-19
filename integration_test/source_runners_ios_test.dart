@@ -38,8 +38,7 @@ void _expectBaseline(IosConversionHarness h) {
 }
 
 void main() {
-  final IntegrationTestWidgetsFlutterBinding binding =
-      IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final IntegrationTestWidgetsFlutterBinding binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final platformMessages = <String>{};
 
   group(
@@ -149,8 +148,7 @@ void main() {
         pick: 'weebcentral',
         beforeSearch: (onSearch) async {
           h.aidokuSite.hold();
-          final StreamSubscription<PluginSearchEvent> sub = onSearch('Onimai')
-              .listen((_) {});
+          final StreamSubscription<PluginSearchEvent> sub = onSearch('Onimai').listen((_) {});
           await until(() => h.aidokuSite.inFlight > 0);
           await sub.cancel();
           h.aidokuSite.release();
@@ -169,12 +167,11 @@ void main() {
     test('repeated jobs open and close every session and worker', () async {
       final int refs = h.runtimes.jvm!.globalRefCount;
       for (var i = 0; i < 2; i++) {
-        for (final (BackupFormat s, BackupFormat t)
-            in const <(BackupFormat, BackupFormat)>[
-              (Aidoku(), Mihon()),
-              (Mihon(), Paperback()),
-              (Paperback(), Aidoku()),
-            ]) {
+        for (final (BackupFormat s, BackupFormat t) in const <(BackupFormat, BackupFormat)>[
+          (Aidoku(), Mihon()),
+          (Mihon(), Paperback()),
+          (Paperback(), Aidoku()),
+        ]) {
           final HarnessRun run = await h.convert(s, t);
           h.checkRun(run);
           _expectBaseline(h);
