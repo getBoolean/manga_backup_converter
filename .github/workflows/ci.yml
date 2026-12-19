@@ -163,7 +163,7 @@ jobs:
 
       - name: Cache Gradle (Tachi worker)
         if: runner.os == 'Linux'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -841,7 +841,7 @@ jobs:
 
       # The pinned Corretto archive the package jlinks (tools/tachi-source-runner/runtime/jre-pins.json).
       - name: Cache runtime downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/runtime-cache
           key: runtime-cache-${{ runner.os }}-${{ hashFiles('tools/tachi-source-runner/runtime/jre-pins.json') }}
@@ -1005,7 +1005,7 @@ jobs:
           java-version: "21"
 
       - name: Cache runtime downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/runtime-cache
           key: runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/tachi-source-runner/runtime/jre-pins.json') }}
@@ -1133,7 +1133,7 @@ jobs:
           java-version: "21"
 
       - name: Cache runtime downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/runtime-cache
           key: runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/tachi-source-runner/runtime/jre-pins.json') }}
