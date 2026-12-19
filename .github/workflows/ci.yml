@@ -1439,7 +1439,7 @@ jobs:
 
       # Ref: https://github.com/orgs/community/discussions/27071
       - name: Find PR Number
-        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: get_pr_number
         if: github.actor != 'dependabot[bot]' && steps.deployment.outputs.deployment-status == 'success'
         with:
@@ -1465,7 +1465,7 @@ jobs:
           result-encoding: string
 
       - name: Get PR State
-        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: get_pr_state
         if: github.actor != 'dependabot[bot]' && steps.get_pr_number.outputs.result != 'null' && steps.deployment.outputs.deployment-status == 'success'
         with:
@@ -1490,7 +1490,7 @@ jobs:
 
       - name: Link Deployment in Pull Request Comment
         if: github.actor != 'dependabot[bot]' && steps.get_pr_number.outputs.result != 'null' && steps.deployment.outputs.deployment-status == 'success' && steps.get_pr_state.outputs.result == 'open' && steps.comment.outputs.comment-id == ''
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
